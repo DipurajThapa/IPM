@@ -142,6 +142,11 @@ export function createZohoAdapterFromEnv(): { adapter: ZohoCrmAdapter; mode: "li
       mode: "live",
     };
   }
+  if (process.env.IPM_ENV === "production") {
+    throw new Error(
+      "ZOHO_CREDENTIALS_MISSING_IN_PRODUCTION: Live Zoho CRM credentials are required when IPM_ENV=production."
+    );
+  }
   return { adapter: new MockZohoCrmAdapter(), mode: "mock" };
 }
 

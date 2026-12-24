@@ -98,6 +98,11 @@ export async function createDbClient(options?: { dataDir?: string; databaseUrl?:
     const pool = new Pool({ connectionString: databaseUrl });
     return new PgPoolAdapter(pool);
   }
+  if (process.env.IPM_ENV === "production") {
+    throw new Error(
+      "DATABASE_URL_REQUIRED_IN_PRODUCTION: External PostgreSQL is required when IPM_ENV=production."
+    );
+  }
   const dataDir = options?.dataDir ?? path.join(process.cwd(), ".pglite", "ipm");
   if (dataDir !== "memory://") {
     fs.mkdirSync(path.dirname(dataDir), { recursive: true });

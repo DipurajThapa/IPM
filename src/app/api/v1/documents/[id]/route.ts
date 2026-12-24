@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { resolveSession } from "@/lib/auth";
-import { LocalVaultAdapter, retrieveAuthorizedDocument } from "@/lib/vault";
+import { createVaultAdapterFromEnv, retrieveAuthorizedDocument } from "@/lib/vault";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 export async function GET(
@@ -16,7 +16,7 @@ export async function GET(
     const rawToken = cookieStore.get("ipm_session")?.value;
     const db = await getDb();
     const session = await resolveSession(db, rawToken);
-    const vault = new LocalVaultAdapter();
+    const vault = createVaultAdapterFromEnv();
 
     const doc = await retrieveAuthorizedDocument(db, vault, {
       documentId: id,

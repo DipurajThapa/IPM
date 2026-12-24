@@ -57,6 +57,128 @@ export class LocalVaultAdapter implements StorageAdapter {
   }
 }
 
+/**
+ * Dependency-free AWS SigV4 S3-compatible private storage adapter
+ * (supports Cloudflare R2, AWS S3, Backblaze B2, and MinIO).
+ */
+export class S3StorageAdapter implements StorageAdapter {
+  constructor(
+    private readonly config: {
+      bucket: string;
+      endpoint: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      region?: string;
+    }
+  ) {}
+
+  private signRequest(method: "GET" | "PUT", storageKey: string, payloadHash: string) {
+    const cleanKey = storageKey.replace(/^\/+/, "");
+    if (cleanKey.includes("..")) {
+      throw new Error("INVALID_STORAGE_KEY");
+    }
+    const base = this.config.endpoint.replace(/\/+$/, "");
+    const url = new URL(`${base}/${this.config.bucket}/${cleanKey}`);
+    const region = this.config.region ?? "auto";
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+    const dateStamp = amzDate.slice(0, 8);
+    const canonicalHeaders = `host:${url.host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+    const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+    const canonicalRequest = [
+      method,
+      url.pathname,
+      "",
+      canonicalHeaders,
+      signedHeaders,
+      payloadHash,
+    ].join("\n");
+
+    const scope = `${dateStamp}/${region}/s3/aws4_request`;
+    const stringToSign = [
+      "AWS4-HMAC-SHA256",
+      amzDate,
+      scope,
+      crypto.createHash("sha256").update(canonicalRequest).digest("hex"),
+    ].join("\n");
+
+    const hmac = (key: Buffer | string, data: string) =>
+      crypto.createHmac("sha256", key).update(data).digest();
+    const kDate = hmac(`AWS4${this.config.secretAccessKey}`, dateStamp);
+    const kRegion = hmac(kDate, region);
+    const kService = hmac(kRegion, "s3");
+    const kSigning = hmac(kService, "aws4_request");
+    const signature = crypto.createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+
+    return {
+      url: url.toString(),
+      headers: {
+        "x-amz-date": amzDate,
+        "x-amz-content-sha256": payloadHash,
+        Authorization: `AWS4-HMAC-SHA256 Credential=${this.config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      },
+    };
+  }
+
+  async put(storageKey: string, data: Buffer): Promise<void> {
+    const payloadHash = crypto.createHash("sha256").update(data).digest("hex");
+    const signed = this.signRequest("PUT", storageKey, payloadHash);
+    const res = await fetch(signed.url, {
+      method: "PUT",
+      headers: {
+        ...signed.headers,
+        "Content-Length": String(data.byteLength),
+      },
+      body: new Uint8Array(data),
+    });
+    if (!res.ok) {
+      throw new Error(`S3_PUT_FAILED: HTTP ${res.status}`);
+    }
+  }
+
+  async get(storageKey: string): Promise<Buffer> {
+    const emptyHash = crypto.createHash("sha256").update("").digest("hex");
+    const signed = this.signRequest("GET", storageKey, emptyHash);
+    const res = await fetch(signed.url, {
+      method: "GET",
+      headers: signed.headers,
+    });
+    if (res.status === 404) {
+      throw new Error("DOCUMENT_NOT_FOUND");
+    }
+    if (!res.ok) {
+      throw new Error(`S3_GET_FAILED: HTTP ${res.status}`);
+    }
+    const arrayBuffer = await res.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  }
+}
+
+export function createVaultAdapterFromEnv(): StorageAdapter {
+  const bucket = process.env.S3_BUCKET;
+  const endpoint = process.env.S3_ENDPOINT;
+  const accessKeyId = process.env.S3_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+
+  if (bucket && endpoint && accessKeyId && secretAccessKey) {
+    return new S3StorageAdapter({
+      bucket,
+      endpoint,
+      accessKeyId,
+      secretAccessKey,
+      region: process.env.S3_REGION ?? "auto",
+    });
+  }
+
+  const vaultDir = process.env.IPM_VAULT_DIR;
+  if (process.env.IPM_ENV === "production" && !vaultDir) {
+    throw new Error(
+      "VAULT_STORAGE_CONFIG_MISSING_IN_PRODUCTION: Configure S3_* or explicit IPM_VAULT_DIR when IPM_ENV=production."
+    );
+  }
+  return new LocalVaultAdapter(vaultDir ?? path.join(process.cwd(), ".vault"));
+}
+
 export async function uploadPrivateDocument(
   db: DbClient,
   vault: StorageAdapter,

@@ -32,7 +32,7 @@ import {
 } from "@/lib/service-ops";
 import { upsertRuleConfig } from "@/lib/rules";
 import { createZohoAdapterFromEnv, LiveZohoCrmAdapter } from "@/lib/integrations/zoho-crm";
-import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
+import { createVaultAdapterFromEnv, LocalVaultAdapter, S3StorageAdapter, uploadPrivateDocument } from "@/lib/vault";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -298,5 +298,40 @@ describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guar
       () => new LiveZohoCrmAdapter({ clientId: "", clientSecret: "", refreshToken: "" })
     ).toThrow("ZOHO_CREDENTIALS_MISSING");
     expect(createZohoAdapterFromEnv().mode).toBe("mock");
+
+    // Production fail-loud guards (no silent mock/PGlite fallback when IPM_ENV=production)
+    const prevEnv = {
+      IPM_ENV: process.env.IPM_ENV,
+      DATABASE_URL: process.env.DATABASE_URL,
+      ZOHO_CLIENT_ID: process.env.ZOHO_CLIENT_ID,
+      ZOHO_CLIENT_SECRET: process.env.ZOHO_CLIENT_SECRET,
+      ZOHO_REFRESH_TOKEN: process.env.ZOHO_REFRESH_TOKEN,
+      IPM_VAULT_DIR: process.env.IPM_VAULT_DIR,
+      S3_BUCKET: process.env.S3_BUCKET,
+    };
+    try {
+      process.env.IPM_ENV = "production";
+      delete process.env.DATABASE_URL;
+      delete process.env.ZOHO_CLIENT_ID;
+      delete process.env.ZOHO_CLIENT_SECRET;
+      delete process.env.ZOHO_REFRESH_TOKEN;
+      delete process.env.IPM_VAULT_DIR;
+      delete process.env.S3_BUCKET;
+
+      await expect(createDbClient()).rejects.toThrow("DATABASE_URL_REQUIRED_IN_PRODUCTION");
+      expect(() => createZohoAdapterFromEnv()).toThrow("ZOHO_CREDENTIALS_MISSING_IN_PRODUCTION");
+      expect(() => createVaultAdapterFromEnv()).toThrow("VAULT_STORAGE_CONFIG_MISSING_IN_PRODUCTION");
+
+      process.env.S3_BUCKET = "ipm-prod-vault";
+      process.env.S3_ENDPOINT = "https://example.r2.cloudflarestorage.com";
+      process.env.S3_ACCESS_KEY_ID = "test-key";
+      process.env.S3_SECRET_ACCESS_KEY = "test-secret";
+      expect(createVaultAdapterFromEnv()).toBeInstanceOf(S3StorageAdapter);
+    } finally {
+      Object.entries(prevEnv).forEach(([k, v]) => {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      });
+    }
   });
 });
