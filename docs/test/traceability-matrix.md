@@ -8,17 +8,17 @@
 | Gate | Scope | Status | Evidence / Blocker |
 |---|---|---|---|
 | G0 | Specification baseline & open decisions | PASSED (Baseline) | `docs/spec/master.md`, `ADR-001` |
-| G1 | S0 Foundation (migrations, auth/RBAC, audit, vault, build) | PASSED (Technical) | `s0-foundation.test.ts` (4/4), `http-api-e2e.test.ts`, `p0-completion.test.ts` (1/1), `trg_audit_events_immutable`, `.vault/` `backup-restore.ts` (`T25`), `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), & `npm run build` (40/40 pages, 53 routes, 0 warnings) passed. Limitation: `T26` Playwright sandbox `webServer` port check (`127.0.0.1:3115`) failed in auditor sandbox. |
-| G2 | Acquisition & publish (`S1` + `S2` listings) | CONDITIONAL | `T01–T08, T14, T19` + `F11`/`F12` domain, HTTP, & `p0-completion.test.ts` passed; `/rentals/[slug]`, `/accept-invite`, & `/admin` UI built. Limitations: `T26` host E2E audit confirmation, live Zoho sandbox (`Q06`), & `Q01/Q05/Q09` sign-offs pending. |
-| G3 | Tenancy & financial (`S3`) | CONDITIONAL | `T07, T09, T10, T17`, `F42` notice/renewal, `F43` owner offboarding, & `F47` CSV exports passed, `trg_ledger_entries_immutable`, & `/owner` + `/tenant` portals built. Limitations: `T26` host E2E audit confirmation & `Q02/Q03/Q04/Q10` sign-offs pending. |
-| G4 | Vendor operations (`S4`) | CONDITIONAL | `T11–T16, T18, T21, T23`, `F28` triage, `F30` vendor offboarding, `F38` reopen, & `F39` preventive passed + `/vendor` & `/admin` portals built. Limitations: `T26` host E2E audit confirmation & `Q11` sign-off pending. |
-| G5 | Pilot release (`S5`/`S6`) | CONDITIONAL (P0 Technical Complete) | All P0 features (`F01`–`F53`), `S6-01` 5-property pilot, `F50` rules, & `T24` KPIs pass (`6/6` Vitest files, `13/13` tests). Blocked from live production by uncommitted working tree, `T26` host E2E audit confirmation, live Zoho sandbox (`Q06`), external PostgreSQL test, & Founder sign-offs (`docs/decisions/Q01-Q13-decision-register.md`, `docs/operations/g5-readiness-assessment.md`). |
+| G1 | S0 Foundation (migrations, auth/RBAC, audit, vault, build) | PASSED (Technical) | `s0-foundation.test.ts` (4/4), `http-api-e2e.test.ts`, `p0-completion.test.ts` (1/1), `trg_audit_events_immutable`, `.vault/` `backup-restore.ts` (`T25`), `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (40/40 pages, 53 routes, 0 warnings), & `npm run test:e2e` (`T26` 2/2 in 11.9s) passed. |
+| G2 | Acquisition & publish (`S1` + `S2` listings) | CONDITIONAL | `T01–T08, T14, T19, T26` domain, HTTP, & Playwright E2E passed; `/rentals/[slug]`, `/accept-invite`, & `/admin` UI built. External blockers: live Zoho sandbox (`Q06`) & `Q01/Q05/Q09` sign-offs. |
+| G3 | Tenancy & financial (`S3`) | CONDITIONAL | `T07, T09, T10, T17, T26`, `F42` notice/renewal, `F43` owner offboarding, & `F47` CSV exports passed, `trg_ledger_entries_immutable`, & `/owner` + `/tenant` Playwright journeys passed. External blockers: `Q02/Q03/Q04/Q10` sign-offs. |
+| G4 | Vendor operations (`S4`) | CONDITIONAL | `T11–T16, T18, T21, T23, T26`, `F28` triage, `F30` vendor offboarding, `F38` reopen, & `F39` preventive passed + `/vendor` & `/admin` Playwright journeys passed. External blocker: `Q11` sign-off. |
+| G5 | Pilot release (`S5`/`S6`) | CONDITIONAL (Staging Ready) | All in-repo P0 features (`F01`–`F53`), `6/6` Vitest (`13/13` tests), `T26` Playwright (`2/2` cross-role), `.env.*.example`, `runbook.md`, & fail-loud external scripts verified. Blocked from live production by uncommitted working tree, external PostgreSQL (`Q08`) & live Zoho sandbox (`Q06`) execution, & Founder sign-offs (`Q01`–`Q05`, `Q08`–`Q12`). |
 
 ## Feature Register (`F01`–`F57`)
 
 | ID | Pri | Feature | Increment | Entities | Workflows | Tests | Status |
 |---|---|---|---|---|---|---|---|
-| F01 | P0 | Public service pages | S1 | — | — | T05 | PARTIAL (Pages built; `T26`/`T05` Playwright UI pending) |
+| F01 | P0 | Public service pages | S1 | — | — | T05, T26 | VERIFIED (Pages built + `t26-browser-e2e.spec.ts` Test 1 passed) |
 | F02 | P0 | Enquiry intake | S1 | D07, D28, D30 | WF01 | T01 | VERIFIED (Domain + HTTP `T01` passed) |
 | F03 | P0 | Lead pipeline | S1 | D07, D08 | WF01 | T02 | VERIFIED (Domain + HTTP + `AdminConsole` built) |
 | F04 | P0 | Identity & invitations | S0 | D01, D02 | — | T20, T22 | VERIFIED (Core + HTTP `/auth/*` + `/accept-invite` passed) |
@@ -31,7 +31,7 @@
 | F11 | P0 | Property inventory/keys | S2 | D11 | WF03 | T04, T20 | VERIFIED (`addPropertyAsset`/`updateKeyCustody`/`listPropertyAssets` + `/api/v1/properties/[id]/assets` + `p0-completion.test.ts` passed; `restricted_access_note` masked for non-admins) |
 | F12 | P0 | Readiness/remediation | S2 | D05, D10, D20 | WF03 | T04 | VERIFIED (`resolveRemediationAndReady()` + `/api/v1/properties/[id]/remediate` + `p0-completion.test.ts` passed) |
 | F13 | P0 | Listing editor | S2 | D12, D34 | WF04 | T05 | VERIFIED (Domain + HTTP `/admin/listings` + `AdminConsole` passed) |
-| F14 | P0 | Rental search/detail | S2 | D34 | WF04 | T05 | PARTIAL (HTTP `/listings` & `/listings/[slug]` passed; `/rentals/[slug]` built; Playwright pending) |
+| F14 | P0 | Rental search/detail | S2 | D34 | WF04 | T05, T26 | VERIFIED (HTTP `/listings` & `/listings/[slug]` + `/rentals/[slug]` + `t26-browser-e2e.spec.ts` passed) |
 | F15 | P0 | Listing availability | S2 | D12, D16 | WF04 | T07 | VERIFIED (Domain + HTTP `T07` passed) |
 | F16 | P0 | Appointment booking | S2 | D13 | WF05, WF09 | T06, T14 | VERIFIED (Domain + HTTP `/appointments` `409` conflict + `401` `propertyId` guard passed) |
 | F17 | P0 | Rental application | S2 | D14, D28 | WF05 | T06 | VERIFIED (Domain + HTTP `/applications` passed) |
@@ -42,8 +42,8 @@
 | F22 | P0 | Rent charge schedule | S3 | D17, D31, D36 | WF07 | T09 | VERIFIED (Domain + HTTP `T09` passed) |
 | F23 | P0 | Payment evidence/allocation | S3 | D18, D36 | WF07 | T09, T17 | VERIFIED (Domain + HTTP `T09`/`T17` passed) |
 | F24 | P0 | Deposit ledger | S3 | D19, D36 | WF07, WF12 | T10, T17 | VERIFIED (Domain + HTTP `T10`/`T17` passed) |
-| F25 | P0 | Tenant self-service | S3 | D16-D20 | WF07, WF08 | T20 | PARTIAL (`TenantPortalClient` + `/tenancies` + `/requests` built; Playwright pending) |
-| F26 | P0 | Owner self-service | S3 | D05, D09, D10, D23, D26 | WF02, WF13 | T20 | PARTIAL (`OwnerPortalClient` + `/properties` + `/statements` built; Playwright pending) |
+| F25 | P0 | Tenant self-service | S3 | D16-D20 | WF07, WF08 | T20, T26 | VERIFIED (`TenantPortalClient` + `t26-browser-e2e.spec.ts` `/tenant` rent charge & request submission passed) |
+| F26 | P0 | Owner self-service | S3 | D05, D09, D10, D23, D26 | WF02, WF13 | T20, T26 | VERIFIED (`OwnerPortalClient` + `t26-browser-e2e.spec.ts` `/owner` properties & statements passed) |
 | F27 | P0 | Request intake | S4 | D20 | WF08 | T11 | VERIFIED (Domain + HTTP `/requests` + `o.person_id = $2` & `403` cross-property guard passed) |
 | F28 | P0 | Triage & liability | S4 | D20, D32, D33 | WF08 | T11 | VERIFIED (`triageServiceRequest()` + `/api/v1/requests` admin `triage` + `p0-completion.test.ts` passed) |
 | F29 | P0 | Parent/child work orders | S4 | D20, D21 | WF08, WF09 | T12 | VERIFIED (Domain + HTTP `/work-orders` passed) |
@@ -52,8 +52,8 @@
 | F32 | P0 | Quote revisions | S4 | D23 | WF09 | T16 | VERIFIED (Domain + HTTP `/work-orders` quote action passed) |
 | F33 | P0 | Approval & change control | S4 | D23, D33 | WF08, WF09 | T16 | VERIFIED (Domain + HTTP `T16` passed) |
 | F34 | P0 | Allocation & scheduling | S4 | D13, D21, D22 | WF09 | T13, T14 | VERIFIED (Domain + HTTP `T13`/`T14` passed) |
-| F35 | P0 | Vendor work queue | S4 | D21 | WF09 | T13, T20 | PARTIAL (`VendorPortalClient` + `GET /work-orders` built; Playwright pending) |
-| F36 | P0 | Technician work queue | S4 | D21 | WF09 | T20, T21 | PARTIAL (`VendorPortalClient` + `GET /work-orders` built; Playwright pending) |
+| F35 | P0 | Vendor work queue | S4 | D21 | WF09 | T13, T20, T26 | VERIFIED (`VendorPortalClient` + `GET /work-orders` + `t26-browser-e2e.spec.ts` `/vendor` assigned WO passed) |
+| F36 | P0 | Technician work queue | S4 | D21 | WF09 | T20, T21, T26 | VERIFIED (`VendorPortalClient` + `GET /work-orders` + `t26-browser-e2e.spec.ts` `/vendor` queue passed) |
 | F37 | P0 | Completion & QA | S4 | D24 | WF09 | T15 | VERIFIED (Domain + HTTP `/work-orders` QA action passed) |
 | F38 | P0 | Request closure/reopening | S4 | D20, D21, D32 | WF08 | T15 | VERIFIED (Domain + HTTP `/requests` closure + `reopenServiceRequest()` + `p0-completion.test.ts` passed) |
 | F39 | P0 | Preventive inspection tasks | S4 | D10, D31 | WF11 | T23 | VERIFIED (`completePreventiveTask()`/`markOverduePreventiveTasks()` + `/api/v1/preventive` + `AdminConsole` + `p0-completion.test.ts` passed) |
@@ -69,7 +69,7 @@
 | F49 | P0 | Audit & exception queue | S0 | D29, D30, D32 | WF15 | T19, T24 | VERIFIED (`D29` trigger + `D30` outbox + `AdminConsole` outbox replay + `T24` `quarantinedOutbox` KPI passed) |
 | F50 | P0 | Settings & rules | S5 | D33 | — | T11, T16 | VERIFIED (`src/lib/rules.ts` + `/api/v1/admin/rules` + `service-ops.ts` SLA + `AdminConsole` + `p0-completion.test.ts` passed) |
 | F51 | P0 | KPIs & scorecards | S5 | D05-D36 | — | T24 | VERIFIED (`GET /api/v1/admin/overview` `T24` DB KPIs + `AdminConsole` + `s6-pilot-5-properties.test.ts` passed) |
-| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | PARTIAL (`tests/e2e/t26-browser-e2e.spec.ts` implemented & reported passing on host; `independent-auditor` sandbox `npm run test:e2e` blocked by `127.0.0.1:3115` `webServer` port check; residual `#0b1f3a` cleanup tracked) |
+| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | PARTIAL (`t26-browser-e2e.spec.ts` `2/2` passed in 11.9s; residual `#0b1f3a`/`blue-700` token cleanup on secondary pages tracked) |
 | F53 | P0 | Backups/recovery | S0 | All DB/Vault | — | T25 | VERIFIED (`scripts/backup-restore.ts` `T25` passed for all 41 tables + `.vault/` files) |
 | F54 | P1 | Advanced ERP adapter | S7 | — | INT-02 | T19 | DEFERRED (P1) |
 | F55 | P1 | Automated communication | S7 | D28, D35 | INT-03 | T19 | DEFERRED (P1) |
@@ -78,5 +78,5 @@
 
 ## Independent Audit Log
 
-- **2026-12-24 (P0 Completion, Playwright `T26`, `LiveZohoCrmAdapter`, & G5 Readiness, post-`1b22acf`):** Independent Audit Team (`independent-auditor`) verified `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests including `tests/p0-completion.test.ts`), `npm run build` (40/40 static pages, 53 routes, 0 warnings), all remaining P0 endpoints/guards (`F11`, `F12`, `F28`, `F30`, `F38`, `F39`, `F42`, `F50`), `LiveZohoCrmAdapter` + `createZohoAdapterFromEnv()`, `docs/decisions/Q01-Q13-decision-register.md`, and `docs/operations/g5-readiness-assessment.md`.
-  - **Open / Pending Before G5 Live Production:** (1) Commit working-tree changes; (2) `npm run test:e2e` (`T26` Playwright) failed in auditor sandbox due to `127.0.0.1:3115` `webServer` port check — run & record in non-sandboxed host shell; (3) External PostgreSQL (`DATABASE_URL`) & live Zoho Free sandbox (`Q06`) verification; (4) Founder sign-offs on `Q01`–`Q05`, `Q08`–`Q12`.
+- **2026-12-24 (Staging Readiness & Cross-Role `T26` Verification, post-`260dadc`):** Independent Audit Team (`independent-auditor`) verified `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (40/40 static pages, 53 routes, 0 warnings), and `npm run test:e2e` (`T26` `2/2` passed in 11.9s in Microsoft Edge: public pages/responsive nav/assets/validation + authenticated Admin/Owner/Tenant/Vendor cross-role portal journeys). Verified `scripts/seed-e2e.ts` (idempotent + refuses `IPM_ENV=production`), `.env.staging.example`, `.env.production.example`, fail-loud `scripts/verify-external-postgres.ts` & `scripts/verify-zoho-live.ts`, `docs/operations/runbook.md`, and `docs/operations/g5-readiness-assessment.md`.
+  - **Open / Pending Before G5 Live Production:** (1) Commit working-tree changes; (2) Execute `scripts/verify-external-postgres.ts` against external `DATABASE_URL` (`Q08`) & `scripts/verify-zoho-live.ts` against live Zoho CRM Free credentials (`Q06`); (3) Obtain Founder sign-offs on `Q01`–`Q05` and `Q08`–`Q12`.

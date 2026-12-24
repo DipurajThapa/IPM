@@ -67,4 +67,55 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test("Cross-role authenticated portal journeys: Admin, Owner, Tenant, and Vendor", async ({ page }) => {
+    const signIn = async (email: string, password: string) => {
+      await page.goto("/account");
+      const signOutBtn = page.getByRole("button", { name: "Sign Out" });
+      const emailInput = page.locator("#login-email");
+      await Promise.race([
+        signOutBtn.waitFor({ state: "visible" }),
+        emailInput.waitFor({ state: "visible" }),
+      ]);
+      if (await signOutBtn.isVisible()) {
+        await signOutBtn.click();
+        await emailInput.waitFor({ state: "visible" });
+      }
+      await emailInput.fill(email);
+      await page.fill("#login-password", password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page.getByText("Active Role Grants")).toBeVisible();
+    };
+
+    // 1. Admin Console (F44, F49, F50)
+    await signIn("e2e-admin@ipm.local", "E2eAdminPassword!123");
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { name: "IPM Operator Console" })).toBeVisible();
+    await page.getByRole("button", { name: "Process / Replay Outbox" }).click();
+    await expect(page.getByText("Outbox batch processed.")).toBeVisible();
+    await page.getByRole("button", { name: /Preventive & Rules/i }).click();
+    await page.getByRole("button", { name: "Save Default SLA Rule" }).click();
+    await expect(page.getByText("SLA rule version saved.")).toBeVisible();
+
+    // 2. Owner Portal (F26)
+    await signIn("e2e-owner@ipm.local", "E2eOwnerPassword!123");
+    await page.goto("/owner");
+    await expect(page.getByRole("heading", { name: "Owner Portal" })).toBeVisible();
+    await expect(page.getByText("E2E Residency").first()).toBeVisible();
+
+    // 3. Tenant Portal (F25) + submit maintenance request
+    await signIn("e2e-tenant@ipm.local", "E2eTenantPassword!123");
+    await page.goto("/tenant");
+    await expect(page.getByRole("heading", { name: "Tenant Portal" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "2027-01" })).toBeVisible();
+    await page.getByPlaceholder("Describe the issue...").fill("Bathroom faucet dripping");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByText(/Service request logged/i)).toBeVisible();
+
+    // 4. Vendor Portal (F35 / F36)
+    await signIn("e2e-vendor@ipm.local", "E2eVendorPassword!123");
+    await page.goto("/vendor");
+    await expect(page.getByRole("heading", { name: /Vendor/i })).toBeVisible();
+    await expect(page.getByText("E2E Plumbing Fix")).toBeVisible();
+  });
 });

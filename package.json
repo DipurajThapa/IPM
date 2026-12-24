@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
+    "test:e2e": "tsx scripts/seed-e2e.ts && playwright test",
     "db:migrate": "tsx src/db/migrate.ts",
     "worker:outbox": "tsx src/worker/outbox.ts"
   },
