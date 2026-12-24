@@ -2,59 +2,65 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Building2, Menu, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Menu, X } from "lucide-react";
 
 const NAV_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/property-management", label: "Property Management" },
+  { href: "/property-management", label: "For owners" },
   { href: "/rentals", label: "Rentals" },
-  { href: "/rent-out", label: "List Your Flat" },
+  { href: "/rent-out", label: "List your flat" },
   { href: "/vendor-registration", label: "Vendors" },
   { href: "/contact", label: "Contact" },
 ];
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0b1f3a]">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0b1f3a] text-white">
-            <Building2 className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-base font-bold tracking-tight text-[#0b1f3a]">IBHAN</span>
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-              Property Management
-            </span>
-          </span>
+    <header className="sticky top-0 z-40 border-b border-[#DDD9D0] bg-[#F5F3EE]/95 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-6 lg:h-20">
+        <Link href="/" className="flex items-center shrink-0">
+          {/* Supplied wordmark SVG per Brand Guidelines p. 12 & Website Design Kit p. 9 */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/Ibhan_Brand_Asset_Pack_v1.0/01-logo/svg/ibhan_wordmark_light.svg"
+            alt="Ibhan Property Management"
+            className="h-7 w-auto lg:h-8"
+          />
         </Link>
 
-        <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex">
-          {NAV_LINKS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="text-sm font-medium text-slate-700 transition-colors hover:text-[#0b1f3a]"
-            >
-              {item.label}
-            </Link>
-          ))}
+        <nav aria-label="Primary" className="hidden items-center gap-7 lg:flex">
+          {NAV_LINKS.map((item) => {
+            const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`py-1 text-[15px] font-medium transition-colors duration-150 ${
+                  active
+                    ? "border-b-2 border-[#D4943A] text-[#262924]"
+                    : "text-[#5C635A] hover:text-[#262924]"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="hidden items-center gap-3 lg:flex">
           <Link
             href="/account"
-            className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center rounded-lg px-3.5 text-sm font-medium text-[#3D5266] hover:bg-[#EAE6DD]"
           >
-            Portal Login
+            Portal login
           </Link>
           <Link
             href="/rent-out"
-            className="rounded-lg bg-[#0b1f3a] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#132f54]"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-[#D4943A] px-4 text-sm font-semibold text-[#1E211D] shadow-sm transition-colors duration-150 hover:bg-[#C0822D]"
           >
-            Get Started
+            Talk to us
           </Link>
         </div>
 
@@ -63,39 +69,39 @@ export function SiteHeader() {
           aria-label={open ? "Close navigation menu" : "Open navigation menu"}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center justify-center rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#262924] hover:bg-[#EAE6DD] lg:hidden"
         >
           {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
       </div>
 
       {open ? (
-        <div className="border-t border-slate-200 bg-white px-4 py-4 lg:hidden">
-          <nav aria-label="Mobile" className="flex flex-col gap-3">
+        <div className="border-t border-[#DDD9D0] bg-[#FFFFFF] px-4 py-4 lg:hidden">
+          <nav aria-label="Mobile" className="flex flex-col gap-1">
             {NAV_LINKS.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="rounded-md px-2 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
+                className="flex min-h-[44px] items-center rounded-lg px-3 text-base font-medium text-[#1E211D] hover:bg-[#EAE6DD]"
               >
                 {item.label}
               </Link>
             ))}
-            <div className="mt-2 flex flex-col gap-2 border-t border-slate-100 pt-3">
+            <div className="mt-3 flex flex-col gap-2 border-t border-[#DDD9D0] pt-3">
               <Link
                 href="/account"
                 onClick={() => setOpen(false)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-center text-sm font-medium text-slate-800"
+                className="flex min-h-[44px] items-center justify-center rounded-lg border border-[#767D73] px-4 text-sm font-semibold text-[#1E211D]"
               >
-                Portal Login
+                Portal login
               </Link>
               <Link
                 href="/rent-out"
                 onClick={() => setOpen(false)}
-                className="rounded-lg bg-[#0b1f3a] px-4 py-2 text-center text-sm font-semibold text-white"
+                className="flex min-h-[44px] items-center justify-center rounded-lg bg-[#D4943A] px-4 text-sm font-semibold text-[#1E211D]"
               >
-                Get Started
+                Talk to us
               </Link>
             </div>
           </nav>

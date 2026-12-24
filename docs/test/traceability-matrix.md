@@ -69,7 +69,7 @@
 | F49 | P0 | Audit & exception queue | S0 | D29, D30, D32 | WF15 | T19, T24 | PARTIAL (`D29` trigger + `D30` outbox + `AdminConsole` outbox replay + `T24` `quarantinedOutbox` KPI passed; automated `T26` pending) |
 | F50 | P0 | Settings & rules | S5 | D33 | — | T11, T16 | PARTIAL (`rule_configs` table created; admin UI & rule evaluation pending) |
 | F51 | P0 | KPIs & scorecards | S5 | D05-D36 | — | T24 | VERIFIED (`GET /api/v1/admin/overview` `T24` DB KPIs + `AdminConsole` + `s6-pilot-5-properties.test.ts` passed) |
-| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | PARTIAL (Tailwind v3 + `SiteHeader` `lg:` + `StatePanel` + manual live-server check passed; automated Playwright `T26` suite pending) |
+| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | PARTIAL (Ibhan Brand Asset Pack v1.0, self-hosted fonts, `SiteHeader` `lg:`, `SiteFooter`, `StatePanel` Lit Window, & `page.tsx` verified; residual `#0b1f3a`/`blue-700` classes in secondary pages/forms & automated Playwright `T26` pending) |
 | F53 | P0 | Backups/recovery | S0 | All DB/Vault | — | T25 | VERIFIED (`scripts/backup-restore.ts` `T25` passed for all 41 tables + `.vault/` files) |
 | F54 | P1 | Advanced ERP adapter | S7 | — | INT-02 | T19 | DEFERRED (P1) |
 | F55 | P1 | Automated communication | S7 | D28, D35 | INT-03 | T19 | DEFERRED (P1) |
@@ -78,5 +78,5 @@
 
 ## Independent Audit Log
 
-- **2026-12-24 (Verified Operational MVP & Pilot Increment, post-`50c40c1`):** Independent Audit Team (`independent-auditor`) verified `npm run typecheck` (exit 0), `npm run lint` (exit 0, ESLint configured), `npm test` (5/5 files, 12/12 tests including `tests/s6-pilot-5-properties.test.ts`), `npm run build` (38/38 static pages, 48 routes), `F43` owner offboarding, `F45` notifications (`0006_s5_notifications_comms.sql`), `F47` authorised CSV exports, `T08` verification cases, `T24` admin DB KPIs, `createServiceRequest` `property_id` hardening, Tailwind v3 + `SiteHeader` `lg:` breakpoint, and `docs/decisions/Q01-Q13-decision-register.md`.
-  - **Open / Pending Before Live Production (`G5`):** (1) Commit working-tree changes; (2) Automate `T26` Playwright browser E2E in repo; (3) External PostgreSQL (`DATABASE_URL`) & live Zoho Free sandbox (`Q06`) verification; (4) Founder sign-offs on `Q01`–`Q13`.
+- **2026-12-24 (Ibhan Brand v1.0 UI Alignment & Adaptive Governance, post-`c1b58e0`):** Independent Audit Team (`independent-auditor`) verified `public/brand/Ibhan_Brand_Asset_Pack_v1.0/` (logos, self-hosted Plus Jakarta Sans + Inter woff2 fonts, favicons, OG), `globals.css`/`layout.tsx` tokens, `SiteHeader`/`SiteFooter`/`StatePanel`/`page.tsx` (`F57` disabled), `docs/operations/governance-protocol.md` (Adaptive Governance), `npm run typecheck` (0), `npm run lint` (0), `npm test` (5/5 files, 12/12 tests), and `npm run build` (38/38 pages, 48 routes, 1 non-fatal `metadataBase` warning).
+  - **Brand Cleanup & Pending Items:** Residual legacy `#0b1f3a`/`#132f54`/`text-blue-700` classes found in `account`, `EnquiryForm`, `rentals`, `AdminConsole`, `accept-invite`, `property-management`, `rentals/[slug]`, `rent-out`, and `OwnerPortalClient`; working tree uncommitted; `T26` Playwright automation, external PostgreSQL, Zoho sandbox (`Q06`), & `Q01`–`Q13` sign-offs pending.

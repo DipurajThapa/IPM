@@ -132,7 +132,7 @@ export default function ListingDetailPage({
           title="Listing Unavailable"
           description={error}
           action={
-            <Link href="/rentals" className="inline-block rounded-lg bg-[#0b1f3a] px-4 py-2 text-sm font-semibold text-white">
+            <Link href="/rentals" className="inline-block rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-white">
               Back to Rentals
             </Link>
           }
@@ -143,7 +143,7 @@ export default function ListingDetailPage({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-      <Link href="/rentals" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-[#0b1f3a]">
+      <Link href="/rentals" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-[#262924]">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to Approved Rentals
       </Link>
 
@@ -160,7 +160,7 @@ export default function ListingDetailPage({
             </p>
           </div>
           <div className="rounded-xl bg-[#f4f7fb] px-5 py-4 text-right">
-            <p className="text-2xl font-bold text-[#0b1f3a]">
+            <p className="text-2xl font-bold text-[#262924]">
               ₹{(Number(listing.monthly_rent_paise) / 100).toLocaleString("en-IN")}
               <span className="text-sm font-normal text-slate-500">/mo</span>
             </p>
@@ -185,7 +185,7 @@ export default function ListingDetailPage({
       <div className="mt-8 grid gap-8 md:grid-cols-2">
         <form onSubmit={handleBookViewing} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <Calendar className="h-5 w-5 text-[#0b1f3a]" aria-hidden="true" /> Book a Viewing
+            <Calendar className="h-5 w-5 text-[#262924]" aria-hidden="true" /> Book a Viewing
           </h2>
           {viewStatus.type === "ok" ? (
             <div className="mt-3"><StatePanel state="success" title="Viewing Confirmed" description={viewStatus.msg} /></div>
@@ -197,14 +197,14 @@ export default function ListingDetailPage({
             <input required type="email" placeholder="Email" value={viewEmail} onChange={(e) => setViewEmail(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             <input required type="datetime-local" value={viewStart} onChange={(e) => setViewStart(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
-          <button type="submit" className="mt-4 w-full rounded-lg border border-[#0b1f3a] py-2.5 text-sm font-semibold text-[#0b1f3a] hover:bg-[#0b1f3a] hover:text-white">
+          <button type="submit" className="mt-4 w-full rounded-lg border border-[#262924] py-2.5 text-sm font-semibold text-[#262924] hover:bg-[#262924] hover:text-white">
             Schedule Viewing
           </button>
         </form>
 
         <form onSubmit={handleApply} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <CheckCircle2 className="h-5 w-5 text-[#0b1f3a]" aria-hidden="true" /> Submit Rental Application
+            <CheckCircle2 className="h-5 w-5 text-[#262924]" aria-hidden="true" /> Submit Rental Application
           </h2>
           {appStatus.type === "ok" ? (
             <div className="mt-3"><StatePanel state="success" title="Application Submitted" description={appStatus.msg} /></div>
@@ -221,7 +221,7 @@ export default function ListingDetailPage({
               I consent to verification checks for this rental application.
             </label>
           </div>
-          <button type="submit" className="mt-4 w-full rounded-lg bg-[#0b1f3a] py-2.5 text-sm font-semibold text-white hover:bg-[#132f54]">
+          <button type="submit" className="mt-4 w-full rounded-lg bg-[#262924] py-2.5 text-sm font-semibold text-white hover:bg-[#373B34]">
             Submit Application
           </button>
         </form>

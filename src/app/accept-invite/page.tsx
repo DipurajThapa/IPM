@@ -40,7 +40,7 @@ export default function AcceptInvitePage() {
               state="success"
               title="Account Activated"
               description={msg}
-              action={<Link href="/account" className="inline-block rounded-lg bg-[#0b1f3a] px-4 py-2 text-sm font-semibold text-white">Sign In</Link>}
+              action={<Link href="/account" className="inline-block rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-white">Sign In</Link>}
             />
           </div>
         ) : status === "error" ? (
@@ -51,7 +51,7 @@ export default function AcceptInvitePage() {
           <input required placeholder="Invitation Token" value={token} onChange={(e) => setToken(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm" />
           <input required type="password" minLength={8} placeholder="New Password (min 8 chars)" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm" />
         </div>
-        <button type="submit" className="mt-6 w-full rounded-lg bg-[#0b1f3a] py-2.5 text-sm font-semibold text-white hover:bg-[#132f54]">
+        <button type="submit" className="mt-6 w-full rounded-lg bg-[#262924] py-2.5 text-sm font-semibold text-white hover:bg-[#373B34]">
           Activate Account
         </button>
       </form>

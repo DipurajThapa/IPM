@@ -1,0 +1,20 @@
+Deep Plaster       #262924  RGB 38, 41, 36     CMYK 7, 0, 12, 84     primary
+Slate              #5B7186  RGB 91, 113, 134   CMYK 32, 16, 0, 47    secondary
+Deep Slate         #3D5266  RGB 61, 82, 102    CMYK 40, 20, 0, 60    secondary text
+Brushed Brass      #D4943A  RGB 212, 148, 58   CMYK 0, 30, 73, 17    accent fill
+Brass Hover        #C0822D  RGB 192, 130, 45   CMYK 0, 32, 77, 25    accent hover
+Logo Deep Slate    #536B58  RGB 83, 107, 88    CMYK 22, 0, 18, 58    light-lockup roofline
+Slate Light        #8FA3B5  RGB 143, 163, 181  CMYK 21, 10, 0, 29    dark-surface roofline
+Brass Light        #E09F3E  RGB 224, 159, 62   CMYK 0, 29, 72, 12    dark-surface window
+Warm Linen         #F5F3EE  RGB 245, 243, 238  CMYK 0, 1, 3, 4       canvas
+Pure White         #FFFFFF  RGB 255, 255, 255  CMYK 0, 0, 0, 0       cards
+Natural Stone      #EAE6DD  RGB 234, 230, 221  CMYK 0, 2, 6, 8       panels
+Hairline Pebble    #DDD9D0  RGB 221, 217, 208  CMYK 0, 2, 6, 13      dividers
+Firm Pebble        #767D73  RGB 118, 125, 115  CMYK 6, 0, 8, 51      control borders
+Charcoal Ink       #1E211D  RGB 30, 33, 29     CMYK 9, 0, 12, 87     body text
+Muted Moss         #5C635A  RGB 92, 99, 90     CMYK 7, 0, 9, 61      metadata
+Dark Muted         #B8BDB3  RGB 184, 189, 179  CMYK 3, 0, 5, 26      text on Plaster
+Success            #3D7A5A  RGB 61, 122, 90    CMYK 50, 0, 26, 52    status
+Warning            #C9822B  RGB 201, 130, 43   CMYK 0, 35, 79, 21    status
+Error              #B5453A  RGB 181, 69, 58    CMYK 0, 62, 68, 29    status
+Info               #4E6E78  RGB 78, 110, 120   CMYK 35, 8, 0, 53     status

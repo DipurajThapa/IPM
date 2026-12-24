@@ -4,7 +4,7 @@ export default function RentOutPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mb-8">
-        <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#5C635A]">
           Owner Onboarding
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">

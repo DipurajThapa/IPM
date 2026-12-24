@@ -1,0 +1,70 @@
+{
+  "brand": {
+    "primary": "#262924",
+    "secondary": "#5B7186",
+    "secondary-dark": "#3D5266",
+    "accent": "#D4943A",
+    "accent-hover": "#C0822D"
+  },
+  "surface": {
+    "canvas": "#F5F3EE",
+    "card": "#FFFFFF",
+    "subtle": "#EAE6DD"
+  },
+  "text": {
+    "primary": "#1E211D",
+    "secondary": "#5C635A",
+    "on-dark": "#F5F3EE",
+    "on-dark-secondary": "#B8BDB3"
+  },
+  "border": {
+    "subtle": "#DDD9D0",
+    "strong": "#767D73"
+  },
+  "status": {
+    "success": "#3D7A5A",
+    "warning": "#C9822B",
+    "error": "#B5453A",
+    "info": "#4E6E78",
+    "success-text": "#2F6248",
+    "warning-text": "#7A4B0E",
+    "error-text": "#92352C",
+    "info-text": "#3C5760"
+  },
+  "tint": {
+    "success": "#ECF2EE",
+    "warning": "#FAF2EA",
+    "error": "#F8ECEB",
+    "info": "#EDF0F2",
+    "slate": "#EEF1F4"
+  },
+  "radius": {
+    "sm": "8px",
+    "md": "12px",
+    "pill": "9999px"
+  },
+  "shadow": {
+    "sm": "0 1px 2px rgba(38,41,36,.05)",
+    "md": "0 6px 16px rgba(38,41,36,.08)"
+  },
+  "space": {
+    "4": "4px",
+    "8": "8px",
+    "12": "12px",
+    "16": "16px",
+    "24": "24px",
+    "32": "32px",
+    "48": "48px",
+    "64": "64px"
+  },
+  "motion": {
+    "fast": "150ms ease-out",
+    "base": "200ms ease-out"
+  },
+  "font": {
+    "text": "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    "figures": "'Inter', 'Plus Jakarta Sans', sans-serif"
+  },
+  "focus-ring": "2px solid #5B7186",
+  "target-min": "44px"
+}

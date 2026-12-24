@@ -1,133 +1,229 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, ClipboardCheck, ShieldCheck, Wrench } from "lucide-react";
+import { ArrowRight, CheckCircle2, ClipboardCheck, FileText, Home, Key, Wrench } from "lucide-react";
 
-const PILLARS = [
+const SERVICES = [
   {
-    icon: ShieldCheck,
-    title: "Verified Authority & Custody",
-    desc: "Documented owner verification, key custody registers, and controlled access before any listing goes live.",
+    icon: Home,
+    title: "Tenant placement",
+    desc: "Listing, accompanied visits, police verification, and a registered agreement.",
   },
   {
-    icon: ClipboardCheck,
-    title: "Structured Inspections",
-    desc: "Room-by-room condition baselines, move-in/move-out evidence, and scheduled preventive checks.",
+    icon: FileText,
+    title: "Rent and statements",
+    desc: "Tracked by UPI or bank transfer and reported monthly on one clear page.",
   },
   {
     icon: Wrench,
-    title: "Multi-Trade Maintenance QA",
-    desc: "Empanelled vendors, owner-approved quotes, and independent quality sign-off before closure.",
+    title: "Repairs and upkeep",
+    desc: "Acknowledged promptly, approved within your limit, and closed with photos.",
+  },
+  {
+    icon: ClipboardCheck,
+    title: "Planned inspections",
+    desc: "Scheduled condition visits with room-by-room notes and defect tracking.",
   },
   {
     icon: CheckCircle2,
-    title: "Reconciled Reporting",
-    desc: "Clear rent schedules, separate security deposit tracking, and auditable owner statements.",
+    title: "Agreements and renewals",
+    desc: "Authority verified up front and renewals prepared ahead of expiry.",
+  },
+  {
+    icon: Key,
+    title: "Move-in and move-out",
+    desc: "Keys handed over in person with signed condition photos on both sides.",
   },
 ];
 
-const PROCESS_STEPS = [
-  { step: "1", title: "Owner Enquiry", desc: "Share your apartment details and management goals privately." },
-  { step: "2", title: "Authority & Audit", desc: "Verify ownership documents and sign the management scope." },
-  { step: "3", title: "Readiness Check", desc: "Complete room inspection, inventory, and any needed repairs." },
-  { step: "4", title: "Verified Placement", desc: "Publish redacted listing, screen applicants, and execute tenancy." },
-  { step: "5", title: "Ongoing Care", desc: "Track rent, handle maintenance QA, and review monthly statements." },
+const STANDARDS = [
+  { figure: "2 hrs", label: "target to acknowledge requests" },
+  { figure: "2", label: "planned inspections a year" },
+  { figure: "1", label: "named contact for every home" },
+  { figure: "7 days", label: "welcome check after move-in" },
+];
+
+const STEPS = [
+  {
+    num: "01",
+    title: "Talk to us",
+    desc: "Share your flat details and management goals privately.",
+  },
+  {
+    num: "02",
+    title: "We assess",
+    desc: "Ownership authority is verified and a condition baseline is recorded.",
+  },
+  {
+    num: "03",
+    title: "We take over",
+    desc: "Tenant placement, rent tracking, and vendor repairs run through one desk.",
+  },
+  {
+    num: "04",
+    title: "You get the statement",
+    desc: "One clear monthly statement with reconciled figures and job photos.",
+  },
 ];
 
 export default function HomePage() {
   return (
     <div>
-      {/* Hero Section (PrimeStay-inspired, Rentals-only per F57) */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#0b1f3a] via-[#102a4c] to-[#173a66] text-white">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
-          <div className="max-w-2xl">
-            <p className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-slate-200">
-              Joka, Kolkata Residential Pilot
+      {/* 1. Hero (Deep Plaster #262924) */}
+      <section className="bg-[#262924] text-[#F5F3EE]">
+        <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-24">
+          <div className="lg:col-span-7">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B8BDB3]">
+              Property management, Joka and South Kolkata
             </p>
-            <h1 className="mt-5 text-4xl font-bold tracking-tight sm:text-5xl">
-              Stress-Free Apartment Management.{" "}
-              <span className="font-serif italic font-normal text-sky-200">
-                Verified Local Care.
-              </span>
+            <h1 className="mt-3 text-[38px] font-bold leading-[1.15] tracking-[-0.02em] text-[#F5F3EE] lg:text-[52px]">
+              Your home, looked after. Every detail, already handled.
             </h1>
-            <p className="mt-5 text-lg leading-relaxed text-slate-200">
-              Built for absentee apartment owners and verified tenants. Every inspection, tenancy,
-              repair approval, and rent entry is tracked in one auditable operational core.
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-[#B8BDB3]">
+              One named contact, a monthly statement with photos, and repairs closed with verified
+              quality, whether you live next door or abroad.
             </p>
             <div className="mt-8 flex flex-wrap gap-4">
               <Link
                 href="/rent-out"
-                className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-[#0b1f3a] shadow-sm hover:bg-slate-100"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#D4943A] px-5 py-2.5 text-sm font-semibold text-[#1E211D] transition-colors duration-150 hover:bg-[#C0822D]"
               >
-                Request Owner Onboarding
+                Request owner onboarding
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
                 href="/rentals"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-white hover:bg-white/20"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#7A8175] px-5 py-2.5 text-sm font-semibold text-[#F5F3EE] transition-colors duration-150 hover:bg-[#2F332D]"
               >
-                Browse Approved Rentals
+                See approved rentals
               </Link>
+            </div>
+          </div>
+
+          {/* Attentive Host Proof Card + Lit Window Device */}
+          <div className="lg:col-span-5">
+            <div className="rounded-xl border border-[#444A41] bg-[#2F332D] p-6 shadow-[0_6px_16px_rgba(38,41,36,0.2)]">
+              <div className="flex items-center justify-between">
+                <div className="grid grid-cols-2 gap-1.5" aria-hidden="true">
+                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
+                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
+                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
+                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
+                </div>
+                <span className="rounded-full bg-[#ECF2EE] px-3 py-1 text-xs font-semibold text-[#2F6248]">
+                  ✓ Handled
+                </span>
+              </div>
+              <div className="mt-6 rounded-xl border border-[#DDD9D0] bg-[#FFFFFF] p-5 text-[#1E211D]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#5C635A]">
+                  Recent work order · Joka Greens
+                </p>
+                <h2 className="mt-1.5 text-lg font-semibold text-[#262924]">
+                  Kitchen tap repaired and tested
+                </h2>
+                <p className="mt-1 text-sm text-[#5C635A]">
+                  Completed by empanelled plumber. Independent quality check passed with 2 photos
+                  attached.
+                </p>
+                <div className="mt-4 flex items-center justify-between border-t border-[#DDD9D0] pt-3 text-xs text-[#5C635A]">
+                  <span>Owner approved</span>
+                  <span className="font-figures font-semibold text-[#262924]">₹1,850.00</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Why Choose Us (4-column grid) */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">
-            Operational Discipline
+      {/* 2. Services (Warm Linen #F5F3EE) */}
+      <section className="bg-[#F5F3EE] py-14 lg:py-24">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5C635A]">
+            What we handle
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-            Reliable. Accountable. Transparent.
+          <h2 className="mt-2 max-w-xl text-3xl font-semibold tracking-[-0.015em] text-[#262924] lg:text-[40px] lg:leading-[1.15]">
+            Everything between the owner and the front door.
           </h2>
-          <p className="mx-auto mt-2 max-w-2xl text-sm text-slate-600">
-            Every property is governed by explicit approvals, private document custody, and
-            verifiable service records.
-          </p>
-        </div>
 
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {PILLARS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.title}
-                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#f4f7fb] text-[#0b1f3a]">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {SERVICES.map((svc) => {
+              const Icon = svc.icon;
+              return (
+                <div
+                  key={svc.title}
+                  className="rounded-xl border border-[#DDD9D0] bg-[#FFFFFF] p-6 shadow-[0_1px_2px_rgba(38,41,36,0.05)] transition-shadow duration-150 hover:shadow-[0_6px_16px_rgba(38,41,36,0.08)]"
+                >
+                  <Icon className="h-6 w-6 text-[#5B7186]" strokeWidth={1.75} aria-hidden="true" />
+                  <h3 className="mt-4 text-lg font-semibold text-[#262924]">{svc.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#5C635A]">{svc.desc}</p>
                 </div>
-                <h3 className="mt-4 text-base font-semibold text-slate-900">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.desc}</p>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* 5-Step Process (BrightBuild-inspired) */}
-      <section className="border-y border-slate-200 bg-[#f4f7fb] py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">
-              Our Process
-            </p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-              From Enquiry to Managed Tenancy
-            </h2>
-          </div>
-
-          <div className="mt-10 grid gap-6 md:grid-cols-5">
-            {PROCESS_STEPS.map((s) => (
-              <div key={s.step} className="rounded-xl border border-slate-200 bg-white p-5">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0b1f3a] text-sm font-bold text-white">
-                  {s.step}
-                </span>
-                <h3 className="mt-3 text-sm font-semibold text-slate-900">{s.title}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{s.desc}</p>
+      {/* 3. Numbers Band (Deep Plaster #262924) */}
+      <section className="bg-[#262924] py-14 text-[#F5F3EE] lg:py-16">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+            {STANDARDS.map((item) => (
+              <div key={item.label}>
+                <p className="font-figures text-4xl font-semibold text-[#F5F3EE] lg:text-[48px]">
+                  {item.figure}
+                </p>
+                <p className="mt-2 text-sm text-[#B8BDB3]">{item.label}</p>
               </div>
             ))}
           </div>
+          <p className="mt-8 text-xs text-[#B8BDB3]">
+            Proposed pilot service standards for Joka, Kolkata. Confirmed per management agreement.
+          </p>
+        </div>
+      </section>
+
+      {/* 4. How It Works (Pure White #FFFFFF) */}
+      <section className="bg-[#FFFFFF] py-14 lg:py-24">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5C635A]">
+            How it works
+          </p>
+          <h2 className="mt-2 text-3xl font-semibold tracking-[-0.015em] text-[#262924] lg:text-[40px]">
+            A clear process, with every record kept.
+          </h2>
+
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((s) => (
+              <div
+                key={s.num}
+                className="rounded-xl border border-[#DDD9D0] bg-[#F5F3EE] p-6"
+              >
+                <span className="font-figures text-sm font-semibold text-[#5B7186]">
+                  {s.num}
+                </span>
+                <h3 className="mt-3 text-lg font-semibold text-[#262924]">{s.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#5C635A]">{s.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Closing CTA Band (Deep Slate #3D5266) */}
+      <section className="bg-[#3D5266] py-14 text-[#F5F3EE]">
+        <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-6 px-4 sm:px-6 md:flex-row md:items-center">
+          <div>
+            <h2 className="text-2xl font-semibold text-[#F5F3EE] lg:text-3xl">
+              Ready to hand it over?
+            </h2>
+            <p className="mt-1.5 text-sm text-[#EEF1F4]">
+              Tell us about your apartment in Joka. A named person will review and reply.
+            </p>
+          </div>
+          <Link
+            href="/rent-out"
+            className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg bg-[#D4943A] px-5 py-2.5 text-sm font-semibold text-[#1E211D] transition-colors duration-150 hover:bg-[#C0822D]"
+          >
+            List your flat
+          </Link>
         </div>
       </section>
     </div>

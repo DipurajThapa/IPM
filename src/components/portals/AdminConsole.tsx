@@ -142,8 +142,8 @@ export function AdminConsole() {
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
-              tab === key ? "bg-[#0b1f3a] text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            className={`min-h-[44px] rounded-lg px-3.5 py-2 text-sm font-medium ${
+              tab === key ? "bg-[#262924] text-[#F5F3EE]" : "bg-[#EAE6DD] text-[#1E211D] hover:bg-[#DDD9D0]"
             }`}
           >
             {label}
@@ -168,7 +168,7 @@ export function AdminConsole() {
             ].map(([label, val]) => (
               <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4">
                 <p className="text-xs font-medium text-slate-500">{label}</p>
-                <p className="mt-1 text-2xl font-bold text-[#0b1f3a]">{val}</p>
+                <p className="mt-1 text-2xl font-bold text-[#262924]">{val}</p>
               </div>
             ))}
           </div>
@@ -179,7 +179,7 @@ export function AdminConsole() {
               <button
                 type="button"
                 onClick={() => void postJson("/api/v1/admin/overview", {}, "Outbox batch processed.")}
-                className="rounded-lg bg-[#0b1f3a] px-3.5 py-1.5 text-xs font-semibold text-white"
+                className="rounded-lg bg-[#262924] px-3.5 py-1.5 text-xs font-semibold text-white"
               >
                 Process / Replay Outbox
               </button>
@@ -242,7 +242,7 @@ export function AdminConsole() {
                             onClick={() =>
                               void postJson(`/api/v1/leads/${String(l.id)}`, { action: "convert" }, "Lead converted to canonical person.")
                             }
-                            className="rounded bg-[#0b1f3a] px-2 py-1 text-white"
+                            className="rounded bg-[#262924] px-2 py-1 text-white"
                           >
                             Convert
                           </button>
@@ -299,7 +299,7 @@ export function AdminConsole() {
                           <button
                             type="button"
                             onClick={() => void postJson("/api/v1/admin/listings", { action: "publish", listingId: String(ls.id) }, "Listing published.")}
-                            className="rounded bg-[#0b1f3a] px-2.5 py-1 text-white"
+                            className="rounded bg-[#262924] px-2.5 py-1 text-white"
                           >
                             Publish
                           </button>

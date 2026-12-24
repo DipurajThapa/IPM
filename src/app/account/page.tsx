@@ -137,7 +137,7 @@ export default function AccountPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none"
             />
           </div>
           <div>
@@ -150,16 +150,16 @@ export default function AccountPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none"
             />
           </div>
         </div>
 
         <button
           type="submit"
-          className="mt-6 w-full rounded-lg bg-[#0b1f3a] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#132f54]"
+          className="mt-6 min-h-[44px] w-full rounded-lg bg-[#262924] px-4 py-2.5 text-sm font-semibold text-[#F5F3EE] hover:bg-[#373B34]"
         >
-          Sign In
+          Sign in
         </button>
       </form>
     </div>

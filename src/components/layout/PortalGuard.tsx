@@ -27,9 +27,9 @@ export async function PortalGuard({
           action={
             <Link
               href="/account"
-              className="inline-block rounded-lg bg-[#0b1f3a] px-4 py-2 text-sm font-semibold text-white"
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-[#F5F3EE] hover:bg-[#373B34]"
             >
-              Go to Portal Login
+              Go to portal login
             </Link>
           }
         />

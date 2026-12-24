@@ -73,7 +73,7 @@ export function OwnerPortalClient() {
                   <td>{(Number(s.gross_rent_collected_paise) / 100).toLocaleString("en-IN")}</td>
                   <td>{(Number(s.approved_expenses_paise) / 100).toLocaleString("en-IN")}</td>
                   <td>{(Number(s.management_fee_paise) / 100).toLocaleString("en-IN")}</td>
-                  <td className="font-bold text-[#0b1f3a]">{(Number(s.net_payable_paise) / 100).toLocaleString("en-IN")}</td>
+                  <td className="font-bold text-[#262924]">{(Number(s.net_payable_paise) / 100).toLocaleString("en-IN")}</td>
                 </tr>
               ))}
             </tbody>

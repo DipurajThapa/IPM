@@ -80,11 +80,11 @@ export function EnquiryForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+      className="rounded-xl border border-[#DDD9D0] bg-[#FFFFFF] p-6 shadow-[0_1px_2px_rgba(38,41,36,0.05)] sm:p-8"
       noValidate
     >
-      <h2 className="text-xl font-bold text-slate-900">{title}</h2>
-      <p className="mt-1 text-sm text-slate-600">{subtitle}</p>
+      <h2 className="text-xl font-semibold text-[#262924]">{title}</h2>
+      <p className="mt-1 text-sm text-[#5C635A]">{subtitle}</p>
 
       {status === "error" ? (
         <div className="mt-4">
@@ -102,7 +102,7 @@ export function EnquiryForm({
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none focus:ring-1 focus:ring-[#0b1f3a]"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
             placeholder="e.g., Anirban Chatterjee"
           />
         </div>
@@ -116,7 +116,7 @@ export function EnquiryForm({
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none focus:ring-1 focus:ring-[#0b1f3a]"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
             placeholder="name@example.com"
           />
         </div>
@@ -130,7 +130,7 @@ export function EnquiryForm({
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none focus:ring-1 focus:ring-[#0b1f3a]"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
             placeholder="+91 98XXXXXXXX"
           />
         </div>
@@ -143,7 +143,7 @@ export function EnquiryForm({
             id="locality"
             value={locality}
             onChange={(e) => setLocality(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none focus:ring-1 focus:ring-[#0b1f3a]"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
           />
         </div>
 
@@ -156,7 +156,7 @@ export function EnquiryForm({
               id="propertySummary"
               value={propertySummary}
               onChange={(e) => setPropertySummary(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none focus:ring-1 focus:ring-[#0b1f3a]"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
               placeholder="e.g., 2 BHK semi-furnished, vacant"
             />
           </div>
@@ -171,7 +171,7 @@ export function EnquiryForm({
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0b1f3a] focus:outline-none focus:ring-1 focus:ring-[#0b1f3a]"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
             placeholder="Share preferred callback time or specific requirements."
           />
         </div>
@@ -182,7 +182,7 @@ export function EnquiryForm({
             type="checkbox"
             checked={consentGiven}
             onChange={(e) => setConsentGiven(e.target.checked)}
-            className="mt-1 h-4 w-4 rounded border-slate-300 text-[#0b1f3a] focus:ring-[#0b1f3a]"
+            className="mt-1 h-4 w-4 rounded border-slate-300 text-[#262924] focus:ring-[#262924]"
           />
           <label htmlFor="consent" className="text-xs leading-relaxed text-slate-600">
             I consent to Ibhan Property Management storing my contact details and enquiry for
@@ -194,9 +194,9 @@ export function EnquiryForm({
       <button
         type="submit"
         disabled={status === "submitting"}
-        className="mt-6 w-full rounded-lg bg-[#0b1f3a] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#132f54] disabled:opacity-60"
+        className="mt-6 min-h-[44px] w-full rounded-lg bg-[#D4943A] px-5 py-2.5 text-sm font-semibold text-[#1E211D] shadow-sm transition-colors duration-150 hover:bg-[#C0822D] disabled:opacity-60"
       >
-        {status === "submitting" ? "Submitting..." : "Submit Enquiry"}
+        {status === "submitting" ? "Sending..." : "Send request"}
       </button>
     </form>
   );

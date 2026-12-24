@@ -70,7 +70,7 @@ export default function RentalsPage() {
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#5C635A]">
             Verified Inventory
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
@@ -95,13 +95,13 @@ export default function RentalsPage() {
             onChange={(e) => setLocality(e.target.value)}
             placeholder="Locality (e.g. Joka)"
             aria-label="Filter by locality"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b1f3a] focus:outline-none"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#262924] focus:outline-none"
           />
           <select
             value={bhk}
             onChange={(e) => setBhk(e.target.value)}
             aria-label="Filter by BHK"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0b1f3a] focus:outline-none"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#262924] focus:outline-none"
           >
             <option value="">Any BHK</option>
             <option value="1">1 BHK</option>
@@ -110,7 +110,7 @@ export default function RentalsPage() {
           </select>
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b1f3a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#132f54]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-[#F5F3EE] hover:bg-[#373B34]"
           >
             <Search className="h-4 w-4" aria-hidden="true" />
             Filter
@@ -131,9 +131,9 @@ export default function RentalsPage() {
             action={
               <Link
                 href="/contact"
-                className="inline-block rounded-lg bg-[#0b1f3a] px-4 py-2 text-sm font-semibold text-white"
+                className="inline-flex min-h-[44px] items-center rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-[#F5F3EE]"
               >
-                Register Tenant Interest
+                Register tenant interest
               </Link>
             }
           />
@@ -162,7 +162,7 @@ export default function RentalsPage() {
                 </div>
                 <div className="mt-5 border-t border-slate-100 pt-4 flex items-center justify-between">
                   <div>
-                    <p className="text-lg font-bold text-[#0b1f3a]">
+                    <p className="text-lg font-bold text-[#262924]">
                       ₹{(Number(item.monthly_rent_paise) / 100).toLocaleString("en-IN")}
                       <span className="text-xs font-normal text-slate-500">/mo</span>
                     </p>
@@ -172,7 +172,7 @@ export default function RentalsPage() {
                   </div>
                   <Link
                     href={`/rentals/${item.public_slug}`}
-                    className="rounded-lg border border-[#0b1f3a] px-3 py-1.5 text-xs font-semibold text-[#0b1f3a] hover:bg-[#0b1f3a] hover:text-white"
+                    className="rounded-lg border border-[#262924] px-3 py-1.5 text-xs font-semibold text-[#262924] hover:bg-[#262924] hover:text-white"
                   >
                     View &amp; Apply
                   </Link>

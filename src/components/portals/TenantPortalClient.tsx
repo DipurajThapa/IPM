@@ -141,8 +141,8 @@ export function TenantPortalClient() {
             </select>
             <textarea required rows={3} placeholder="Describe the issue..." value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
-          <button type="submit" className="mt-4 w-full rounded-lg bg-[#0b1f3a] py-2.5 text-sm font-semibold text-white">
-            Submit Request
+          <button type="submit" className="mt-4 min-h-[44px] w-full rounded-lg bg-[#D4943A] py-2.5 text-sm font-semibold text-[#1E211D] hover:bg-[#C0822D]">
+            Send request
           </button>
         </form>
 

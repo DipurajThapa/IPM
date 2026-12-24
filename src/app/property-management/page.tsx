@@ -13,7 +13,7 @@ const INCLUDED = [
 export default function PropertyManagementPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8">
-      <p className="text-xs font-semibold uppercase tracking-widest text-blue-700">
+      <p className="text-xs font-semibold uppercase tracking-widest text-[#5C635A]">
         For Absentee Owners
       </p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
@@ -37,7 +37,7 @@ export default function PropertyManagementPage() {
         <div className="mt-8">
           <Link
             href="/rent-out"
-            className="inline-flex items-center gap-2 rounded-lg bg-[#0b1f3a] px-5 py-3 text-sm font-semibold text-white hover:bg-[#132f54]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#262924] px-5 py-3 text-sm font-semibold text-white hover:bg-[#373B34]"
           >
             Request Management Assessment
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

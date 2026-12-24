@@ -1,75 +1,64 @@
 import React from "react";
 import Link from "next/link";
-import { Building2, Clock, Mail, MapPin } from "lucide-react";
 
 export function SiteFooter() {
   return (
-    <footer className="bg-[#071529] text-slate-300">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">
+    <footer className="bg-[#262924] text-[#B8BDB3]">
+      <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
         <div>
-          <div className="flex items-center gap-2.5 text-white">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10">
-              <Building2 className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-sm font-bold tracking-wide">IBHAN</p>
-              <p className="text-[10px] uppercase tracking-widest text-slate-400">
-                Property Management
-              </p>
-            </div>
-          </div>
-          <p className="mt-4 text-sm leading-relaxed text-slate-400">
-            Dedicated residential apartment management and verified rental operations for absentee
-            owners in Joka, Kolkata.
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/Ibhan_Brand_Asset_Pack_v1.0/01-logo/svg/ibhan_logo_dark.svg"
+            alt="Ibhan Property Management"
+            className="h-12 w-auto"
+          />
+          <p className="mt-4 text-sm leading-relaxed text-[#B8BDB3]">
+            Diamond Harbour Road, Joka, Kolkata 700104, West Bengal.
           </p>
+          <p className="mt-1 text-sm text-[#B8BDB3]">Mon–Sat, 9:30 am to 6:30 pm</p>
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white">Quick Links</h3>
-          <ul className="mt-3 space-y-2 text-sm">
-            <li><Link href="/property-management" className="hover:text-white">Owner Services</Link></li>
-            <li><Link href="/rentals" className="hover:text-white">Available Rentals</Link></li>
-            <li><Link href="/rent-out" className="hover:text-white">List Your Property</Link></li>
-            <li><Link href="/vendor-registration" className="hover:text-white">Vendor Empanelment</Link></li>
+          <h3 className="text-xs font-semibold uppercase tracking-widest text-[#F5F3EE]">
+            Services
+          </h3>
+          <ul className="mt-3 space-y-2.5 text-sm">
+            <li><Link href="/property-management" className="hover:text-[#F5F3EE]">For owners</Link></li>
+            <li><Link href="/rentals" className="hover:text-[#F5F3EE]">Approved rentals</Link></li>
+            <li><Link href="/rent-out" className="hover:text-[#F5F3EE]">List your flat</Link></li>
+            <li><Link href="/vendor-registration" className="hover:text-[#F5F3EE]">Vendor empanelment</Link></li>
           </ul>
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white">Portals</h3>
-          <ul className="mt-3 space-y-2 text-sm">
-            <li><Link href="/owner" className="hover:text-white">Owner Portal</Link></li>
-            <li><Link href="/tenant" className="hover:text-white">Tenant Portal</Link></li>
-            <li><Link href="/vendor" className="hover:text-white">Vendor Portal</Link></li>
-            <li><Link href="/admin" className="hover:text-white">Operator Console</Link></li>
+          <h3 className="text-xs font-semibold uppercase tracking-widest text-[#F5F3EE]">
+            Portals
+          </h3>
+          <ul className="mt-3 space-y-2.5 text-sm">
+            <li><Link href="/owner" className="hover:text-[#F5F3EE]">Owner portal</Link></li>
+            <li><Link href="/tenant" className="hover:text-[#F5F3EE]">Resident portal</Link></li>
+            <li><Link href="/vendor" className="hover:text-[#F5F3EE]">Vendor portal</Link></li>
+            <li><Link href="/admin" className="hover:text-[#F5F3EE]">Operations desk</Link></li>
           </ul>
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-white">Pilot Operations</h3>
-          <ul className="mt-3 space-y-2.5 text-sm text-slate-400">
-            <li className="flex items-start gap-2">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-              <span>Joka, Kolkata, West Bengal</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <Mail className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-              <span>contact@ibhanpm.local</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <Clock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-              <span>Mon–Sat: 9:30 AM – 6:30 PM IST</span>
-            </li>
+          <h3 className="text-xs font-semibold uppercase tracking-widest text-[#F5F3EE]">
+            Help &amp; Legal
+          </h3>
+          <ul className="mt-3 space-y-2.5 text-sm">
+            <li><Link href="/contact" className="hover:text-[#F5F3EE]">Contact us</Link></li>
+            <li><Link href="/accept-invite" className="hover:text-[#F5F3EE]">Accept invitation</Link></li>
+            <li><Link href="/privacy" className="hover:text-[#F5F3EE]">Privacy notice</Link></li>
+            <li><Link href="/terms" className="hover:text-[#F5F3EE]">Terms of service</Link></li>
           </ul>
         </div>
       </div>
 
-      <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-400 sm:flex-row sm:px-6 lg:px-8">
-          <p>© {new Date().getFullYear()} Ibhan Property Management (IPM). Pilot Build.</p>
-          <div className="flex gap-4">
-            <Link href="/privacy" className="hover:text-white">Privacy Policy</Link>
-            <Link href="/terms" className="hover:text-white">Terms of Service</Link>
-          </div>
+      <div className="border-t border-[#444A41]">
+        <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-[#B8BDB3] sm:flex-row sm:px-6">
+          <p>© {new Date().getFullYear()} Ibhan Property Management. Relieved. Every detail is already handled.</p>
+          <p>Pilot release · Joka, Kolkata</p>
         </div>
       </div>
     </footer>

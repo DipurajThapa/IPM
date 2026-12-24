@@ -2,18 +2,113 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/plus-jakarta-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/plus-jakarta-sans-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/plus-jakarta-sans-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/plus-jakarta-sans-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/inter-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/inter-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/inter-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --ipm-navy: #0b1f3a;
-  --ipm-navy-deep: #071529;
-  --ipm-blue: #1e40af;
-  --ipm-slate-bg: #f4f7fb;
-  --ipm-border: #e2e8f0;
-  --ipm-ink: #0f172a;
-  --ipm-muted: #475569;
+  --ibhan-primary: #262924;
+  --ibhan-secondary: #5B7186;
+  --ibhan-secondary-dark: #3D5266;
+  --ibhan-accent: #D4943A;
+  --ibhan-accent-hover: #C0822D;
+  --surface-canvas: #F5F3EE;
+  --surface-card: #FFFFFF;
+  --surface-subtle: #EAE6DD;
+  --text-primary: #1E211D;
+  --text-secondary: #5C635A;
+  --text-on-dark: #F5F3EE;
+  --text-on-dark-secondary: #B8BDB3;
+  --border-subtle: #DDD9D0;
+  --border-strong: #767D73;
+  --status-success: #3D7A5A;
+  --status-warning: #C9822B;
+  --status-error: #B5453A;
+  --status-info: #4E6E78;
+  --status-success-text: #2F6248;
+  --status-warning-text: #7A4B0E;
+  --status-error-text: #92352C;
+  --status-info-text: #3C5760;
+  --tint-success: #ECF2EE;
+  --tint-warning: #FAF2EA;
+  --tint-error: #F8ECEB;
+  --tint-info: #EDF0F2;
+  --tint-slate: #EEF1F4;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 9999px;
+  --shadow-sm: 0 1px 2px rgba(38,41,36,.05);
+  --shadow-md: 0 6px 16px rgba(38,41,36,.08);
+  --motion-fast: 150ms ease-out;
+  --motion-base: 200ms ease-out;
+  --font-text: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-figures: 'Inter', 'Plus Jakarta Sans', sans-serif;
 }
 
 body {
-  color: var(--ipm-ink);
-  background-color: #ffffff;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--text-primary);
+  background-color: var(--surface-canvas);
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.font-figures {
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ibhan-secondary);
+  outline-offset: 2px;
 }
