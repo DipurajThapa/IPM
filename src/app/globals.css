@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --ipm-navy: #0b1f3a;
+  --ipm-navy-deep: #071529;
+  --ipm-blue: #1e40af;
+  --ipm-slate-bg: #f4f7fb;
+  --ipm-border: #e2e8f0;
+  --ipm-ink: #0f172a;
+  --ipm-muted: #475569;
+}
+
+body {
+  color: var(--ipm-ink);
+  background-color: #ffffff;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}

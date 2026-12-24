@@ -1,0 +1,299 @@
+import type { DbClient } from "@/db/client";
+import { recordAudit } from "@/lib/audit";
+
+export async function createComplex(
+  db: DbClient,
+  input: {
+    name: string;
+    locality: string;
+    city?: string;
+    addressLine: string;
+    pincode?: string;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ complexId: string }> {
+  return db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `INSERT INTO complexes (name, locality, city, address_line, pincode)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id`,
+      [
+        input.name.trim(),
+        input.locality.trim(),
+        input.city?.trim() || "Kolkata",
+        input.addressLine.trim(),
+        input.pincode?.trim() || null,
+      ]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      entityType: "complex",
+      entityId: res.rows[0].id,
+      action: "complex.created",
+      correlationId: input.correlationId,
+    });
+
+    return { complexId: res.rows[0].id };
+  });
+}
+
+export async function createPropertyDraft(
+  db: DbClient,
+  input: {
+    complexId: string;
+    blockTower?: string | null;
+    privateUnitRef?: string | null;
+    floorNumber?: number | null;
+    bhk: number;
+    carpetAreaSqft?: number | null;
+    furnishing?: "unfurnished" | "semi_furnished" | "fully_furnished";
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ propertyId: string }> {
+  return db.transaction(async (tx) => {
+    try {
+      const res = await tx.query<{ id: string }>(
+        `INSERT INTO properties (
+          complex_id, block_tower, private_unit_ref, floor_number, bhk, carpet_area_sqft, furnishing
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING id`,
+        [
+          input.complexId,
+          input.blockTower?.trim() || null,
+          input.privateUnitRef?.trim() || null,
+          input.floorNumber ?? null,
+          input.bhk,
+          input.carpetAreaSqft ?? null,
+          input.furnishing ?? "unfurnished",
+        ]
+      );
+
+      await recordAudit(tx, {
+        actorAccountId: input.actorAccountId,
+        actorRole: "admin",
+        scopeType: "property",
+        scopeId: res.rows[0].id,
+        entityType: "property",
+        entityId: res.rows[0].id,
+        action: "property.created",
+        correlationId: input.correlationId,
+      });
+
+      return { propertyId: res.rows[0].id };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("idx_properties_unique_unit") || msg.includes("duplicate key")) {
+        throw new Error("DUPLICATE_UNIT_IN_COMPLEX");
+      }
+      throw err;
+    }
+  });
+}
+
+export async function addOwnershipRecord(
+  db: DbClient,
+  input: {
+    propertyId: string;
+    personId: string;
+    relationshipType: "owner" | "authorised_rep";
+    authorityScope?: string;
+    evidenceDocumentId?: string | null;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ ownershipId: string }> {
+  return db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `INSERT INTO ownerships (
+        property_id, person_id, relationship_type, authority_scope, evidence_document_id
+      ) VALUES ($1, $2, $3, $4, $5)
+      RETURNING id`,
+      [
+        input.propertyId,
+        input.personId,
+        input.relationshipType,
+        input.authorityScope ?? "full",
+        input.evidenceDocumentId ?? null,
+      ]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      scopeType: "property",
+      scopeId: input.propertyId,
+      entityType: "ownership",
+      entityId: res.rows[0].id,
+      action: "ownership.recorded",
+      correlationId: input.correlationId,
+    });
+
+    return { ownershipId: res.rows[0].id };
+  });
+}
+
+export async function verifyOwnership(
+  db: DbClient,
+  input: {
+    ownershipId: string;
+    decision: "verified" | "rejected";
+    verifierAccountId: string;
+    correlationId: string;
+  }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string; property_id: string }>(
+      `UPDATE ownerships
+       SET verification_status = $2,
+           verified_by = $3,
+           verified_at = NOW(),
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, property_id`,
+      [input.ownershipId, input.decision, input.verifierAccountId]
+    );
+    if (!res.rows[0]) throw new Error("OWNERSHIP_NOT_FOUND");
+
+    await recordAudit(tx, {
+      actorAccountId: input.verifierAccountId,
+      actorRole: "admin",
+      scopeType: "property",
+      scopeId: res.rows[0].property_id,
+      entityType: "ownership",
+      entityId: input.ownershipId,
+      action: `ownership.${input.decision}`,
+      correlationId: input.correlationId,
+    });
+  });
+}
+
+export async function createManagementAgreementDraft(
+  db: DbClient,
+  input: {
+    propertyId: string;
+    ownerPersonId: string;
+    serviceScope: "full_management" | "leasing_only" | "maintenance_only";
+    feeType: "percentage" | "fixed_paise";
+    feeValue: number;
+    approvalLimitPaise?: number;
+    signedDocumentId?: string | null;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ agreementId: string }> {
+  return db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `INSERT INTO management_agreements (
+        property_id, owner_person_id, service_scope, fee_type, fee_value, approval_limit_paise, signed_document_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id`,
+      [
+        input.propertyId,
+        input.ownerPersonId,
+        input.serviceScope,
+        input.feeType,
+        input.feeValue,
+        input.approvalLimitPaise ?? 0,
+        input.signedDocumentId ?? null,
+      ]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      scopeType: "property",
+      scopeId: input.propertyId,
+      entityType: "management_agreement",
+      entityId: res.rows[0].id,
+      action: "agreement.drafted",
+      correlationId: input.correlationId,
+    });
+
+    return { agreementId: res.rows[0].id };
+  });
+}
+
+/**
+ * R03 / T03: Cannot activate management unless property has at least one VERIFIED
+ * ownership/authorised_rep AND the agreement has a signed document attached.
+ */
+export async function activateManagementAgreement(
+  db: DbClient,
+  input: {
+    agreementId: string;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const agRes = await tx.query<{
+      id: string;
+      property_id: string;
+      owner_person_id: string;
+      signed_document_id: string | null;
+      status: string;
+    }>(
+      `SELECT id, property_id, owner_person_id, signed_document_id, status
+       FROM management_agreements WHERE id = $1 LIMIT 1`,
+      [input.agreementId]
+    );
+
+    const ag = agRes.rows[0];
+    if (!ag) throw new Error("AGREEMENT_NOT_FOUND");
+    if (!ag.signed_document_id) {
+      throw new Error("SIGNED_AGREEMENT_REQUIRED");
+    }
+
+    const verifiedOwn = await tx.query<{ id: string }>(
+      `SELECT id FROM ownerships
+       WHERE property_id = $1
+         AND person_id = $2
+         AND verification_status = 'verified'
+         AND (valid_until IS NULL OR valid_until > NOW())
+       LIMIT 1`,
+      [ag.property_id, ag.owner_person_id]
+    );
+
+    if (!verifiedOwn.rows[0]) {
+      throw new Error("VERIFIED_OWNERSHIP_REQUIRED");
+    }
+
+    await tx.query(
+      `UPDATE management_agreements
+       SET status = 'active',
+           effective_from = COALESCE(effective_from, NOW()),
+           activated_by = $2,
+           activated_at = NOW(),
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [ag.id, input.actorAccountId]
+    );
+
+    await tx.query(
+      `UPDATE properties
+       SET occupancy_status = CASE WHEN occupancy_status = 'unverified' THEN 'vacant_not_ready' ELSE occupancy_status END,
+           readiness_status = CASE WHEN readiness_status = 'draft' THEN 'inspection_pending' ELSE readiness_status END,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [ag.property_id]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      scopeType: "property",
+      scopeId: ag.property_id,
+      entityType: "management_agreement",
+      entityId: ag.id,
+      action: "agreement.activated",
+      correlationId: input.correlationId,
+    });
+  });
+}

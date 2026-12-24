@@ -1,0 +1,331 @@
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
+import type { DbClient } from "@/db/client";
+import { recordAudit } from "./audit";
+
+export type Role =
+  | "visitor"
+  | "applicant"
+  | "owner"
+  | "owner_rep"
+  | "tenant"
+  | "vendor_manager"
+  | "technician"
+  | "admin"
+  | "integration_service";
+
+export type ScopeType = "global" | "organisation" | "property" | "tenancy" | "work_order";
+
+export interface AuthSession {
+  sessionId: string;
+  accountId: string;
+  personId: string;
+  email: string;
+  fullName: string;
+}
+
+export function hashToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+export function generateOpaqueToken(): string {
+  return crypto.randomBytes(32).toString("base64url");
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
+}
+
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+export async function createPersonAndInvitation(
+  db: DbClient,
+  input: {
+    fullName: string;
+    email: string;
+    phone?: string;
+    role: Exclude<Role, "visitor">;
+    scopeType: ScopeType;
+    scopeId?: string | null;
+    expiresInHours?: number;
+    createdByAccountId?: string | null;
+    correlationId: string;
+  }
+): Promise<{ personId: string; invitationId: string; rawToken: string }> {
+  const rawToken = generateOpaqueToken();
+  const tokenHash = hashToken(rawToken);
+  const expiresHours = input.expiresInHours ?? 48;
+
+  return db.transaction(async (tx) => {
+    const existingPerson = await tx.query<{ id: string }>(
+      `SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`,
+      [input.email]
+    );
+
+    let personId: string;
+    if (existingPerson.rows[0]) {
+      personId = existingPerson.rows[0].id;
+    } else {
+      const inserted = await tx.query<{ id: string }>(
+        `INSERT INTO persons (full_name, email, phone) VALUES ($1, $2, $3) RETURNING id`,
+        [input.fullName, input.email, input.phone ?? null]
+      );
+      personId = inserted.rows[0].id;
+    }
+
+    const inv = await tx.query<{ id: string }>(
+      `INSERT INTO invitations (
+        person_id, email, token_hash, role, scope_type, scope_id, expires_at, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, NOW() + ($7 || ' hours')::interval, $8)
+      RETURNING id`,
+      [
+        personId,
+        input.email,
+        tokenHash,
+        input.role,
+        input.scopeType,
+        input.scopeId ?? null,
+        String(expiresHours),
+        input.createdByAccountId ?? null,
+      ]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.createdByAccountId ?? null,
+      entityType: "invitation",
+      entityId: inv.rows[0].id,
+      action: "invitation.created",
+      correlationId: input.correlationId,
+      metadata: { role: input.role, scopeType: input.scopeType, scopeId: input.scopeId ?? null },
+    });
+
+    return { personId, invitationId: inv.rows[0].id, rawToken };
+  });
+}
+
+export async function acceptInvitation(
+  db: DbClient,
+  input: { rawToken: string; password: string; correlationId: string }
+): Promise<{ accountId: string; personId: string; role: Role }> {
+  const tokenHash = hashToken(input.rawToken);
+  const passwordHash = await hashPassword(input.password);
+
+  return db.transaction(async (tx) => {
+    const invRes = await tx.query<{
+      id: string;
+      person_id: string;
+      email: string;
+      role: Role;
+      scope_type: ScopeType;
+      scope_id: string | null;
+      expires_at: string;
+      used_at: string | null;
+    }>(
+      `SELECT id, person_id, email, role, scope_type, scope_id, expires_at, used_at
+       FROM invitations WHERE token_hash = $1 LIMIT 1`,
+      [tokenHash]
+    );
+
+    const inv = invRes.rows[0];
+    if (!inv) throw new Error("INVALID_INVITATION");
+    if (inv.used_at) throw new Error("INVITATION_ALREADY_USED");
+    if (new Date(inv.expires_at).getTime() <= Date.now()) throw new Error("INVITATION_EXPIRED");
+
+    await tx.query(`UPDATE invitations SET used_at = NOW() WHERE id = $1`, [inv.id]);
+
+    const existingAcc = await tx.query<{ id: string }>(
+      `SELECT id FROM accounts WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+      [inv.email]
+    );
+
+    let accountId: string;
+    if (existingAcc.rows[0]) {
+      accountId = existingAcc.rows[0].id;
+      await tx.query(
+        `UPDATE accounts SET password_hash = $2, status = 'active', updated_at = NOW(), version = version + 1 WHERE id = $1`,
+        [accountId, passwordHash]
+      );
+    } else {
+      const acc = await tx.query<{ id: string }>(
+        `INSERT INTO accounts (person_id, email, password_hash, status) VALUES ($1, $2, $3, 'active') RETURNING id`,
+        [inv.person_id, inv.email, passwordHash]
+      );
+      accountId = acc.rows[0].id;
+    }
+
+    await tx.query(
+      `INSERT INTO role_grants (account_id, role, scope_type, scope_id)
+       VALUES ($1, $2, $3, $4)`,
+      [accountId, inv.role, inv.scope_type, inv.scope_id]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: accountId,
+      actorRole: inv.role,
+      scopeType: inv.scope_type,
+      scopeId: inv.scope_id,
+      entityType: "account",
+      entityId: accountId,
+      action: "invitation.accepted",
+      correlationId: input.correlationId,
+    });
+
+    return { accountId, personId: inv.person_id, role: inv.role };
+  });
+}
+
+export async function authenticateWithPassword(
+  db: DbClient,
+  input: { email: string; password: string; ipAddress?: string; userAgent?: string; correlationId: string }
+): Promise<{ sessionToken: string; accountId: string; personId: string }> {
+  const accRes = await db.query<{
+    id: string;
+    person_id: string;
+    password_hash: string;
+    status: string;
+  }>(
+    `SELECT id, person_id, password_hash, status FROM accounts WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+    [input.email]
+  );
+
+  const acc = accRes.rows[0];
+  if (!acc || acc.status !== "active") {
+    throw new Error("INVALID_CREDENTIALS");
+  }
+
+  const ok = await verifyPassword(input.password, acc.password_hash);
+  if (!ok) {
+    throw new Error("INVALID_CREDENTIALS");
+  }
+
+  const sessionToken = generateOpaqueToken();
+  const tokenHash = hashToken(sessionToken);
+
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `INSERT INTO sessions (account_id, token_hash, expires_at, ip_address, user_agent)
+       VALUES ($1, $2, NOW() + interval '7 days', $3, $4)`,
+      [acc.id, tokenHash, input.ipAddress ?? null, input.userAgent ?? null]
+    );
+    await tx.query(`UPDATE accounts SET last_login_at = NOW() WHERE id = $1`, [acc.id]);
+    await recordAudit(tx, {
+      actorAccountId: acc.id,
+      entityType: "session",
+      entityId: acc.id,
+      action: "auth.login",
+      correlationId: input.correlationId,
+    });
+  });
+
+  return { sessionToken, accountId: acc.id, personId: acc.person_id };
+}
+
+export async function resolveSession(db: DbClient, rawToken: string | undefined | null): Promise<AuthSession | null> {
+  if (!rawToken) return null;
+  const tokenHash = hashToken(rawToken);
+  const res = await db.query<{
+    session_id: string;
+    account_id: string;
+    person_id: string;
+    email: string;
+    full_name: string;
+  }>(
+    `SELECT s.id AS session_id, a.id AS account_id, a.person_id, a.email, p.full_name
+     FROM sessions s
+     JOIN accounts a ON a.id = s.account_id
+     JOIN persons p ON p.id = a.person_id
+     WHERE s.token_hash = $1
+       AND s.revoked_at IS NULL
+       AND s.expires_at > NOW()
+       AND a.status = 'active'
+     LIMIT 1`,
+    [tokenHash]
+  );
+
+  const row = res.rows[0];
+  if (!row) return null;
+  return {
+    sessionId: row.session_id,
+    accountId: row.account_id,
+    personId: row.person_id,
+    email: row.email,
+    fullName: row.full_name,
+  };
+}
+
+export async function hasAnyActiveRole(
+  db: DbClient,
+  accountId: string,
+  allowedRoles: Role[]
+): Promise<boolean> {
+  if (allowedRoles.length === 0) return false;
+  const res = await db.query<{ role: Role }>(
+    `SELECT role FROM role_grants
+     WHERE account_id = $1
+       AND revoked_at IS NULL
+       AND effective_from <= NOW()
+       AND (effective_until IS NULL OR effective_until > NOW())`,
+    [accountId]
+  );
+  return res.rows.some((r) => allowedRoles.includes(r.role));
+}
+
+export async function hasScopedAccess(
+  db: DbClient,
+  accountId: string,
+  allowedRoles: Role[],
+  scope?: { scopeType: ScopeType; scopeId?: string | null }
+): Promise<boolean> {
+  if (allowedRoles.length === 0) return false;
+
+  const res = await db.query<{ role: Role; scope_type: ScopeType; scope_id: string | null }>(
+    `SELECT role, scope_type, scope_id
+     FROM role_grants
+     WHERE account_id = $1
+       AND revoked_at IS NULL
+       AND effective_from <= NOW()
+       AND (effective_until IS NULL OR effective_until > NOW())`,
+    [accountId]
+  );
+
+  for (const g of res.rows) {
+    if (!allowedRoles.includes(g.role)) continue;
+    if (g.role === "admin" && g.scope_type === "global") return true;
+    if (!scope || scope.scopeType === "global") {
+      if (g.scope_type === "global") return true;
+      continue;
+    }
+    if (g.scope_type === scope.scopeType && g.scope_id === (scope.scopeId ?? null)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function revokeAccountAccess(
+  db: DbClient,
+  input: { targetAccountId: string; actorAccountId: string; reason: string; correlationId: string }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.query(`UPDATE sessions SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL`, [
+      input.targetAccountId,
+    ]);
+    await tx.query(`UPDATE role_grants SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL`, [
+      input.targetAccountId,
+    ]);
+    await tx.query(
+      `UPDATE accounts SET status = 'revoked', updated_at = NOW(), version = version + 1 WHERE id = $1`,
+      [input.targetAccountId]
+    );
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      entityType: "account",
+      entityId: input.targetAccountId,
+      action: "account.access_revoked",
+      correlationId: input.correlationId,
+      metadata: { reason: input.reason },
+    });
+  });
+}
