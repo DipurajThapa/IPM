@@ -1,6 +1,7 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { hasScopedAccess } from "@/lib/auth";
+import { DEFAULT_RULES, getActiveRule } from "@/lib/rules";
 
 export async function createServiceRequest(
   db: DbClient,
@@ -40,18 +41,27 @@ export async function createServiceRequest(
     throw new Error("FORBIDDEN");
   }
 
+  const priority = input.priority ?? "standard";
+  const slaMap = await getActiveRule<Record<string, number>>(
+    db,
+    "sla_hours_by_priority",
+    { ...DEFAULT_RULES.sla_hours_by_priority }
+  );
+  const slaHours = slaMap[priority] ?? 72;
+
   return db.transaction(async (tx) => {
     const res = await tx.query<{ id: string }>(
       `INSERT INTO service_requests (
-        property_id, tenancy_id, requester_account_id, category, description, priority
-      ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        property_id, tenancy_id, requester_account_id, category, description, priority, sla_due_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, NOW() + ($7 || ' hours')::interval) RETURNING id`,
       [
         input.propertyId,
         input.tenancyId ?? null,
         input.requesterAccountId,
         input.category,
         input.description,
-        input.priority ?? "standard",
+        priority,
+        String(slaHours),
       ]
     );
     await recordAudit(tx, {
@@ -453,4 +463,222 @@ export async function createPreventiveTask(
     [input.propertyId, input.taskType, input.periodKey, input.dueDate]
   );
   return { taskId: res.rows[0].id, created: true };
+}
+
+/**
+ * F28: Request triage, SLA calculation from F50 rules, and contractual liability.
+ */
+export async function triageServiceRequest(
+  db: DbClient,
+  input: {
+    requestId: string;
+    priority: "emergency" | "urgent" | "standard" | "preventive";
+    liability: "owner" | "tenant" | "ipm" | "shared";
+    liabilityReason: string;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ slaDueAt: string }> {
+  const slaMap = await getActiveRule<Record<string, number>>(
+    db,
+    "sla_hours_by_priority",
+    { ...DEFAULT_RULES.sla_hours_by_priority }
+  );
+  const slaHours = slaMap[input.priority] ?? 72;
+
+  return db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string; sla_due_at: string }>(
+      `UPDATE service_requests
+       SET priority = $2,
+           liability = $3,
+           liability_reason = $4,
+           sla_due_at = NOW() + ($5 || ' hours')::interval,
+           status = CASE WHEN status = 'submitted' THEN 'triaged' ELSE status END,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, sla_due_at::text`,
+      [input.requestId, input.priority, input.liability, input.liabilityReason, String(slaHours)]
+    );
+    if (!res.rows[0]) throw new Error("REQUEST_NOT_FOUND");
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      entityType: "service_request",
+      entityId: input.requestId,
+      action: "service_request.triaged",
+      correlationId: input.correlationId,
+      metadata: { priority: input.priority, liability: input.liability, slaHours },
+    });
+
+    return { slaDueAt: res.rows[0].sla_due_at };
+  });
+}
+
+/**
+ * F38: Reopen a closed or resolved service request with audit history.
+ */
+export async function reopenServiceRequest(
+  db: DbClient,
+  input: { requestId: string; reason: string; actorAccountId: string; correlationId: string }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `UPDATE service_requests
+       SET status = 'reopened',
+           resolution_notes = COALESCE(resolution_notes, '') || ' [Reopened: ' || $2::text || ']',
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1 AND status IN ('closed', 'resolved')
+       RETURNING id`,
+      [input.requestId, input.reason]
+    );
+    if (!res.rows[0]) throw new Error("REQUEST_NOT_REOPENABLE");
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      entityType: "service_request",
+      entityId: input.requestId,
+      action: "service_request.reopened",
+      correlationId: input.correlationId,
+      metadata: { reason: input.reason },
+    });
+  });
+}
+
+/**
+ * F30 / T22: Vendor offboarding, access revocation, and open work order reassignment.
+ */
+export async function offboardVendor(
+  db: DbClient,
+  input: {
+    vendorId: string;
+    reassignToVendorId?: string | null;
+    reason: string;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ reassignedOrders: number; unassignedOrders: number; revokedAccounts: number }> {
+  return db.transaction(async (tx) => {
+    const vRes = await tx.query<{ id: string; organisation_id: string }>(
+      `UPDATE vendors SET status = 'offboarded', version = version + 1, updated_at = NOW()
+       WHERE id = $1 AND status <> 'offboarded'
+       RETURNING id, organisation_id`,
+      [input.vendorId]
+    );
+    const vendor = vRes.rows[0];
+    if (!vendor) throw new Error("VENDOR_NOT_FOUND");
+
+    await tx.query(`UPDATE organisations SET status = 'offboarded', updated_at = NOW() WHERE id = $1`, [
+      vendor.organisation_id,
+    ]);
+    await tx.query(`UPDATE technicians SET is_active = FALSE WHERE vendor_id = $1`, [vendor.id]);
+
+    // Revoke vendor_manager & technician grants + sessions
+    const accRes = await tx.query<{ account_id: string }>(
+      `UPDATE role_grants SET revoked_at = NOW()
+       WHERE revoked_at IS NULL
+         AND (
+           (scope_type = 'organisation' AND scope_id = $1)
+           OR account_id IN (SELECT account_id FROM technicians WHERE vendor_id = $2 AND account_id IS NOT NULL)
+         )
+       RETURNING account_id`,
+      [vendor.organisation_id, vendor.id]
+    );
+    const revokedIds = Array.from(new Set(accRes.rows.map((r) => r.account_id)));
+    for (const accId of revokedIds) {
+      await tx.query(`UPDATE sessions SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL`, [
+        accId,
+      ]);
+    }
+
+    let reassignedOrders = 0;
+    let unassignedOrders = 0;
+
+    if (input.reassignToVendorId) {
+      const target = await tx.query<{ id: string; status: string }>(
+        `SELECT id, status FROM vendors WHERE id = $1 AND status = 'active' LIMIT 1`,
+        [input.reassignToVendorId]
+      );
+      if (!target.rows[0]) throw new Error("REASSIGN_TARGET_VENDOR_NOT_ACTIVE");
+
+      const reRes = await tx.query<{ id: string }>(
+        `UPDATE work_orders
+         SET vendor_id = $2, technician_id = NULL, status = 'assigned', version = version + 1, updated_at = NOW()
+         WHERE vendor_id = $1 AND status IN ('draft', 'assigned', 'accepted', 'scheduled', 'in_progress', 'rework')
+         RETURNING id`,
+        [vendor.id, input.reassignToVendorId]
+      );
+      reassignedOrders = reRes.rows.length;
+    } else {
+      const unRes = await tx.query<{ id: string }>(
+        `UPDATE work_orders
+         SET vendor_id = NULL, technician_id = NULL, status = 'draft', version = version + 1, updated_at = NOW()
+         WHERE vendor_id = $1 AND status IN ('draft', 'assigned', 'accepted', 'scheduled', 'in_progress', 'rework')
+         RETURNING id`,
+        [vendor.id]
+      );
+      unassignedOrders = unRes.rows.length;
+    }
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      entityType: "vendor",
+      entityId: vendor.id,
+      action: "vendor.offboarded",
+      correlationId: input.correlationId,
+      metadata: {
+        reason: input.reason,
+        reassignedOrders,
+        unassignedOrders,
+        revokedAccounts: revokedIds.length,
+      },
+    });
+
+    return { reassignedOrders, unassignedOrders, revokedAccounts: revokedIds.length };
+  });
+}
+
+/**
+ * F39: Complete preventive maintenance task and mark overdue tasks.
+ */
+export async function completePreventiveTask(
+  db: DbClient,
+  input: {
+    taskId: string;
+    linkedInspectionId?: string | null;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string; property_id: string }>(
+      `UPDATE recurring_schedules
+       SET status = 'completed', linked_inspection_id = COALESCE($2, linked_inspection_id)
+       WHERE id = $1 RETURNING id, property_id`,
+      [input.taskId, input.linkedInspectionId ?? null]
+    );
+    if (!res.rows[0]) throw new Error("PREVENTIVE_TASK_NOT_FOUND");
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      scopeType: "property",
+      scopeId: res.rows[0].property_id,
+      entityType: "recurring_schedule",
+      entityId: input.taskId,
+      action: "preventive_task.completed",
+      correlationId: input.correlationId,
+    });
+  });
+}
+
+export async function markOverduePreventiveTasks(db: DbClient): Promise<number> {
+  const res = await db.query<{ id: string }>(
+    `UPDATE recurring_schedules SET status = 'overdue'
+     WHERE status = 'due' AND due_date < CURRENT_DATE
+     RETURNING id`
+  );
+  return res.rows.length;
 }

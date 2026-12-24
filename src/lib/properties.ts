@@ -383,3 +383,102 @@ export async function offboardOwnerManagement(
     };
   });
 }
+
+/**
+ * F11: Property inventory & key custody register (D11).
+ */
+export async function addPropertyAsset(
+  db: DbClient,
+  input: {
+    propertyId: string;
+    assetType: "key_set" | "appliance" | "fixture" | "meter";
+    label: string;
+    conditionStatus?: string;
+    custodyHolder?: string | null;
+    restrictedAccessNote?: string | null;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ assetId: string }> {
+  return db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `INSERT INTO property_assets (
+        property_id, asset_type, label, condition_status, custody_holder, restricted_access_note
+      ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [
+        input.propertyId,
+        input.assetType,
+        input.label.trim(),
+        input.conditionStatus ?? "good",
+        input.custodyHolder ?? null,
+        input.restrictedAccessNote ?? null,
+      ]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      scopeType: "property",
+      scopeId: input.propertyId,
+      entityType: "property_asset",
+      entityId: res.rows[0].id,
+      action: "property_asset.created",
+      correlationId: input.correlationId,
+      metadata: { assetType: input.assetType, label: input.label },
+    });
+
+    return { assetId: res.rows[0].id };
+  });
+}
+
+export async function updateKeyCustody(
+  db: DbClient,
+  input: {
+    assetId: string;
+    propertyId: string;
+    custodyHolder: string;
+    conditionStatus?: string;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `UPDATE property_assets
+       SET custody_holder = $2,
+           condition_status = COALESCE($3, condition_status),
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1 AND property_id = $4
+       RETURNING id`,
+      [input.assetId, input.custodyHolder, input.conditionStatus ?? null, input.propertyId]
+    );
+    if (!res.rows[0]) throw new Error("ASSET_NOT_FOUND");
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      scopeType: "property",
+      scopeId: input.propertyId,
+      entityType: "property_asset",
+      entityId: input.assetId,
+      action: "property_asset.custody_updated",
+      correlationId: input.correlationId,
+      metadata: { custodyHolder: input.custodyHolder },
+    });
+  });
+}
+
+export async function listPropertyAssets(
+  db: DbClient,
+  propertyId: string,
+  includeRestrictedNotes: boolean
+) {
+  const res = await db.query(
+    includeRestrictedNotes
+      ? `SELECT id, property_id, asset_type, label, condition_status, custody_holder, restricted_access_note, version, updated_at
+         FROM property_assets WHERE property_id = $1 ORDER BY created_at DESC`
+      : `SELECT id, property_id, asset_type, label, condition_status, custody_holder, version, updated_at
+         FROM property_assets WHERE property_id = $1 ORDER BY created_at DESC`,
+    [propertyId]
+  );
+  return res.rows;
+}

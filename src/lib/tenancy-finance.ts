@@ -344,3 +344,78 @@ export async function processTenancyExit(
     return { refundBalancePaise };
   });
 }
+
+/**
+ * F42: Tenancy notice & renewal workflows (WF12).
+ */
+export async function recordTenancyNotice(
+  db: DbClient,
+  input: { tenancyId: string; reason: string; actorAccountId: string; correlationId: string }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `UPDATE tenancies SET status = 'notice', version = version + 1, updated_at = NOW()
+       WHERE id = $1 AND status = 'active' RETURNING id`,
+      [input.tenancyId]
+    );
+    if (!res.rows[0]) throw new Error("TENANCY_NOT_ACTIVE");
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      scopeType: "tenancy",
+      scopeId: input.tenancyId,
+      entityType: "tenancy",
+      entityId: input.tenancyId,
+      action: "tenancy.notice_recorded",
+      correlationId: input.correlationId,
+      metadata: { reason: input.reason },
+    });
+  });
+}
+
+export async function renewTenancy(
+  db: DbClient,
+  input: {
+    tenancyId: string;
+    newEndDate: string;
+    newMonthlyRentPaise: number;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const cur = await tx.query<{ id: string; end_date: string; status: string }>(
+      `SELECT id, end_date, status FROM tenancies WHERE id = $1 LIMIT 1`,
+      [input.tenancyId]
+    );
+    const t = cur.rows[0];
+    if (!t || !["active", "notice"].includes(t.status)) {
+      throw new Error("TENANCY_NOT_ELIGIBLE_FOR_RENEWAL");
+    }
+    if (new Date(input.newEndDate).getTime() <= new Date(t.end_date).getTime()) {
+      throw new Error("RENEWAL_END_DATE_MUST_EXTEND_TERM");
+    }
+
+    await tx.query(
+      `UPDATE tenancies
+       SET end_date = $2::date,
+           monthly_rent_paise = $3,
+           status = 'active',
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [input.tenancyId, input.newEndDate, input.newMonthlyRentPaise]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      scopeType: "tenancy",
+      scopeId: input.tenancyId,
+      entityType: "tenancy",
+      entityId: input.tenancyId,
+      action: "tenancy.renewed",
+      correlationId: input.correlationId,
+      metadata: { newEndDate: input.newEndDate, newMonthlyRentPaise: input.newMonthlyRentPaise },
+    });
+  });
+}

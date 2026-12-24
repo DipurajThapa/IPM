@@ -7,6 +7,8 @@ import {
   generateRentCharge,
   processTenancyExit,
   recordAndReconcilePayment,
+  recordTenancyNotice,
+  renewTenancy,
   reversePayment,
 } from "@/lib/tenancy-finance";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
@@ -45,6 +47,17 @@ const actionSchema = z.discriminatedUnion("action", [
     paymentId: z.string().uuid(),
     propertyId: z.string().uuid(),
     reason: z.string().min(2),
+  }),
+  z.object({
+    action: z.literal("notice"),
+    tenancyId: z.string().uuid(),
+    reason: z.string().min(2),
+  }),
+  z.object({
+    action: z.literal("renew"),
+    tenancyId: z.string().uuid(),
+    newEndDate: z.string().min(8),
+    newMonthlyRentPaise: z.number().int().positive(),
   }),
   z.object({
     action: z.literal("exit"),
@@ -144,6 +157,22 @@ export async function POST(req: Request) {
     }
     if (d.action === "reverse") {
       await reversePayment(db, {
+        ...d,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ok: true, correlationId });
+    }
+    if (d.action === "notice") {
+      await recordTenancyNotice(db, {
+        ...d,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ok: true, correlationId });
+    }
+    if (d.action === "renew") {
+      await renewTenancy(db, {
         ...d,
         actorAccountId: session.accountId,
         correlationId,

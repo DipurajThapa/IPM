@@ -46,6 +46,105 @@ export class MockZohoCrmAdapter implements ZohoCrmAdapter {
   }
 }
 
+/**
+ * Production-capable Zoho CRM Free v8 REST adapter (INT-01 / Q06).
+ * Uses standard Leads module only (no custom fields/modules assumed on Free tier).
+ */
+export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
+  constructor(
+    private readonly config: {
+      clientId: string;
+      clientSecret: string;
+      refreshToken: string;
+      accountsUrl?: string;
+      apiDomain?: string;
+    }
+  ) {
+    if (!config.clientId || !config.clientSecret || !config.refreshToken) {
+      throw new Error("ZOHO_CREDENTIALS_MISSING");
+    }
+  }
+
+  private async getAccessToken(): Promise<string> {
+    const accountsBase = this.config.accountsUrl ?? "https://accounts.zoho.in";
+    const params = new URLSearchParams({
+      refresh_token: this.config.refreshToken,
+      client_id: this.config.clientId,
+      client_secret: this.config.clientSecret,
+      grant_type: "refresh_token",
+    });
+    const res = await fetch(`${accountsBase}/oauth/v2/token?${params.toString()}`, {
+      method: "POST",
+    });
+    if (!res.ok) {
+      throw new Error(`ZOHO_AUTH_ERROR: HTTP ${res.status}`);
+    }
+    const data = (await res.json()) as { access_token?: string; error?: string };
+    if (!data.access_token) {
+      throw new Error(`ZOHO_AUTH_ERROR: ${data.error ?? "missing access_token"}`);
+    }
+    return data.access_token;
+  }
+
+  async upsertLead(payload: ZohoLeadPayload): Promise<{ externalId: string; externalVersion: string }> {
+    const accessToken = await this.getAccessToken();
+    const apiBase = this.config.apiDomain ?? "https://www.zohoapis.in";
+    const res = await fetch(`${apiBase}/crm/v8/Leads/upsert`, {
+      method: "POST",
+      headers: {
+        Authorization: `Zoho-oauthtoken ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        data: [
+          {
+            Last_Name: payload.fullName,
+            Email: payload.email ?? undefined,
+            Phone: payload.phone ?? undefined,
+            Lead_Source: payload.source,
+            Description: `Intent: ${payload.intent} | Locality: ${payload.locality ?? "Joka"} | LocalID: ${payload.localLeadId}`,
+          },
+        ],
+        duplicate_check_fields: payload.email ? ["Email"] : ["Phone"],
+      }),
+    });
+
+    if (res.status === 429) {
+      throw new Error("ZOHO_RATE_LIMIT: 429");
+    }
+    if (!res.ok) {
+      throw new Error(`ZOHO_API_ERROR: HTTP ${res.status}`);
+    }
+    const body = (await res.json()) as {
+      data?: { code?: string; details?: { id?: string } }[];
+    };
+    const id = body.data?.[0]?.details?.id;
+    if (!id) {
+      throw new Error(`ZOHO_UPSERT_FAILED: ${body.data?.[0]?.code ?? "unknown"}`);
+    }
+    return { externalId: id, externalVersion: "v8" };
+  }
+}
+
+export function createZohoAdapterFromEnv(): { adapter: ZohoCrmAdapter; mode: "live" | "mock" } {
+  const clientId = process.env.ZOHO_CLIENT_ID;
+  const clientSecret = process.env.ZOHO_CLIENT_SECRET;
+  const refreshToken = process.env.ZOHO_REFRESH_TOKEN;
+  if (clientId && clientSecret && refreshToken) {
+    return {
+      adapter: new LiveZohoCrmAdapter({
+        clientId,
+        clientSecret,
+        refreshToken,
+        accountsUrl: process.env.ZOHO_ACCOUNTS_URL,
+        apiDomain: process.env.ZOHO_API_DOMAIN,
+      }),
+      mode: "live",
+    };
+  }
+  return { adapter: new MockZohoCrmAdapter(), mode: "mock" };
+}
+
 export function createZohoLeadSyncHandler(db: DbClient, adapter: ZohoCrmAdapter) {
   return async (event: OutboxRow): Promise<void> => {
     const p = event.payload_json as unknown as ZohoLeadPayload;

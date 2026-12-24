@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/session-guard";
 import { processOutboxBatch } from "@/lib/outbox";
-import { createZohoLeadSyncHandler, MockZohoCrmAdapter } from "@/lib/integrations/zoho-crm";
+import { createZohoAdapterFromEnv, createZohoLeadSyncHandler } from "@/lib/integrations/zoho-crm";
 import { getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 export async function GET(req: Request) {
@@ -63,11 +63,11 @@ export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
     const { db } = await requireAdmin();
-    const mockZoho = new MockZohoCrmAdapter();
+    const { adapter, mode } = createZohoAdapterFromEnv();
     const result = await processOutboxBatch(db, {
-      "lead.created": createZohoLeadSyncHandler(db, mockZoho),
+      "lead.created": createZohoLeadSyncHandler(db, adapter),
     });
-    return NextResponse.json({ ...result, correlationId });
+    return NextResponse.json({ ...result, crmMode: mode, correlationId });
   } catch (err) {
     return jsonError(err, correlationId);
   }

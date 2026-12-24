@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { StatePanel } from "@/components/ui/StatePanel";
 
-type Tab = "overview" | "leads" | "properties" | "tenancies" | "service";
+type Tab = "overview" | "leads" | "properties" | "tenancies" | "service" | "rules";
 
 export function AdminConsole() {
   const [tab, setTab] = useState<Tab>("overview");
@@ -21,11 +21,13 @@ export function AdminConsole() {
   const [requests, setRequests] = useState<Record<string, unknown>[]>([]);
   const [workOrders, setWorkOrders] = useState<Record<string, unknown>[]>([]);
   const [statements, setStatements] = useState<Record<string, unknown>[]>([]);
+  const [rules, setRules] = useState<Record<string, unknown>[]>([]);
+  const [preventiveTasks, setPreventiveTasks] = useState<Record<string, unknown>[]>([]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ov, ld, pr, ls, ap, tn, sr, wo, st] = await Promise.all([
+      const [ov, ld, pr, ls, ap, tn, sr, wo, st, rl, pv] = await Promise.all([
         fetch("/api/v1/admin/overview").then((r) => r.json()),
         fetch("/api/v1/leads").then((r) => r.json()),
         fetch("/api/v1/properties").then((r) => r.json()),
@@ -35,6 +37,8 @@ export function AdminConsole() {
         fetch("/api/v1/requests").then((r) => r.json()),
         fetch("/api/v1/work-orders").then((r) => r.json()),
         fetch("/api/v1/statements").then((r) => r.json()),
+        fetch("/api/v1/admin/rules").then((r) => r.json()),
+        fetch("/api/v1/preventive").then((r) => r.json()),
       ]);
       setKpis(ov.kpis ?? {});
       setOutbox(ov.outbox ?? []);
@@ -46,6 +50,8 @@ export function AdminConsole() {
       setRequests(sr.requests ?? []);
       setWorkOrders(wo.workOrders ?? []);
       setStatements(st.statements ?? []);
+      setRules(rl.rules ?? []);
+      setPreventiveTasks(pv.tasks ?? []);
     } catch {
       setBanner({ type: "err", msg: "Failed to load operator console data." });
     } finally {
@@ -65,8 +71,10 @@ export function AdminConsole() {
       fetch("/api/v1/requests").then((r) => r.json()),
       fetch("/api/v1/work-orders").then((r) => r.json()),
       fetch("/api/v1/statements").then((r) => r.json()),
+      fetch("/api/v1/admin/rules").then((r) => r.json()),
+      fetch("/api/v1/preventive").then((r) => r.json()),
     ])
-      .then(([ov, ld, pr, ls, ap, tn, sr, wo, st]) => {
+      .then(([ov, ld, pr, ls, ap, tn, sr, wo, st, rl, pv]) => {
         if (!active) return;
         setKpis(ov.kpis ?? {});
         setOutbox(ov.outbox ?? []);
@@ -78,6 +86,8 @@ export function AdminConsole() {
         setRequests(sr.requests ?? []);
         setWorkOrders(wo.workOrders ?? []);
         setStatements(st.statements ?? []);
+        setRules(rl.rules ?? []);
+        setPreventiveTasks(pv.tasks ?? []);
       })
       .catch(() => {
         if (active) setBanner({ type: "err", msg: "Failed to load operator console data." });
@@ -136,6 +146,7 @@ export function AdminConsole() {
             ["properties", `Properties & Listings (${properties.length})`],
             ["tenancies", `Applications & Tenancies (${tenancies.length})`],
             ["service", `Service Desk & Statements (${requests.length})`],
+            ["rules", `Preventive & Rules (${preventiveTasks.length})`],
           ] as [Tab, string][]
         ).map(([key, label]) => (
           <button
@@ -466,6 +477,90 @@ export function AdminConsole() {
                       <td>{String(s.period_key)}</td>
                       <td className="font-semibold">{(Number(s.net_payable_paise) / 100).toLocaleString("en-IN")}</td>
                       <td>{String(s.status)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {!loading && tab === "rules" ? (
+        <div className="mt-6 space-y-6">
+          <div className="rounded-xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">Preventive Maintenance Tasks</h2>
+              <button
+                type="button"
+                onClick={() => void postJson("/api/v1/preventive", { action: "scan_overdue" }, "Overdue preventive scan completed.")}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Scan Overdue
+              </button>
+            </div>
+            {preventiveTasks.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-500">No preventive schedules recorded.</p>
+            ) : (
+              <table className="mt-4 w-full text-left text-xs">
+                <thead><tr className="border-b text-slate-500"><th className="py-2">Complex</th><th>Task</th><th>Period</th><th>Due</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {preventiveTasks.map((pt) => (
+                    <tr key={String(pt.id)} className="border-b border-slate-100">
+                      <td className="py-2 font-medium">{String(pt.complex_name)}</td>
+                      <td>{String(pt.task_type)}</td>
+                      <td>{String(pt.period_key)}</td>
+                      <td>{String(pt.due_date).slice(0, 10)}</td>
+                      <td>{String(pt.status)}</td>
+                      <td>
+                        {pt.status !== "completed" ? (
+                          <button
+                            type="button"
+                            onClick={() => void postJson("/api/v1/preventive", { action: "complete", taskId: String(pt.id) }, "Preventive task completed.")}
+                            className="rounded bg-[#262924] px-2 py-1 text-white"
+                          >
+                            Complete
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">Business Rules &amp; SLA Configuration</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  void postJson(
+                    "/api/v1/admin/rules",
+                    {
+                      ruleKey: "sla_hours_by_priority",
+                      valueJson: { emergency: 4, urgent: 24, standard: 72, preventive: 168 },
+                    },
+                    "SLA rule version saved."
+                  )
+                }
+                className="rounded-lg bg-[#262924] px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Save Default SLA Rule
+              </button>
+            </div>
+            {rules.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-500">Using built-in safe defaults (0 auto-approve limit, 4h/24h/72h/168h SLAs).</p>
+            ) : (
+              <table className="mt-4 w-full text-left text-xs">
+                <thead><tr className="border-b text-slate-500"><th className="py-2">Rule Key</th><th>Version</th><th>Configuration</th></tr></thead>
+                <tbody>
+                  {rules.map((r) => (
+                    <tr key={String(r.id)} className="border-b border-slate-100">
+                      <td className="py-2 font-medium">{String(r.rule_key)}</td>
+                      <td>v{String(r.version)}</td>
+                      <td className="font-mono text-[11px]">{JSON.stringify(r.value_json)}</td>
                     </tr>
                   ))}
                 </tbody>

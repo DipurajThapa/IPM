@@ -1,0 +1,302 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDbClient, runMigrations, type DbClient } from "@/db/client";
+import { acceptInvitation, authenticateWithPassword, createPersonAndInvitation, resolveSession } from "@/lib/auth";
+import {
+  addPropertyAsset,
+  createComplex,
+  createPropertyDraft,
+  listPropertyAssets,
+  updateKeyCustody,
+} from "@/lib/properties";
+import {
+  completeInspectionAndAssessReadiness,
+  createInspection,
+  resolveRemediationAndReady,
+} from "@/lib/rentals";
+import {
+  activateTenancy,
+  recordTenancyNotice,
+  renewTenancy,
+} from "@/lib/tenancy-finance";
+import {
+  closeServiceRequest,
+  completePreventiveTask,
+  createAndAssignWorkOrder,
+  createPreventiveTask,
+  createServiceRequest,
+  markOverduePreventiveTasks,
+  offboardVendor,
+  registerAndApproveVendor,
+  reopenServiceRequest,
+  triageServiceRequest,
+} from "@/lib/service-ops";
+import { upsertRuleConfig } from "@/lib/rules";
+import { createZohoAdapterFromEnv, LiveZohoCrmAdapter } from "@/lib/integrations/zoho-crm";
+import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
+import fs from "fs";
+import os from "os";
+import path from "path";
+
+describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guard", () => {
+  let db: DbClient;
+  let adminAccountId: string;
+  let vaultDir: string;
+  let vault: LocalVaultAdapter;
+
+  beforeEach(async () => {
+    db = await createDbClient({ dataDir: "memory://" });
+    await runMigrations(db);
+    vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), "ipm-p0-vault-"));
+    vault = new LocalVaultAdapter(vaultDir);
+
+    const inv = await createPersonAndInvitation(db, {
+      fullName: "P0 Admin",
+      email: "p0-admin@ipm.local",
+      role: "admin",
+      scopeType: "global",
+      correlationId: "p0-init-1",
+    });
+    adminAccountId = (
+      await acceptInvitation(db, {
+        rawToken: inv.rawToken,
+        password: "P0AdminPassword!123",
+        correlationId: "p0-init-2",
+      })
+    ).accountId;
+  });
+
+  afterEach(async () => {
+    if (db) await db.close();
+    if (vaultDir) fs.rmSync(vaultDir, { recursive: true, force: true });
+  });
+
+  it("F11, F12, F28, F30, F38, F39, F42, F50: verifies all remaining P0 workflows and dynamic rules", async () => {
+    // F50: Configure dynamic SLA rule and verify version increment
+    const r1 = await upsertRuleConfig(db, {
+      ruleKey: "sla_hours_by_priority",
+      valueJson: { emergency: 2, urgent: 12, standard: 48, preventive: 120 },
+      actorAccountId: adminAccountId,
+      correlationId: "p0-rule-1",
+    });
+    expect(r1.version).toBe(1);
+
+    const { complexId } = await createComplex(db, {
+      name: "P0 Residency",
+      locality: "Joka",
+      addressLine: "Joka Rd",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-c-1",
+    });
+    const { propertyId } = await createPropertyDraft(db, {
+      complexId,
+      privateUnitRef: "201",
+      bhk: 2,
+      actorAccountId: adminAccountId,
+      correlationId: "p0-p-1",
+    });
+
+    // F11: Property inventory & key custody masking
+    const { assetId } = await addPropertyAsset(db, {
+      propertyId,
+      assetType: "key_set",
+      label: "Main Door Key Set A",
+      custodyHolder: "IPM Joka Desk",
+      restrictedAccessNote: "Lockbox code 4491",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-asset-1",
+    });
+    await updateKeyCustody(db, {
+      assetId,
+      propertyId,
+      custodyHolder: "Resident Manager Ravi",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-asset-2",
+    });
+    const adminAssets = await listPropertyAssets(db, propertyId, true);
+    const ownerAssets = await listPropertyAssets(db, propertyId, false);
+    expect((adminAssets[0] as { restricted_access_note?: string }).restricted_access_note).toBe("Lockbox code 4491");
+    expect((ownerAssets[0] as { restricted_access_note?: string }).restricted_access_note).toBeUndefined();
+
+    // F12: Remediation gate blocks ready while emergency request open, succeeds once closed
+    const { inspectionId } = await createInspection(db, {
+      propertyId,
+      inspectionType: "readiness",
+      inspectorAccountId: adminAccountId,
+      correlationId: "p0-insp-1",
+    });
+    await completeInspectionAndAssessReadiness(db, {
+      inspectionId,
+      actorAccountId: adminAccountId,
+      correlationId: "p0-insp-2",
+    });
+    const { requestId: emReq } = await createServiceRequest(db, {
+      propertyId,
+      requesterAccountId: adminAccountId,
+      category: "electrical",
+      description: "Exposed live wire in main panel",
+      priority: "emergency",
+      correlationId: "p0-em-1",
+    });
+    await expect(
+      resolveRemediationAndReady(db, { propertyId, actorAccountId: adminAccountId, correlationId: "p0-rem-err" })
+    ).rejects.toThrow("OPEN_REMEDIATION_REQUESTS_EXIST");
+
+    // F28: Triage sets liability + SLA from F50 rule, then close & F38 reopen
+    const triaged = await triageServiceRequest(db, {
+      requestId: emReq,
+      priority: "emergency",
+      liability: "owner",
+      liabilityReason: "Pre-tenancy electrical remediation",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-triage-1",
+    });
+    expect(triaged.slaDueAt).toBeTruthy();
+
+    await closeServiceRequest(db, {
+      requestId: emReq,
+      resolutionNotes: "Panel fixed",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-close-1",
+    });
+    await resolveRemediationAndReady(db, {
+      propertyId,
+      actorAccountId: adminAccountId,
+      correlationId: "p0-rem-ok",
+    });
+
+    await reopenServiceRequest(db, {
+      requestId: emReq,
+      reason: "Breaker tripped again",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-reopen-1",
+    });
+    const srRow = await db.query<{ status: string }>(`SELECT status FROM service_requests WHERE id = $1`, [emReq]);
+    expect(srRow.rows[0].status).toBe("reopened");
+
+    // F30: Vendor offboarding revokes access & reassigns open work orders
+    const { vendorId: v1, organisationId: org1 } = await registerAndApproveVendor(db, {
+      legalName: "Old Vendor Ltd",
+      displayName: "Old Vendor",
+      serviceCategories: ["electrical"],
+      coverageLocalities: ["Joka"],
+      adminAccountId,
+      correlationId: "p0-v1",
+    });
+    const { vendorId: v2 } = await registerAndApproveVendor(db, {
+      legalName: "New Vendor Ltd",
+      displayName: "New Vendor",
+      serviceCategories: ["electrical"],
+      coverageLocalities: ["Joka"],
+      adminAccountId,
+      correlationId: "p0-v2",
+    });
+    const vmInv = await createPersonAndInvitation(db, {
+      fullName: "Old Vendor Mgr",
+      email: "oldvm@vendor.local",
+      role: "vendor_manager",
+      scopeType: "organisation",
+      scopeId: org1,
+      correlationId: "p0-vm-1",
+    });
+    await acceptInvitation(db, {
+      rawToken: vmInv.rawToken,
+      password: "VendorPass!123",
+      correlationId: "p0-vm-2",
+    });
+    const vmLogin = await authenticateWithPassword(db, {
+      email: "oldvm@vendor.local",
+      password: "VendorPass!123",
+      correlationId: "p0-vm-3",
+    });
+
+    const { workOrderId: woId } = await createAndAssignWorkOrder(db, {
+      requestId: emReq,
+      propertyId,
+      trade: "electrical",
+      scopeSummary: "Inspect breaker",
+      vendorId: v1,
+      actorAccountId: adminAccountId,
+      correlationId: "p0-wo-1",
+    });
+
+    const offRes = await offboardVendor(db, {
+      vendorId: v1,
+      reassignToVendorId: v2,
+      reason: "SLA breaches",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-voff-1",
+    });
+    expect(offRes.reassignedOrders).toBe(1);
+    expect(offRes.revokedAccounts).toBe(1);
+    expect(await resolveSession(db, vmLogin.sessionToken)).toBeNull();
+    const woAfter = await db.query<{ vendor_id: string }>(`SELECT vendor_id FROM work_orders WHERE id = $1`, [woId]);
+    expect(woAfter.rows[0].vendor_id).toBe(v2);
+
+    // F39: Preventive task overdue scan & completion
+    const { taskId } = await createPreventiveTask(db, {
+      propertyId,
+      taskType: "plumbing_check",
+      periodKey: "2026-Q4",
+      dueDate: "2026-12-01",
+    });
+    expect(await markOverduePreventiveTasks(db)).toBe(1);
+    await completePreventiveTask(db, {
+      taskId,
+      linkedInspectionId: inspectionId,
+      actorAccountId: adminAccountId,
+      correlationId: "p0-prev-1",
+    });
+
+    // F42: Tenancy notice & renewal
+    const tPerson = (
+      await db.query<{ id: string }>(`INSERT INTO persons (full_name, email) VALUES ('Renew Tenant', 'ren@example.com') RETURNING id`)
+    ).rows[0].id;
+    const leaseDoc = await uploadPrivateDocument(db, vault, {
+      classification: "agreement",
+      ownerEntityType: "property",
+      ownerEntityId: propertyId,
+      originalFilename: "lease.pdf",
+      mimeType: "application/pdf",
+      bytes: Buffer.from("Lease"),
+      uploadedByAccountId: adminAccountId,
+      correlationId: "p0-doc-1",
+    });
+    const { tenancyId } = await activateTenancy(db, {
+      propertyId,
+      primaryTenantPersonId: tPerson,
+      agreementDocumentId: leaseDoc.documentId,
+      moveInInspectionId: inspectionId,
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+      monthlyRentPaise: 1800000,
+      securityDepositPaise: 3600000,
+      actorAccountId: adminAccountId,
+      correlationId: "p0-ten-1",
+    });
+    await recordTenancyNotice(db, {
+      tenancyId,
+      reason: "Considering renewal",
+      actorAccountId: adminAccountId,
+      correlationId: "p0-ten-2",
+    });
+    await renewTenancy(db, {
+      tenancyId,
+      newEndDate: "2027-12-31",
+      newMonthlyRentPaise: 1950000,
+      actorAccountId: adminAccountId,
+      correlationId: "p0-ten-3",
+    });
+    const tenRow = await db.query<{ status: string; monthly_rent_paise: string }>(
+      `SELECT status, monthly_rent_paise::text FROM tenancies WHERE id = $1`,
+      [tenancyId]
+    );
+    expect(tenRow.rows[0].status).toBe("active");
+    expect(Number(tenRow.rows[0].monthly_rent_paise)).toBe(1950000);
+
+    // Live Zoho CRM adapter credential guard
+    expect(
+      () => new LiveZohoCrmAdapter({ clientId: "", clientSecret: "", refreshToken: "" })
+    ).toThrow("ZOHO_CREDENTIALS_MISSING");
+    expect(createZohoAdapterFromEnv().mode).toBe("mock");
+  });
+});

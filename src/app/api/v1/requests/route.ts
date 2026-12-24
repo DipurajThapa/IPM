@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin, requireSession } from "@/lib/session-guard";
 import { hasScopedAccess } from "@/lib/auth";
-import { closeServiceRequest, createServiceRequest } from "@/lib/service-ops";
+import {
+  closeServiceRequest,
+  createServiceRequest,
+  reopenServiceRequest,
+  triageServiceRequest,
+} from "@/lib/service-ops";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const schema = z.discriminatedUnion("action", [
@@ -15,9 +20,21 @@ const schema = z.discriminatedUnion("action", [
     priority: z.enum(["emergency", "urgent", "standard", "preventive"]).optional(),
   }),
   z.object({
+    action: z.literal("triage"),
+    requestId: z.string().uuid(),
+    priority: z.enum(["emergency", "urgent", "standard", "preventive"]),
+    liability: z.enum(["owner", "tenant", "ipm", "shared"]),
+    liabilityReason: z.string().min(2),
+  }),
+  z.object({
     action: z.literal("close"),
     requestId: z.string().uuid(),
     resolutionNotes: z.string().min(3),
+  }),
+  z.object({
+    action: z.literal("reopen"),
+    requestId: z.string().uuid(),
+    reason: z.string().min(3),
   }),
 ]);
 
@@ -59,6 +76,38 @@ export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
     const body = await req.json();
+    if (body?.action === "triage") {
+      const { db, session } = await requireAdmin();
+      const parsed = schema.safeParse(body);
+      if (!parsed.success || parsed.data.action !== "triage") {
+        throw new ApiError(422, "VALIDATION_ERROR", "Invalid triage payload.");
+      }
+      const res = await triageServiceRequest(db, {
+        requestId: parsed.data.requestId,
+        priority: parsed.data.priority,
+        liability: parsed.data.liability,
+        liabilityReason: parsed.data.liabilityReason,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ...res, correlationId });
+    }
+
+    if (body?.action === "reopen") {
+      const { db, session } = await requireAdmin();
+      const parsed = schema.safeParse(body);
+      if (!parsed.success || parsed.data.action !== "reopen") {
+        throw new ApiError(422, "VALIDATION_ERROR", "Invalid reopen payload.");
+      }
+      await reopenServiceRequest(db, {
+        requestId: parsed.data.requestId,
+        reason: parsed.data.reason,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ok: true, correlationId });
+    }
+
     if (body?.action === "close") {
       const { db, session } = await requireAdmin();
       const parsed = schema.safeParse(body);

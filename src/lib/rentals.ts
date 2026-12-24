@@ -464,3 +464,53 @@ export async function decideVerificationCase(
     });
   });
 }
+
+/**
+ * F12: Property readiness & remediation gate.
+ * Approves property readiness only when no open urgent service requests remain.
+ */
+export async function resolveRemediationAndReady(
+  db: DbClient,
+  input: { propertyId: string; actorAccountId: string; correlationId: string }
+): Promise<{ readinessStatus: "ready" }> {
+  return db.transaction(async (tx) => {
+    const openUrgent = await tx.query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM service_requests
+       WHERE property_id = $1 AND priority = 'emergency' AND status NOT IN ('resolved', 'closed', 'cancelled')`,
+      [input.propertyId]
+    );
+    if (Number(openUrgent.rows[0].cnt) > 0) {
+      throw new Error("OPEN_REMEDIATION_REQUESTS_EXIST");
+    }
+
+    const latestInsp = await tx.query<{ id: string }>(
+      `SELECT id FROM inspections WHERE property_id = $1 AND status = 'completed' ORDER BY completed_at DESC LIMIT 1`,
+      [input.propertyId]
+    );
+    if (!latestInsp.rows[0]) {
+      throw new Error("COMPLETED_INSPECTION_REQUIRED");
+    }
+
+    await tx.query(
+      `UPDATE properties
+       SET readiness_status = 'ready',
+           occupancy_status = CASE WHEN occupancy_status IN ('unverified', 'vacant_not_ready') THEN 'ready' ELSE occupancy_status END,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [input.propertyId]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      scopeType: "property",
+      scopeId: input.propertyId,
+      entityType: "property",
+      entityId: input.propertyId,
+      action: "property.remediation_resolved_ready",
+      correlationId: input.correlationId,
+    });
+
+    return { readinessStatus: "ready" };
+  });
+}
