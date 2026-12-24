@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import type { DbClient } from "@/db/client";
+import type { StorageAdapter } from "@/lib/vault";
 
 // Ordered by foreign-key dependencies for clean restore
 const SNAPSHOT_TABLES = [
@@ -84,7 +85,8 @@ function collectVaultFiles(vaultRoot: string): VaultFileBackup[] {
 export async function exportJsonSnapshot(
   db: DbClient,
   outPath?: string,
-  vaultRoot?: string
+  vaultRoot?: string,
+  vaultAdapter?: StorageAdapter
 ): Promise<BackupSnapshot> {
   const tables: Record<string, Record<string, unknown>[]> = {};
   for (const tbl of SNAPSHOT_TABLES) {
@@ -99,7 +101,16 @@ export async function exportJsonSnapshot(
     tables[tbl] = res.rows;
   }
 
-  const vaultFiles = vaultRoot ? collectVaultFiles(vaultRoot) : undefined;
+  let vaultFiles = vaultRoot ? collectVaultFiles(vaultRoot) : undefined;
+  if (!vaultFiles && vaultAdapter && tables.documents?.length) {
+    vaultFiles = [];
+    for (const doc of tables.documents) {
+      const storageKey = typeof doc.storage_key === "string" ? doc.storage_key : null;
+      if (!storageKey) continue;
+      const buf = await vaultAdapter.get(storageKey);
+      vaultFiles.push({ storageKey, contentBase64: buf.toString("base64") });
+    }
+  }
 
   const snapshot: BackupSnapshot = {
     createdAt: new Date().toISOString(),
@@ -118,7 +129,8 @@ export async function exportJsonSnapshot(
 export async function restoreJsonSnapshot(
   db: DbClient,
   snapshot: BackupSnapshot,
-  vaultRoot?: string
+  vaultRoot?: string,
+  vaultAdapter?: StorageAdapter
 ): Promise<{ tableCounts: Record<string, number>; restoredVaultFiles: number }> {
   const tableCounts: Record<string, number> = {};
   for (const tbl of SNAPSHOT_TABLES) {
@@ -158,15 +170,21 @@ export async function restoreJsonSnapshot(
   }
 
   let restoredVaultFiles = 0;
-  if (vaultRoot && snapshot.vaultFiles) {
+  if (snapshot.vaultFiles) {
     for (const vf of snapshot.vaultFiles) {
       const clean = vf.storageKey.replace(/\\/g, "/");
       if (clean.includes("..") || path.isAbsolute(clean)) continue;
-      const target = path.resolve(vaultRoot, clean);
-      if (!target.startsWith(path.resolve(vaultRoot))) continue;
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, Buffer.from(vf.contentBase64, "base64"));
-      restoredVaultFiles++;
+      const data = Buffer.from(vf.contentBase64, "base64");
+      if (vaultAdapter) {
+        await vaultAdapter.put(clean, data);
+        restoredVaultFiles++;
+      } else if (vaultRoot) {
+        const target = path.resolve(vaultRoot, clean);
+        if (!target.startsWith(path.resolve(vaultRoot))) continue;
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, data);
+        restoredVaultFiles++;
+      }
     }
   }
 

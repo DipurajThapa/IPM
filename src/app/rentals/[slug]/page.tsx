@@ -159,7 +159,7 @@ export default function ListingDetailPage({
               {listing.complex_name}, {listing.locality}, {listing.city}
             </p>
           </div>
-          <div className="rounded-xl bg-[#f4f7fb] px-5 py-4 text-right">
+          <div className="rounded-xl bg-[#EAE6DD] px-5 py-4 text-right">
             <p className="text-2xl font-bold text-[#262924]">
               ₹{(Number(listing.monthly_rent_paise) / 100).toLocaleString("en-IN")}
               <span className="text-sm font-normal text-slate-500">/mo</span>

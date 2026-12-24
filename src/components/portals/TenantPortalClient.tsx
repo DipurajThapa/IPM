@@ -97,7 +97,7 @@ export function TenantPortalClient() {
         ) : (
           <div className="mt-4 space-y-4">
             {tenancies.map((t) => (
-              <div key={String(t.id)} className="rounded-lg bg-[#f4f7fb] p-4 text-sm">
+              <div key={String(t.id)} className="rounded-lg bg-[#EAE6DD] p-4 text-sm">
                 <p className="font-semibold text-slate-900">{String(t.complex_name)} — {String(t.status).toUpperCase()}</p>
                 <p className="text-slate-600">Monthly Rent: ₹{(Number(t.monthly_rent_paise) / 100).toLocaleString("en-IN")} · Term: {String(t.start_date).slice(0, 10)} to {String(t.end_date).slice(0, 10)}</p>
               </div>

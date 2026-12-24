@@ -69,7 +69,7 @@
 | F49 | P0 | Audit & exception queue | S0 | D29, D30, D32 | WF15 | T19, T24 | VERIFIED (`D29` trigger + `D30` outbox + `AdminConsole` outbox replay + `T24` `quarantinedOutbox` KPI passed) |
 | F50 | P0 | Settings & rules | S5 | D33 | — | T11, T16 | VERIFIED (`src/lib/rules.ts` + `/api/v1/admin/rules` + `service-ops.ts` SLA + `AdminConsole` + `p0-completion.test.ts` passed) |
 | F51 | P0 | KPIs & scorecards | S5 | D05-D36 | — | T24 | VERIFIED (`GET /api/v1/admin/overview` `T24` DB KPIs + `AdminConsole` + `s6-pilot-5-properties.test.ts` passed) |
-| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | PARTIAL (`t26-browser-e2e.spec.ts` `2/2` passed in 11.9s; residual `#0b1f3a`/`blue-700` token cleanup on secondary pages tracked) |
+| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | VERIFIED (`t26-browser-e2e.spec.ts` `2/2` passed in 22.4s; `Skip to main content` + `#main-content` landmark; `0` legacy `#0b1f3a`/`#f4f7fb`/`text-blue-700` matches across `src/`) |
 | F53 | P0 | Backups/recovery | S0 | All DB/Vault | — | T25 | VERIFIED (`scripts/backup-restore.ts` `T25` passed for all 41 tables + `.vault/` files) |
 | F54 | P1 | Advanced ERP adapter | S7 | — | INT-02 | T19 | DEFERRED (P1) |
 | F55 | P1 | Automated communication | S7 | D28, D35 | INT-03 | T19 | DEFERRED (P1) |
@@ -78,5 +78,5 @@
 
 ## Independent Audit Log
 
-- **2026-12-24 (Production Infrastructure & Fail-Loud Guards, post-`ebdf13b`):** Independent Audit Team (`independent-auditor`) verified all 3 `IPM_ENV=production` fail-loud guards (`DATABASE_URL_REQUIRED_IN_PRODUCTION`, `ZOHO_CREDENTIALS_MISSING_IN_PRODUCTION`, `VAULT_STORAGE_CONFIG_MISSING_IN_PRODUCTION`), AWS SigV4 `S3StorageAdapter` selection in `tests/p0-completion.test.ts` (`6/6` files, `13/13` tests), `npm run typecheck` (0), `npm run lint` (0), `npm run build` (40/40 pages, 53 routes, 0 warnings), `npm run test:e2e` (`T26` `2/2` in 17.7s), `Dockerfile:29` fix (`COPY --from=builder /app/db/migrations ./db/migrations`), `docs/architecture/production-infrastructure-recommendation.md`, `.dockerignore`, `.env.production.example`, and updated `runbook.md`/`g5-readiness-assessment.md`.
-  - **Pending Before G5 Live Production:** Commit working-tree changes; execute external PostgreSQL (`Q08`), live Zoho CRM Free (`Q06`), & live S3/R2 smoke tests; obtain Founder sign-offs (`Q01`–`Q05`, `Q08`–`Q12`).
+- **2026-12-24 (Final Deployment Validation & `F52` Completion, post-`9e6e763`):** Independent Audit Team (`independent-auditor`) verified `0` legacy `#0b1f3a`/`#f4f7fb`/`text-blue-700` tokens across `src/`, `"Skip to main content"` + `#main-content` in `src/app/layout.tsx`, `StorageAdapter` support in `scripts/backup-restore.ts`, `Dockerfile` (`pnpm@9.15.4` + `db/migrations`) & built image `ipm-platform:local-check` (`5c16800009ac`), `docs/architecture/production-infrastructure-recommendation.md` (Fly.io Mumbai `bom` + Neon Free + R2 Free + Zoho Free), `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (40/40 pages, 53 routes, 0 warnings), and `npm run test:e2e` (`T26` `2/2` in 22.4s).
+  - **Pending Before G5 Live Production:** Commit working-tree changes; provision & smoke-test Neon Postgres (`Q08`), Cloudflare R2 (`S3_*`), & Zoho CRM Free (`Q06`); obtain Founder/Legal/CA sign-offs (`Q01`–`Q05`, `Q08`–`Q12`).
