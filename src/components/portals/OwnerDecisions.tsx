@@ -1,0 +1,89 @@
+"use client";
+
+import type { FlatFile } from "@/lib/flats";
+import { call, messageOf, text } from "@/components/kit/api";
+import { BUTTON } from "@/components/kit/look";
+import { Facts, Field, Notice, RunForm, Words } from "@/components/kit/ui";
+import { day, fee, rupees, say } from "@/components/kit/words";
+import { useState } from "react";
+
+interface Ask { target: "quote" | "application" | "listing"; id: string; title: string; body: React.ReactNode; yes: string; no: string }
+
+function asks(f: FlatFile): Ask[] {
+  const list: Ask[] = [];
+  const l = f.listing;
+  if (l?.sent_to_owner_at && !l.owner_decision && l.publication_state === "draft") {
+    list.push({ target: "listing", id: l.id, title: "Shall we list your flat like this?", yes: "Yes, list it", no: "No, change it",
+      body: <><p className="text-lg font-semibold">{l.headline}</p><p className="mt-1 whitespace-pre-line">{l.description}</p><p className="mt-3">Rent {rupees(l.monthly_rent_paise)} a month, deposit {rupees(l.security_deposit_paise)}, free from {day(l.available_from)}. The listing never shows your name or the unit number.</p></> });
+  }
+  for (const a of f.applicants.filter((x) => !x.owner_decision && ["submitted", "under_review"].includes(x.status))) {
+    list.push({ target: "application", id: a.id, title: `Do you accept ${a.applicant_name} as your tenant?`, yes: "Yes, accept", no: "No",
+      body: <><p>{a.owner_summary}</p><p className="mt-3">They offer {rupees(a.proposed_rent_paise)} a month and want to move in on {day(a.proposed_move_in)}.</p></> });
+  }
+  for (const r of f.repairs.filter((x) => x.quote_status === "submitted")) {
+    list.push({ target: "quote", id: r.quote_id!, title: `Repair for ${rupees(r.quote_paise)}. Shall we go ahead?`, yes: `Yes, spend ${rupees(r.quote_paise)}`, no: "No",
+      body: <><p><span className="font-semibold">The problem:</span> {r.description}</p><p className="mt-1"><span className="font-semibold">The work:</span> {r.quote_scope}{r.vendor_name ? `, by ${r.vendor_name}` : ""}</p></> });
+  }
+  return list;
+}
+
+function Question({ ask, reload }: { ask: Ask; reload: () => Promise<void> }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function answer(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const pressed = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
+    setBusy(true);
+    setError("");
+    try {
+      await call("/api/v1/owner", { action: "decide", target: ask.target, id: ask.id, decision: pressed.value, note: text(new FormData(e.currentTarget), "note") || undefined });
+      await reload();
+    } catch (err) {
+      setError(messageOf(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={answer} className="rounded-lg border-2 border-brass p-5 sm:p-6">
+      <h3 className="text-xl font-bold">{ask.title}</h3>
+      <div className="mt-3 max-w-[70ch]">{ask.body}</div>
+      <div className="mt-4 max-w-xl"><Words label="A note for Ibhan, if you like" name="note" rows={2} maxLength={500} /></div>
+      {error ? <div className="mt-4"><Notice kind="err">{error}</Notice></div> : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="submit" value="approved" disabled={busy} className={BUTTON.brass}>{ask.yes}</button>
+        <button type="submit" value="declined" disabled={busy} className={BUTTON.plain}>{ask.no}</button>
+      </div>
+    </form>
+  );
+}
+
+function Offer({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
+  const a = f.agreement!;
+  return (
+    <div className="rounded-lg border-2 border-brass p-5 sm:p-6">
+      <h3 className="mb-4 text-xl font-bold">Your offer from Ibhan</h3>
+      <Facts rows={[["What we do", say(a.service_scope)], ["Our fee", fee(a)], ["Fee for finding a tenant", rupees(a.placement_fee_paise)], ["Regular visits", say(a.visit_frequency)]]} />
+      {a.offer_notes ? <p className="mt-4 max-w-[70ch] whitespace-pre-line">{a.offer_notes}</p> : null}
+      <p className="mt-4 max-w-[70ch]">Rent and deposit go straight to your bank account. We ask you before every repair, unless water or power must be shut off in an emergency. You also approve the listing and the tenant.</p>
+      <p className="mt-2 max-w-[70ch] text-muted">Saying yes here is not the final agreement. We send that for you to read and sign.</p>
+      <div className="mt-5 max-w-md">
+        <RunForm button="Accept this offer" look="brass" run={async (d) => { await call("/api/v1/owner", { action: "accept_offer", agreementId: a.id, fullName: text(d, "fullName") }); await reload(); }}>
+          <Field label="Type your full name to accept" name="fullName" required minLength={2} maxLength={120} autoComplete="name" />
+        </RunForm>
+      </div>
+    </div>
+  );
+}
+
+/** Everything that waits for the owner's yes or no, before anything else on the page. */
+export function OwnerDecisions({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
+  const offer = f.agreement?.status === "pending_signature" && !f.agreement.accepted_at;
+  const list = asks(f);
+  if (!offer && list.length === 0) return null;
+  return (
+    <section aria-label="Needs your answer" className="mt-6 space-y-5">
+      {offer ? <Offer f={f} reload={reload} /> : null}
+      {list.map((ask) => <Question key={ask.id} ask={ask} reload={reload} />)}
+    </section>
+  );
+}

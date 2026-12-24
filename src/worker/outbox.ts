@@ -1,16 +1,13 @@
 import { getDb } from "@/db/client";
-import { processOutboxBatch } from "@/lib/outbox";
+import { runOutbox } from "@/lib/outbox-handlers";
+import { runRounds } from "@/lib/rounds";
 
+/** Run every few minutes: sends enquiries to the CRM, queues visit reminders, frees expired holds and writes down rent due. */
 async function main() {
   const db = await getDb();
   try {
-    const result = await processOutboxBatch(db, {
-      "lead.created": async (event) => {
-        // S1 will plug in Zoho CRM Free adapter; S0 logs structured delivery
-        console.log(`[outbox] processed lead.created id=${event.entity_id}`);
-      },
-    });
-    console.log("Outbox batch result:", result);
+    await runRounds(db);
+    console.log("Outbox batch result:", await runOutbox(db));
   } finally {
     await db.close();
   }

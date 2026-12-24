@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import { DOMAIN_ERRORS } from "@/lib/domain-errors";
 
 export class ApiError extends Error {
   constructor(
@@ -29,12 +30,18 @@ export function jsonError(err: unknown, correlationId: string): NextResponse {
       { status: 403 }
     );
   }
+  if (Object.hasOwn(DOMAIN_ERRORS, message)) {
+    const [status, text] = DOMAIN_ERRORS[message];
+    return NextResponse.json({ error: { code: message, message: text, correlationId } }, { status });
+  }
   if (message === "INVALID_CREDENTIALS") {
     return NextResponse.json(
-      { error: { code: "UNAUTHORIZED", message: "Invalid credentials", correlationId } },
+      { error: { code: "UNAUTHORIZED", message: "That email and password do not match. Check both and try again.", correlationId } },
       { status: 401 }
     );
   }
+  // Only here, so the page says nothing about the cause but staff can find it by its number.
+  console.error(JSON.stringify({ level: "error", service: "api", timestamp: new Date().toISOString(), correlationId, message }));
   return NextResponse.json(
     { error: { code: "INTERNAL_ERROR", message: "Internal server error", correlationId } },
     { status: 500 }

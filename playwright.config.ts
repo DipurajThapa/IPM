@@ -9,6 +9,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:3115",
     channel: "msedge",
     headless: true,
+    actionTimeout: 8000,
   },
   webServer: {
     command: "pnpm start -p 3115",

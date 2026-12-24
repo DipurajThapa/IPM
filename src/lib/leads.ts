@@ -1,12 +1,14 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { enqueueOutbox } from "@/lib/outbox";
+import { describeNeeds, missingNeeds, type RenterNeeds } from "@/lib/renter-needs";
 
 export type LeadSource =
   | "website_owner"
   | "website_tenant"
   | "website_vendor"
   | "website_contact"
+  | "website_assistant"
   | "manual";
 
 export type LeadIntent =
@@ -26,9 +28,21 @@ export interface SubmitEnquiryInput {
   locality?: string | null;
   propertySummary?: string | null;
   notes?: string | null;
+  needs?: RenterNeeds;
   consentGiven: boolean;
   correlationId: string;
 }
+
+/** The last ten digits, so "+91 90000 00001" and "9000000001" count as one person. */
+export function phoneKey(phone: string | null | undefined): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  return digits.length >= 7 ? digits.slice(-10) : null;
+}
+
+const SAME_CONTACT = `(
+  ($1::text IS NOT NULL AND LOWER(email) = LOWER($1))
+  OR ($2::text IS NOT NULL AND RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $2)
+)`;
 
 export async function submitEnquiry(
   db: DbClient,
@@ -54,6 +68,7 @@ export async function submitEnquiry(
     };
   }
 
+  const needs = input.needs ?? {};
   return db.transaction(async (tx) => {
     // Detect potential duplicate contact for supervised review (T02) - never auto-merge
     let potentialDuplicateOf: string | null = null;
@@ -61,13 +76,10 @@ export async function submitEnquiry(
       const dupRes = await tx.query<{ id: string }>(
         `SELECT id FROM leads
          WHERE status NOT IN ('lost', 'withdrawn')
-           AND (
-             ($1::text IS NOT NULL AND LOWER(email) = LOWER($1))
-             OR ($2::text IS NOT NULL AND phone = $2)
-           )
+           AND ${SAME_CONTACT}
          ORDER BY created_at ASC
          LIMIT 1`,
-        [input.email ?? null, input.phone ?? null]
+        [input.email?.trim() || null, phoneKey(input.phone)]
       );
       potentialDuplicateOf = dupRes.rows[0]?.id ?? null;
     }
@@ -75,8 +87,8 @@ export async function submitEnquiry(
     const inserted = await tx.query<{ id: string }>(
       `INSERT INTO leads (
         idempotency_key, source, intent, full_name, email, phone,
-        locality, property_summary, notes, consent_given, duplicate_of_lead_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, $10)
+        locality, property_summary, notes, consent_given, duplicate_of_lead_id, needs_json, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, $10, $11, $12)
       RETURNING id`,
       [
         input.idempotencyKey,
@@ -89,6 +101,8 @@ export async function submitEnquiry(
         input.propertySummary?.trim() || null,
         input.notes?.trim() || null,
         potentialDuplicateOf,
+        JSON.stringify(needs),
+        input.needs && missingNeeds(needs).length === 0 ? "qualified" : "submitted",
       ]
     );
 
@@ -106,24 +120,83 @@ export async function submitEnquiry(
       },
     });
 
-    await enqueueOutbox(tx, {
-      eventType: "lead.created",
-      entityType: "lead",
-      entityId: leadId,
-      correlationId: input.correlationId,
-      idempotencyKey: `lead.created:${leadId}:v1`,
-      payload: {
-        localLeadId: leadId,
-        fullName: input.fullName.trim(),
-        email: input.email?.trim() || null,
-        phone: input.phone?.trim() || null,
-        intent: input.intent,
-        source: input.source,
-        locality: input.locality?.trim() || null,
-      },
-    });
+    await queueCrmSync(tx, leadId, input.correlationId);
 
     return { leadId, deduplicated: false, potentialDuplicateOf };
+  });
+}
+
+/** Sends the enquiry as it stands now. The CRM matches on email or phone, so sending it again updates one record. */
+async function queueCrmSync(tx: DbClient, leadId: string, correlationId: string): Promise<void> {
+  const res = await tx.query<{ full_name: string; email: string | null; phone: string | null; intent: string; source: string; locality: string | null; needs_json: RenterNeeds; version: number }>(
+    `UPDATE leads SET crm_sync_status = 'pending' WHERE id = $1 RETURNING full_name, email, phone, intent, source, locality, needs_json, version`,
+    [leadId]
+  );
+  const lead = res.rows[0];
+  await enqueueOutbox(tx, {
+    eventType: "lead.created",
+    entityType: "lead",
+    entityId: leadId,
+    correlationId,
+    idempotencyKey: `lead.created:${leadId}:v${lead.version}`,
+    payload: {
+      localLeadId: leadId,
+      fullName: lead.full_name,
+      email: lead.email,
+      phone: lead.phone,
+      intent: lead.intent,
+      source: lead.source,
+      locality: lead.locality,
+      needs: describeNeeds(lead.needs_json) || null,
+    },
+  });
+}
+
+/**
+ * Someone who books, asks the assistant or comes back is one person to call, not three.
+ * Adds to their open enquiry when there is one, otherwise starts a new one.
+ */
+export async function recordInterest(
+  db: DbClient,
+  input: Omit<SubmitEnquiryInput, "intent" | "consentGiven"> & { intent?: LeadIntent }
+): Promise<{ leadId: string; joined: boolean }> {
+  if (!input.email && !input.phone) throw new Error("CONTACT_REQUIRED");
+  const intent = input.intent ?? "tenant_enquiry";
+  const contact = [input.email?.trim() || null, phoneKey(input.phone)];
+  return db.transaction(async (tx) => {
+    // Two requests from one person at the same moment wait for each other, so only one enquiry is made.
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [contact[1] ?? contact[0]!.toLowerCase()]);
+    const open = await tx.query<{ id: string; needs_json: RenterNeeds }>(
+      `SELECT id, needs_json FROM leads
+       WHERE ${SAME_CONTACT} AND intent = $3 AND status NOT IN ('converted', 'lost', 'withdrawn')
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [...contact, intent]
+    );
+    const found = open.rows[0];
+    if (!found) {
+      const made = await submitEnquiry(tx, { ...input, intent, consentGiven: true });
+      return { leadId: made.leadId, joined: false };
+    }
+    const needs = { ...found.needs_json, ...input.needs };
+    await tx.query(
+      `UPDATE leads SET
+         notes = CASE WHEN $2::text IS NULL OR POSITION($2::text IN COALESCE(notes, '')) > 0 THEN notes
+                      ELSE RIGHT(CONCAT_WS(E'\\n', notes, $2::text), 2000) END,
+         email = COALESCE(email, $3), phone = COALESCE(phone, $4), needs_json = $5,
+         status = CASE WHEN status IN ('submitted', 'validated') AND $6::boolean THEN 'qualified' ELSE status END,
+         version = version + 1, updated_at = NOW()
+       WHERE id = $1`,
+      [found.id, input.notes?.trim() || null, input.email?.trim() || null, input.phone?.trim() || null, JSON.stringify(needs), missingNeeds(needs).length === 0]
+    );
+    await recordAudit(tx, {
+      entityType: "lead",
+      entityId: found.id,
+      action: "lead.asked_again",
+      correlationId: input.correlationId,
+      metadata: { source: input.source },
+    });
+    await queueCrmSync(tx, found.id, input.correlationId);
+    return { leadId: found.id, joined: true };
   });
 }
 

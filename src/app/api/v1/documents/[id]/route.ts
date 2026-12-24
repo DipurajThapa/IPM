@@ -29,7 +29,7 @@ export async function GET(
       headers: {
         "Content-Type": doc.mimeType,
         "Content-Disposition": `inline; filename="${doc.filename}"`,
-        "Cache-Control": "private, no-store",
+        "Cache-Control": doc.isPublic ? "public, max-age=3600" : "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

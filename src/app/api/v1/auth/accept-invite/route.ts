@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const parsed = acceptSchema.safeParse(body);
     if (!parsed.success) {
-      throw new ApiError(422, "VALIDATION_ERROR", "Valid token and password (min 8 chars) required.");
+      throw new ApiError(422, "VALIDATION_ERROR", "Use the full link from Ibhan, and a password of at least 8 characters.");
     }
 
     const db = await getDb();
@@ -27,12 +27,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ ...res, correlationId }, { status: 200 });
   } catch (err) {
-    if (
-      err instanceof Error &&
-      ["INVALID_INVITATION", "INVITATION_ALREADY_USED", "INVITATION_EXPIRED"].includes(err.message)
-    ) {
-      return jsonError(new ApiError(400, err.message, err.message), correlationId);
-    }
     return jsonError(err, correlationId);
   }
 }

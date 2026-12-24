@@ -52,7 +52,7 @@ export type OutboxHandler = (event: OutboxRow) => Promise<void>;
 export async function processOutboxBatch(
   db: DbClient,
   handlers: Record<string, OutboxHandler>,
-  options?: { limit?: number; maxAttempts?: number }
+  options?: { limit?: number; maxAttempts?: number; onlyTypes?: string[] }
 ): Promise<{ succeeded: number; retried: number; quarantined: number }> {
   const limit = options?.limit ?? 20;
   const maxAttempts = options?.maxAttempts ?? 5;
@@ -64,10 +64,11 @@ export async function processOutboxBatch(
     `SELECT id, event_type, schema_version, entity_type, entity_id, entity_version,
             correlation_id, idempotency_key, payload_json, status, attempts
      FROM outbox_events
-     WHERE status IN ('queued', 'retry_scheduled') AND next_attempt_at <= NOW()
+     WHERE status IN ('queued', 'retry_scheduled', 'processing') AND next_attempt_at <= NOW()
+       AND ($2::text[] IS NULL OR event_type = ANY($2::text[]))
      ORDER BY occurred_at ASC
      LIMIT $1`,
-    [limit]
+    [limit, options?.onlyTypes ?? null]
   );
 
   for (const row of due.rows) {
@@ -83,7 +84,13 @@ export async function processOutboxBatch(
       continue;
     }
 
-    await db.query(`UPDATE outbox_events SET status = 'processing' WHERE id = $1`, [row.id]);
+    // Claim it for ten minutes. A second worker skips it, and a crash only delays it.
+    const claim = await db.query(
+      `UPDATE outbox_events SET status = 'processing', next_attempt_at = NOW() + INTERVAL '10 minutes'
+       WHERE id = $1 AND next_attempt_at <= NOW() RETURNING id`,
+      [row.id]
+    );
+    if (!claim.rows[0]) continue;
 
     try {
       await handler(row);

@@ -6,7 +6,6 @@ import {
   resolveSession,
   type AuthSession,
   type Role,
-  type ScopeType,
 } from "@/lib/auth";
 import { ApiError } from "@/lib/api-helpers";
 
@@ -36,18 +35,6 @@ export async function requireAnyRole(
   const ok = await hasAnyActiveRole(db, session.accountId, allowedRoles);
   if (!ok) {
     throw new ApiError(403, "FORBIDDEN", "Insufficient role permissions.");
-  }
-  return { db, session };
-}
-
-export async function requireScopedRole(
-  allowedRoles: Role[],
-  scope: { scopeType: ScopeType; scopeId: string }
-): Promise<{ db: DbClient; session: AuthSession }> {
-  const { db, session } = await requireSession();
-  const ok = await hasScopedAccess(db, session.accountId, allowedRoles, scope);
-  if (!ok) {
-    throw new ApiError(403, "FORBIDDEN", "Insufficient scoped permissions.");
   }
   return { db, session };
 }

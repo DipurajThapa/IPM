@@ -1,0 +1,308 @@
+import type { DbClient } from "@/db/client";
+import { recordAudit } from "@/lib/audit";
+import type { StaffActor } from "@/lib/owner-onboarding";
+import { addInspectionItem, completeInspectionAndAssessReadiness, createInspection } from "@/lib/rentals";
+import {
+  approveVendorInvoice,
+  closeServiceRequest,
+  createAndAssignWorkOrder,
+  registerAndApproveVendor,
+  generateOwnerStatement,
+  submitCompletionAndQa,
+  submitQuoteForOwner,
+} from "@/lib/service-ops";
+import { activateTenancy, generateRentCharge, processTenancyExit, recordAndReconcilePayment } from "@/lib/tenancy-finance";
+
+const by = (actor: StaffActor) => ({ actorAccountId: actor.accountId, correlationId: actor.correlationId });
+
+export async function sendToOwner(
+  db: DbClient,
+  actor: StaffActor,
+  input: { target: "listing" | "application"; id: string; summary?: string }
+): Promise<void> {
+  const res = input.target === "listing"
+    ? await db.query<{ property_id: string }>(
+        `UPDATE listings SET sent_to_owner_at = NOW(), owner_decision = NULL, owner_decided_at = NULL, version = version + 1, updated_at = NOW()
+         WHERE id = $1 AND publication_state = 'draft' RETURNING property_id`,
+        [input.id]
+      )
+    : await db.query<{ property_id: string }>(
+        `UPDATE applications SET sent_to_owner_at = NOW(), owner_summary = $2, owner_decision = NULL, status = 'under_review', version = version + 1, updated_at = NOW()
+         WHERE id = $1 AND status IN ('submitted', 'under_review') RETURNING property_id`,
+        [input.id, input.summary ?? null]
+      );
+  if (!res.rows[0]) throw new Error("NOT_OPEN");
+  await recordAudit(db, {
+    ...by(actor),
+    actorRole: "admin",
+    scopeType: "property",
+    scopeId: res.rows[0].property_id,
+    entityType: input.target,
+    entityId: input.id,
+    action: `${input.target}.sent_to_owner`,
+  });
+}
+
+/** Names the repairer, writes the price down and puts it in front of the owner. */
+export async function priceRepair(
+  db: DbClient,
+  actor: StaffActor,
+  input: { requestId: string; vendorId?: string; newVendor?: string; amountPaise: number; scopeText: string }
+): Promise<{ workOrderId: string }> {
+  return db.transaction(async (tx) => {
+    const req = await tx.query<{ property_id: string; category: string }>(
+      `SELECT property_id, category FROM service_requests WHERE id = $1 AND status NOT IN ('closed', 'cancelled')`,
+      [input.requestId]
+    );
+    if (!req.rows[0]) throw new Error("NOT_OPEN");
+    const { property_id: propertyId, category } = req.rows[0];
+
+    let vendorId = input.vendorId;
+    if (!vendorId) {
+      if (!input.newVendor) throw new Error("VENDOR_REQUIRED");
+      ({ vendorId } = await registerAndApproveVendor(tx, {
+        legalName: input.newVendor,
+        displayName: input.newVendor,
+        serviceCategories: [category],
+        coverageLocalities: ["Joka"],
+        adminAccountId: actor.accountId,
+        correlationId: actor.correlationId,
+      }));
+    }
+
+    const open = await tx.query<{ id: string; vendor_id: string | null }>(
+      `SELECT id, vendor_id FROM work_orders WHERE request_id = $1 AND status NOT IN ('completed', 'cancelled') ORDER BY created_at DESC LIMIT 1`,
+      [input.requestId]
+    );
+    let workOrderId: string | undefined = open.rows[0]?.id;
+    if (workOrderId && open.rows[0].vendor_id !== vendorId) {
+      await tx.query(`UPDATE work_orders SET status = 'cancelled', cancel_reason = 'Different repairer chosen', updated_at = NOW() WHERE id = $1`, [workOrderId]);
+      await tx.query(`UPDATE quotes SET status = 'superseded' WHERE work_order_id = $1 AND status IN ('submitted', 'approved')`, [workOrderId]);
+      workOrderId = undefined;
+    }
+    if (workOrderId) await tx.query(`UPDATE work_orders SET status = 'assigned', updated_at = NOW() WHERE id = $1 AND status = 'declined'`, [workOrderId]);
+    if (!workOrderId) {
+      ({ workOrderId } = await createAndAssignWorkOrder(tx, {
+        requestId: input.requestId,
+        propertyId,
+        trade: category,
+        scopeSummary: input.scopeText,
+        vendorId,
+        ...by(actor),
+      }));
+    }
+    await submitQuoteForOwner(tx, { workOrderId, vendorId, amountPaise: input.amountPaise, scopeText: input.scopeText, ...by(actor) });
+    return { workOrderId };
+  });
+}
+
+/** Staff checked the finished work: record the check, the bill and the closing note together. */
+export async function finishRepair(
+  db: DbClient,
+  actor: StaffActor,
+  input: { workOrderId: string; invoiceNumber: string; amountPaise: number; notes: string }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const wo = await tx.query<{ vendor_id: string | null; request_id: string }>(
+      `SELECT vendor_id, request_id FROM work_orders WHERE id = $1 AND status NOT IN ('completed', 'cancelled')`,
+      [input.workOrderId]
+    );
+    if (!wo.rows[0]?.vendor_id) throw new Error("NOT_OPEN");
+    const approved = await tx.query(`SELECT 1 FROM quotes WHERE work_order_id = $1 AND status = 'approved' LIMIT 1`, [input.workOrderId]);
+    if (!approved.rows[0]) throw new Error("OWNER_APPROVAL_REQUIRED");
+    await submitCompletionAndQa(tx, {
+      workOrderId: input.workOrderId,
+      submittedByAccountId: null,
+      qaReviewerAccountId: actor.accountId,
+      qaOutcome: "passed",
+      notes: input.notes,
+      correlationId: actor.correlationId,
+    });
+    await approveVendorInvoice(tx, {
+      vendorId: wo.rows[0].vendor_id,
+      workOrderId: input.workOrderId,
+      invoiceNumber: input.invoiceNumber,
+      amountPaise: input.amountPaise,
+      ...by(actor),
+    });
+    await closeServiceRequest(tx, { requestId: wo.rows[0].request_id, resolutionNotes: input.notes, ...by(actor) });
+  });
+}
+
+export async function recordVisit(
+  db: DbClient,
+  actor: StaffActor,
+  input: {
+    propertyId: string;
+    inspectionType: "readiness" | "move_in" | "move_out" | "preventive";
+    condition: "good" | "fair" | "defect" | "urgent_defect";
+    notes: string;
+    photoIds: string[];
+  }
+): Promise<{ inspectionId: string }> {
+  return db.transaction(async (tx) => {
+    const { inspectionId } = await createInspection(tx, {
+      propertyId: input.propertyId,
+      inspectionType: input.inspectionType,
+      inspectorAccountId: actor.accountId,
+      correlationId: actor.correlationId,
+    });
+    await tx.query(`UPDATE inspections SET summary_notes = $2 WHERE id = $1`, [inspectionId, input.notes]);
+    await addInspectionItem(tx, { inspectionId, roomOrAsset: "Whole flat", conditionRating: input.condition, notes: input.notes });
+    for (const [i, evidenceDocumentId] of input.photoIds.entries()) {
+      await addInspectionItem(tx, { inspectionId, roomOrAsset: `Photo ${i + 1}`, conditionRating: "good", evidenceDocumentId });
+    }
+    await completeInspectionAndAssessReadiness(tx, { inspectionId, ...by(actor) });
+    return { inspectionId };
+  });
+}
+
+export async function moveTenantIn(
+  db: DbClient,
+  actor: StaffActor,
+  input: {
+    propertyId: string;
+    applicationId?: string;
+    tenant?: { fullName: string; email: string; phone?: string };
+    agreementDocumentId: string;
+    notes: string;
+    photoIds: string[];
+    startDate: string;
+    endDate: string;
+    monthlyRentPaise: number;
+    securityDepositPaise: number;
+  }
+): Promise<{ tenancyId: string }> {
+  return db.transaction(async (tx) => {
+    let personId: string | undefined;
+    if (input.applicationId) {
+      const app = await tx.query<{ applicant_person_id: string }>(
+        `SELECT applicant_person_id FROM applications WHERE id = $1 AND property_id = $2 AND status = 'accepted'`,
+        [input.applicationId, input.propertyId]
+      );
+      personId = app.rows[0]?.applicant_person_id;
+    } else if (input.tenant) {
+      const known = await tx.query<{ id: string }>(`SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`, [input.tenant.email]);
+      personId = known.rows[0]?.id ?? (
+        await tx.query<{ id: string }>(`INSERT INTO persons (full_name, email, phone) VALUES ($1, $2, $3) RETURNING id`, [
+          input.tenant.fullName,
+          input.tenant.email,
+          input.tenant.phone || null,
+        ])
+      ).rows[0].id;
+    }
+    if (!personId) throw new Error("TENANT_REQUIRED");
+    const { inspectionId } = await recordVisit(tx, actor, {
+      propertyId: input.propertyId,
+      inspectionType: "move_in",
+      condition: "good",
+      notes: input.notes,
+      photoIds: input.photoIds,
+    });
+    return activateTenancy(tx, { ...input, primaryTenantPersonId: personId, moveInInspectionId: inspectionId, ...by(actor) });
+  });
+}
+
+/** The last visit with the tenant: condition, photos, keys back and what comes off the deposit. */
+export async function moveTenantOut(
+  db: DbClient,
+  actor: StaffActor,
+  input: { tenancyId: string; condition: "good" | "fair" | "defect" | "urgent_defect"; notes: string; photoIds: string[]; keysReturned: true; approvedDeductionsPaise: number }
+): Promise<{ refundBalancePaise: number }> {
+  return db.transaction(async (tx) => {
+    const t = await tx.query<{ property_id: string }>(`SELECT property_id FROM tenancies WHERE id = $1 AND status IN ('active', 'notice')`, [input.tenancyId]);
+    if (!t.rows[0]) throw new Error("TENANCY_NOT_ACTIVE");
+    const { inspectionId } = await recordVisit(tx, actor, { ...input, propertyId: t.rows[0].property_id, inspectionType: "move_out" });
+    return processTenancyExit(tx, { ...input, moveOutInspectionId: inspectionId, ...by(actor) });
+  });
+}
+
+/** Writes down that a month's rent is due and, when it reached the owner, the bank reference. */
+export async function recordRent(
+  db: DbClient,
+  actor: StaffActor,
+  input: { tenancyId: string; periodKey: string; amountPaise?: number; reference?: string; receivedOn?: string }
+): Promise<{ chargeStatus: string }> {
+  return db.transaction(async (tx) => {
+    const t = await tx.query<{ property_id: string; monthly_rent_paise: string; rent_due_day: number }>(
+      `SELECT property_id, monthly_rent_paise::text, rent_due_day FROM tenancies WHERE id = $1 AND status IN ('active', 'notice')`,
+      [input.tenancyId]
+    );
+    const tenancy = t.rows[0];
+    if (!tenancy) throw new Error("NOT_OPEN");
+    const { chargeId } = await generateRentCharge(tx, {
+      tenancyId: input.tenancyId,
+      propertyId: tenancy.property_id,
+      periodKey: input.periodKey,
+      dueDate: `${input.periodKey}-${String(tenancy.rent_due_day).padStart(2, "0")}`,
+      amountPaise: Number(tenancy.monthly_rent_paise),
+      ...by(actor),
+    });
+    if (input.receivedOn && input.receivedOn > new Date().toISOString().slice(0, 10)) throw new Error("DATE_IN_FUTURE");
+    if (!input.amountPaise) return { chargeStatus: "due" };
+    if (!input.reference) throw new Error("REFERENCE_REQUIRED");
+    const paid = await recordAndReconcilePayment(tx, {
+      tenancyId: input.tenancyId,
+      propertyId: tenancy.property_id,
+      chargeId,
+      providerTxnRef: input.reference,
+      receivedOn: input.receivedOn,
+      amountPaise: input.amountPaise,
+      ...by(actor),
+    });
+    if (paid.duplicate) throw new Error("PAYMENT_ALREADY_RECORDED");
+    return { chargeStatus: paid.chargeStatus };
+  });
+}
+
+/** The deposit reached the owner. Without this the refund at move-out would come to nothing. */
+export async function recordDeposit(db: DbClient, actor: StaffActor, input: { tenancyId: string; amountPaise: number; reference: string }): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query(
+      `UPDATE deposit_obligations SET received_paise = received_paise + $2::bigint, status = 'held', version = version + 1, updated_at = NOW()
+       WHERE tenancy_id = $1 AND status IN ('pending', 'held') AND received_paise + $2::bigint <= expected_paise RETURNING id`,
+      [input.tenancyId, input.amountPaise]
+    );
+    if (!res.rows[0]) throw new Error("DEPOSIT_ABOVE_AGREED");
+    await recordAudit(tx, {
+      ...by(actor), actorRole: "admin", scopeType: "tenancy", scopeId: input.tenancyId, entityType: "deposit",
+      entityId: input.tenancyId, action: "deposit.received", metadata: { amountPaise: input.amountPaise, reference: input.reference },
+    });
+  });
+}
+
+/** The month's report, with the fee taken from the running agreement. */
+export async function sendMonthlyReport(db: DbClient, actor: StaffActor, input: { propertyId: string; periodKey: string }): Promise<{ statementId: string }> {
+  if (input.periodKey > new Date().toISOString().slice(0, 7)) throw new Error("DATE_IN_FUTURE");
+  const res = await db.query<{ owner_person_id: string; fee_type: string; fee_value: number }>(
+    `SELECT owner_person_id, fee_type, fee_value FROM management_agreements WHERE property_id = $1 AND status = 'active'`,
+    [input.propertyId]
+  );
+  const agreement = res.rows[0];
+  if (!agreement) throw new Error("NOT_MANAGED_YET");
+  return generateOwnerStatement(db, {
+    ...input,
+    ownerPersonId: agreement.owner_person_id,
+    managementFeePercent: agreement.fee_type === "percentage" ? agreement.fee_value : 0,
+    fixedFeePaise: agreement.fee_type === "fixed_paise" ? agreement.fee_value : undefined,
+    ...by(actor),
+  });
+}
+
+export async function markFeePaid(db: DbClient, actor: StaffActor, input: { statementId: string; reference: string }): Promise<void> {
+  const res = await db.query<{ property_id: string }>(
+    `UPDATE owner_statements SET status = 'settled', payout_ref = $2, settled_at = NOW(), version = version + 1
+     WHERE id = $1 AND status = 'approved' RETURNING property_id`,
+    [input.statementId, input.reference]
+  );
+  if (!res.rows[0]) throw new Error("NOT_OPEN");
+  await recordAudit(db, {
+    ...by(actor),
+    actorRole: "admin",
+    scopeType: "property",
+    scopeId: res.rows[0].property_id,
+    entityType: "owner_statement",
+    entityId: input.statementId,
+    action: "owner_statement.fee_paid",
+  });
+}

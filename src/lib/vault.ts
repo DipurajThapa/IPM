@@ -248,6 +248,21 @@ export async function uploadPrivateDocument(
   return { documentId: docRes, sha256, storageKey };
 }
 
+/** Papers on a flat an owner may open: their own uploads, their own signed agreement, and the flat's other papers once ownership is proved. */
+export async function ownerPaperIds(db: DbClient, accountId: string, propertyIds: string[]): Promise<Set<string>> {
+  const res = await db.query<{ id: string }>(
+    `SELECT d.id FROM documents d JOIN accounts a ON a.id = $1
+     WHERE d.owner_entity_type = 'property' AND d.owner_entity_id = ANY($2::uuid[]) AND d.deleted_at IS NULL
+       AND (d.uploaded_by = a.id
+         OR EXISTS (SELECT 1 FROM management_agreements m WHERE m.signed_document_id = d.id AND m.owner_person_id = a.person_id)
+         OR (d.classification NOT IN ('verification_evidence', 'agreement')
+           AND EXISTS (SELECT 1 FROM ownerships o WHERE o.property_id = d.owner_entity_id AND o.person_id = a.person_id
+             AND o.verification_status = 'verified' AND (o.valid_until IS NULL OR o.valid_until > NOW()))))`,
+    [accountId, propertyIds]
+  );
+  return new Set(res.rows.map((r) => r.id));
+}
+
 export async function retrieveAuthorizedDocument(
   db: DbClient,
   vault: StorageAdapter,
@@ -256,7 +271,7 @@ export async function retrieveAuthorizedDocument(
     requestingAccountId: string | null;
     correlationId: string;
   }
-): Promise<{ filename: string; mimeType: string; bytes: Buffer }> {
+): Promise<{ filename: string; mimeType: string; bytes: Buffer; isPublic: boolean }> {
   const res = await db.query<{
     id: string;
     owner_entity_type: string;
@@ -290,7 +305,7 @@ export async function retrieveAuthorizedDocument(
       isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["owner", "owner_rep"], {
         scopeType: "property",
         scopeId: doc.owner_entity_id,
-      });
+      }) && (await ownerPaperIds(db, input.requestingAccountId, [doc.owner_entity_id])).has(doc.id);
     } else if (doc.owner_entity_type === "tenancy") {
       isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["tenant", "owner", "owner_rep"], {
         scopeType: "tenancy",
@@ -321,6 +336,7 @@ export async function retrieveAuthorizedDocument(
   return {
     filename: doc.original_filename,
     mimeType: doc.mime_type,
+    isPublic: doc.access_policy === "public_approved",
     bytes,
   };
 }

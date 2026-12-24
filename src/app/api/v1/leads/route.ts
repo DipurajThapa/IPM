@@ -1,22 +1,27 @@
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { hasScopedAccess, resolveSession } from "@/lib/auth";
-import { submitEnquiry } from "@/lib/leads";
+import { recordInterest, submitEnquiry } from "@/lib/leads";
+import { crmIsConnected } from "@/lib/integrations/zoho-crm";
+import { syncNewLeads } from "@/lib/outbox-handlers";
+import { limitVisitor } from "@/lib/rate-limit";
+import { needsSchema } from "@/lib/renter-needs";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const createLeadSchema = z.object({
   idempotencyKey: z.string().min(8).max(128),
-  source: z.enum(["website_owner", "website_tenant", "website_vendor", "website_contact", "manual"]),
+  source: z.enum(["website_owner", "website_tenant", "website_vendor", "website_contact", "website_assistant", "manual"]),
   intent: z.enum(["owner_management", "rent_out", "tenant_enquiry", "vendor_empanelment", "general"]),
-  fullName: z.string().min(2).max(120),
-  email: z.string().email().optional().nullable(),
-  phone: z.string().min(7).max(20).optional().nullable(),
+  fullName: z.string().trim().min(2, "Enter your name.").max(120),
+  email: z.string().trim().email("Enter a full email address, such as name@example.com.").optional().nullable(),
+  phone: z.string().trim().regex(/^\+?[\d\s()-]{7,20}$/, "Enter a phone number with at least 7 digits.").optional().nullable(),
   locality: z.string().max(120).optional().nullable(),
   propertySummary: z.string().max(500).optional().nullable(),
   notes: z.string().max(1000).optional().nullable(),
-  consentGiven: z.literal(true),
+  needs: needsSchema.optional(),
+  consentGiven: z.literal(true, { errorMap: () => ({ message: "Tick the box so Ibhan may contact you." }) }),
 });
 
 export async function POST(req: Request) {
@@ -32,10 +37,12 @@ export async function POST(req: Request) {
     }
 
     const db = await getDb();
-    const res = await submitEnquiry(db, {
-      ...parsed.data,
-      correlationId,
-    });
+    await limitVisitor(db, req, { name: "enquiry", max: 20, minutes: 10 });
+    const input = { ...parsed.data, correlationId };
+    const res = input.intent === "tenant_enquiry"
+      ? await recordInterest(db, input).then((r) => ({ leadId: r.leadId, deduplicated: r.joined }))
+      : await submitEnquiry(db, input);
+    if (crmIsConnected()) after(() => syncNewLeads(db));
 
     return NextResponse.json(
       {
@@ -61,7 +68,7 @@ export async function GET(req: Request) {
     if (!isAdmin) throw new ApiError(403, "FORBIDDEN", "Admin access required.");
 
     const leads = await db.query(
-      `SELECT id, source, intent, full_name, email, phone, locality, status,
+      `SELECT id, source, intent, full_name, email, phone, locality, property_summary, notes, status,
               crm_sync_status, duplicate_of_lead_id, version, created_at
        FROM leads
        ORDER BY created_at DESC

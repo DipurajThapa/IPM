@@ -345,6 +345,11 @@ export async function offboardOwnerManagement(
       [input.propertyId]
     );
 
+    await tx.query(
+      `UPDATE invitations SET expires_at = NOW() WHERE scope_type = 'property' AND scope_id = $1 AND used_at IS NULL`,
+      [input.propertyId]
+    );
+
     const grantRes = await tx.query<{ id: string }>(
       `UPDATE role_grants rg
        SET revoked_at = NOW()

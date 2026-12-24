@@ -1,54 +1,35 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { SignOut } from "@/components/account/SignOut";
+import { BUTTON } from "@/components/kit/look";
+import { SITE } from "@/config/site";
 import { getDb } from "@/db/client";
 import { hasAnyActiveRole, resolveSession, type Role } from "@/lib/auth";
-import { StatePanel } from "@/components/ui/StatePanel";
 
-export async function PortalGuard({
-  allowedRoles,
-  portalTitle,
-  children,
-}: {
-  allowedRoles: Role[];
-  portalTitle: string;
-  children: React.ReactNode;
-}) {
+function Stop({ title, text, link }: { title: string; text: string; link: string }) {
+  return (
+    <div className="mx-auto max-w-[1240px] px-4 py-20 sm:px-6">
+      <h1 className="text-4xl font-bold">{title}</h1>
+      <p className="mt-3 max-w-[60ch] text-lg text-muted">{text}</p>
+      <Link href="/account" className={`mt-6 ${BUTTON.main}`}>{link}</Link>
+    </div>
+  );
+}
+
+export async function PortalGuard({ allowedRoles, portalTitle, children }: { allowedRoles: Role[]; portalTitle: string; children: React.ReactNode }) {
   const cookieStore = await cookies();
   const db = await getDb();
   const session = await resolveSession(db, cookieStore.get("ipm_session")?.value);
-
-  if (!session) {
-    return (
-      <div className="mx-auto max-w-xl px-4 py-16">
-        <StatePanel
-          state="forbidden"
-          title={`${portalTitle} — Sign In Required`}
-          description="Please sign in with an authorised account to access this portal."
-          action={
-            <Link
-              href="/account"
-              className="inline-flex min-h-[44px] items-center rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-[#F5F3EE] hover:bg-[#373B34]"
-            >
-              Go to portal login
-            </Link>
-          }
-        />
-      </div>
-    );
+  if (!session) return <Stop title="Sign in first" text={`${portalTitle} is private. Sign in with the email Ibhan has for you.`} link="Sign in" />;
+  if (!(await hasAnyActiveRole(db, session.accountId, allowedRoles))) {
+    return <Stop title="This page is not for your login" text={`Go to your own page, or call us on ${SITE.phoneDisplay} if you think this is wrong.`} link="Go to my page" />;
   }
-
-  const ok = await hasAnyActiveRole(db, session.accountId, allowedRoles);
-  if (!ok) {
-    return (
-      <div className="mx-auto max-w-xl px-4 py-16">
-        <StatePanel
-          state="forbidden"
-          title="Access Restricted"
-          description="Your current role grants do not permit access to this portal."
-        />
+  return (
+    <>
+      <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-end gap-x-4 px-4 pt-3 text-sm sm:px-6">
+        <span className="text-muted">{session.fullName}</span><SignOut />
       </div>
-    );
-  }
-
-  return <>{children}</>;
+      {children}
+    </>
+  );
 }

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { requireAdmin, requireAnyRole, requireSession } from "@/lib/session-guard";
 import { hasScopedAccess } from "@/lib/auth";
 import {
+  answerJob,
   createAndAssignWorkOrder,
-  submitAndDecideQuote,
   submitCompletionAndQa,
 } from "@/lib/service-ops";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
@@ -22,13 +22,10 @@ const schema = z.discriminatedUnion("action", [
     scheduledEnd: z.string().optional().nullable(),
   }),
   z.object({
-    action: z.literal("quote"),
+    action: z.literal("answer"),
     workOrderId: z.string().uuid(),
-    vendorId: z.string().uuid(),
-    revision: z.number().int().positive(),
-    amountPaise: z.number().int().nonnegative(),
-    scopeText: z.string().min(2),
-    decision: z.enum(["approved", "rejected"]),
+    startAt: z.string().datetime().refine((t) => new Date(t).getTime() > Date.now(), "Choose a time that has not passed.").optional(),
+    declineReason: z.string().trim().min(3, "Say why, in a few words.").max(300).optional(),
   }),
   z.object({
     action: z.literal("qa"),
@@ -57,7 +54,8 @@ export async function GET(req: Request) {
         )
       : await db.query(
           `SELECT wo.id, wo.request_id, wo.property_id, wo.trade, wo.scope_summary,
-                  wo.status, wo.scheduled_start, wo.scheduled_end, c.name AS complex_name
+                  wo.status, wo.scheduled_start, wo.scheduled_end, c.name AS complex_name,
+                  EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved') AS approved
            FROM work_orders wo
            JOIN properties p ON p.id = wo.property_id
            JOIN complexes c ON c.id = p.complex_id
@@ -96,14 +94,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ ...res, correlationId }, { status: 201 });
     }
 
-    if (d.action === "quote") {
-      const { db, session } = await requireAdmin();
-      const res = await submitAndDecideQuote(db, {
-        ...d,
-        approverAccountId: session.accountId,
-        correlationId,
-      });
-      return NextResponse.json({ ...res, correlationId }, { status: 201 });
+    if (d.action === "answer") {
+      const { db, session } = await requireAnyRole(["vendor_manager"]);
+      if (!d.startAt === !d.declineReason) throw new ApiError(422, "VALIDATION_ERROR", "Choose a time, or say why you cannot come.");
+      await answerJob(db, { accountId: session.accountId, correlationId }, d);
+      return NextResponse.json({ ok: true, correlationId });
     }
 
     // QA review: must be admin (or independent reviewer != submitter)
