@@ -44,7 +44,7 @@ export async function GET(req: Request) {
            JOIN complexes c ON c.id = p.complex_id
            LEFT JOIN ownerships o ON o.property_id = sr.property_id AND o.verification_status = 'verified'
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = sr.tenancy_id
-           WHERE sr.requester_account_id = $1 OR o.person_id = $1 OR tp.person_id = $2
+           WHERE sr.requester_account_id = $1 OR o.person_id = $2 OR tp.person_id = $2
            ORDER BY sr.created_at DESC`,
           [session.accountId, session.personId]
         );

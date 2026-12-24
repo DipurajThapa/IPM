@@ -1,11 +1,11 @@
 # IPM Execution Backlog
 
 ## S0: Foundation (Gate G1: PASSED Technical)
-- [x] **S0-01** Project scaffold: Next.js App Router + TypeScript + Tailwind + Vitest + PGlite DB adapter (`ADR-001`) — `pnpm typecheck` & `pnpm test` verified
+- [x] **S0-01** Project scaffold: Next.js App Router + TypeScript + Tailwind + Vitest + PGlite DB adapter (`ADR-001`) — `npm run typecheck`, `npm test`, & `npm run build` verified *(`npm run lint` unconfigured)*
 - [x] **S0-02** Core PostgreSQL migrations (`0001_s0_foundation.sql`): `persons`, `accounts`, `role_grants`, `sessions`, `organisations`, `documents`, `audit_events`, `outbox_events`, `integration_inbox`, `rule_configs`
 - [x] **S0-03** Auth & server-side RBAC (`F04`, `F05`, `R01`): password hashing, invite tokens (single-use + expiry), session cookies, `session-guard.ts` & `hasScopedAccess()`, fail-closed default deny (HTTP `401`/`403` verified)
 - [x] **S0-04** Append-only Audit Log & Outbox (`F49`, `D29`, `D30`): transactional `recordAudit()` & `enqueueOutbox()` + `trg_audit_events_immutable`
-- [x] **S0-05** Private Document Vault (`F48`, `D27`): MIME/size validation, SHA-256 hash, `.vault/` storage, per-request authorization check (`property`/`tenancy`/`work_order` scopes verified over HTTP)
+- [x] **S0-05** Private Document Vault (`F48`, `D27`): MIME/size validation, SHA-256 hash, `.vault/` storage, per-request authorization check (`GET/POST` scopes & `403` negative tests verified over HTTP)
 - [ ] **S0-06** UI Primitives & Design System (`F52`): PrimeStay-inspired navy/white theme, accessible form/loading/empty/error/forbidden states, responsive shell, NO Sales tab *(UI components built; `T26` Playwright check not yet run)*
 - [x] **S0-07** Backup/Restore script (`F53`, `T25`) & S0 acceptance tests (`T20`, `T21`, `T25`) + Independent PM Audit *(`scripts/backup-restore.ts` verified for all 41 tables + `.vault/`; `T26` Playwright pending)*
 
@@ -18,9 +18,9 @@
 - [x] **S1-06** Complex & private unit registry (`F09`, `D04`, `D05`, `D06`, `T04`) *(Domain + HTTP `/complexes` & `/properties` passed)*
 
 ## S2: Property Readiness & Rentals (Gate G2: CONDITIONAL)
-- [x] **S2-01** Inspections, key register & readiness gate (`F10`, `F11`, `F12`, `WF03`, `T04`) *(Domain + HTTP `/inspections` passed; `property_assets` UI pending)*
+- [ ] **S2-01** Inspections, key register & readiness gate (`F10`, `F11`, `F12`, `WF03`, `T04`) *(Domain + HTTP `/inspections` passed; `F11` `property_assets` CRUD/UI & `F12` readiness HTTP/UI pending)*
 - [x] **S2-02** Approved public listing projection (`D12`, `D34`, `F13`, `F14`, `F15`, `UI-P04`, `UI-P05`, `T05`) — strict unit redaction *(Domain + HTTP `/admin/listings` + `/listings/[slug]` + `/rentals/[slug]` passed)*
-- [ ] **S2-03** Viewing appointments, rental applications, verification cases & exclusive reservation (`F16`–`F19`, `WF05`, `T06`–`T08`, `T14`) *(Domain + HTTP `/appointments` & `/applications` passed; `T08` verification case test pending)*
+- [ ] **S2-03** Viewing appointments, rental applications, verification cases & exclusive reservation (`F16`–`F19`, `WF05`, `T06`–`T08`, `T14`) *(Domain + HTTP `/appointments` & `/applications` + `401` `propertyId` guard passed; `T08` verification case test pending)*
 
 ## S3: Tenancy & Financial Core (Gate G3: CONDITIONAL)
 - [x] **S3-01** Tenancy agreement & move-in activation (`F20`, `F21`, `WF06`, `T07`) — no overlap constraint *(Domain + HTTP `/tenancies` passed)*
@@ -29,10 +29,10 @@
 - [ ] **S3-04** Renewal, notice, move-out exit & owner offboarding + exports (`F42`, `F43`, `F47`, `WF12`, `WF14`, `T10`, `T22`) *(Domain `T10` exit passed; `F43` owner offboarding & `F47` exports pending)*
 
 ## S4: Service & Vendor Operations (Gate G4: CONDITIONAL)
-- [x] **S4-01** Service request intake, triage & liability (`F27`, `F28`, `WF08`, `T11`) *(Domain + HTTP `/requests` passed)*
+- [ ] **S4-01** Service request intake, triage & liability (`F27`, `F28`, `WF08`, `T11`) *(Domain + HTTP `/requests` + `o.person_id = $2` & `403` guard passed; `F28` triage helper/UI pending)*
 - [x] **S4-02** Parent/child work orders, vendor onboarding & technician mapping (`F29`–`F31`, `WF09`, `WF10`, `T12`, `T13`) *(Domain + HTTP `/vendors` & `/work-orders` passed)*
 - [x] **S4-03** Quote revisions, approvals, scheduling & vendor/technician queues (`F32`–`F36`, `UI-V01`, `UI-V02`, `T14`, `T16`, `T20`, `T21`) *(Domain + HTTP + `VendorPortalClient` wired)*
-- [x] **S4-04** Completion QA, request closure/reopening, preventive tasks (`F37`–`F39`, `WF11`, `T15`, `T23`) *(Domain + HTTP QA/closure + preventive `T23` passed)*
+- [ ] **S4-04** Completion QA, request closure/reopening, preventive tasks (`F37`–`F39`, `WF11`, `T15`, `T23`) *(Domain + HTTP QA/closure + preventive `T23` passed; `F38` reopen UI & `F39` preventive HTTP/UI pending)*
 - [x] **S4-05** Vendor invoices/payables & owner settlements (`F40`, `F41`, `WF13`, `T18`) *(Domain + HTTP `/invoices` & `/statements` passed)*
 
 ## S5: Unified Operations & S6: Pilot (Gate G5: NOT_STARTED)

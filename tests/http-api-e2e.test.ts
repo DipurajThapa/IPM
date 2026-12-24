@@ -87,6 +87,20 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
   });
 
   it("executes the complete 9-step cross-role journey over HTTP routes + negative auth + full backup/restore", async () => {
+    // Unauthenticated direct propertyId appointment blocked (401)
+    cookieJar.clear();
+    expect(
+      (
+        await postAppointments(
+          jsonReq("http://localhost/api/v1/appointments", "POST", {
+            propertyId: crypto.randomUUID(),
+            startAt: "2027-01-06T10:00:00Z",
+            endAt: "2027-01-06T11:00:00Z",
+          })
+        )
+      ).status
+    ).toBe(401);
+
     // Health check
     const healthRes = await getHealth(jsonReq("http://localhost/api/v1/health", "GET"));
     expect(healthRes.status).toBe(200);
@@ -380,6 +394,49 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
       ).status
     ).toBe(403);
     expect((await getTenancies(jsonReq("http://localhost/api/v1/tenancies", "GET"))).status).toBe(200);
+
+    // Tenant blocked from uploading public_approved media or attaching doc to unowned property (403)
+    expect(
+      (
+        await postDocuments(
+          jsonReq("http://localhost/api/v1/documents", "POST", {
+            classification: "public_listing_media",
+            ownerEntityType: "property",
+            ownerEntityId: propertyId,
+            originalFilename: "hack.png",
+            mimeType: "image/png",
+            contentBase64: Buffer.from("fake").toString("base64"),
+            accessPolicy: "public_approved",
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await postDocuments(
+          jsonReq("http://localhost/api/v1/documents", "POST", {
+            classification: "general",
+            ownerEntityType: "property",
+            ownerEntityId: propertyId,
+            originalFilename: "note.txt",
+            mimeType: "text/plain",
+            contentBase64: Buffer.from("note").toString("base64"),
+          })
+        )
+      ).status
+    ).toBe(403);
+    // Tenant blocked from creating service request on unrelated property (403)
+    expect(
+      (
+        await postRequests(
+          jsonReq("http://localhost/api/v1/requests", "POST", {
+            propertyId: crypto.randomUUID(),
+            category: "plumbing",
+            description: "Hostile cross-property request",
+          })
+        )
+      ).status
+    ).toBe(403);
 
     const srRes = await postRequests(
       jsonReq("http://localhost/api/v1/requests", "POST", {

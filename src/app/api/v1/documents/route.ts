@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/session-guard";
+import { hasScopedAccess } from "@/lib/auth";
 import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
@@ -31,6 +32,34 @@ export async function POST(req: Request) {
     const parsed = uploadSchema.safeParse(body);
     if (!parsed.success) {
       throw new ApiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid document payload.");
+    }
+
+    const isAdmin = await hasScopedAccess(db, session.accountId, ["admin"]);
+    if (parsed.data.accessPolicy === "public_approved" && !isAdmin) {
+      throw new ApiError(403, "FORBIDDEN", "Only admins may upload public_approved media.");
+    }
+
+    if (!isAdmin) {
+      let authorized = false;
+      if (parsed.data.ownerEntityType === "property") {
+        authorized = await hasScopedAccess(db, session.accountId, ["owner", "owner_rep"], {
+          scopeType: "property",
+          scopeId: parsed.data.ownerEntityId,
+        });
+      } else if (parsed.data.ownerEntityType === "tenancy") {
+        authorized = await hasScopedAccess(db, session.accountId, ["tenant", "owner", "owner_rep"], {
+          scopeType: "tenancy",
+          scopeId: parsed.data.ownerEntityId,
+        });
+      } else if (parsed.data.ownerEntityType === "work_order") {
+        authorized = await hasScopedAccess(db, session.accountId, ["vendor_manager", "technician"], {
+          scopeType: "work_order",
+          scopeId: parsed.data.ownerEntityId,
+        });
+      }
+      if (!authorized) {
+        throw new ApiError(403, "FORBIDDEN", "Not authorised to attach documents to this entity.");
+      }
     }
 
     const bytes = Buffer.from(parsed.data.contentBase64, "base64");

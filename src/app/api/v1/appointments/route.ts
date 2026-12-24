@@ -44,9 +44,12 @@ export async function POST(req: Request) {
     }
 
     const db = await getDb();
-    let propertyId = parsed.data.propertyId;
+    let propertyId: string | undefined;
 
-    if (!propertyId && parsed.data.listingId) {
+    if (parsed.data.propertyId) {
+      await requireAdmin();
+      propertyId = parsed.data.propertyId;
+    } else if (parsed.data.listingId) {
       const lRes = await db.query<{ property_id: string; publication_state: string }>(
         `SELECT property_id, publication_state FROM listings WHERE id = $1 LIMIT 1`,
         [parsed.data.listingId]
