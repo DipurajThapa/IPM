@@ -30,8 +30,24 @@ export function TenantPortalClient() {
   }, []);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([
+      fetch("/api/v1/tenancies").then((res) => res.json()),
+      fetch("/api/v1/requests").then((res) => res.json()),
+    ])
+      .then(([t, r]) => {
+        if (!active) return;
+        setTenancies(t.tenancies ?? []);
+        setCharges(t.charges ?? []);
+        setRequests(r.requests ?? []);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function submitRequest(e: React.FormEvent) {
     e.preventDefault();

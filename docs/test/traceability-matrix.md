@@ -8,11 +8,11 @@
 | Gate | Scope | Status | Evidence / Blocker |
 |---|---|---|---|
 | G0 | Specification baseline & open decisions | PASSED (Baseline) | `docs/spec/master.md`, `ADR-001` |
-| G1 | S0 Foundation (migrations, auth/RBAC, audit, vault, build) | PASSED (Technical) | `s0-foundation.test.ts` (4/4), `http-api-e2e.test.ts` (auth/vault/restore + `401/403` negative tests), `trg_audit_events_immutable`, 41-table + `.vault/` `backup-restore.ts` (`T25`), `npm run typecheck` (0 errors), & `npm run build` (35/35 pages) passed. Limitations: `npm run lint` unconfigured (exit 1) & `T26` Playwright UI test not run. |
-| G2 | Acquisition & publish (`S1` + `S2` listings) | CONDITIONAL | `T01–T07, T14, T19` domain & HTTP E2E passed; `/rentals/[slug]`, `/accept-invite`, & `/admin` interactive UI built. Limitations: `T26` Playwright, `T08` test, live Zoho sandbox (`Q06`), & `Q01/Q05/Q09` pending. |
-| G3 | Tenancy & financial (`S3`) | CONDITIONAL | `T07, T09, T10, T17` domain & HTTP tests, `trg_ledger_entries_immutable`, & `/owner` + `/tenant` interactive portals built. Limitations: `F43` owner offboarding, `F47` exports, `T26` Playwright, & `Q02/Q03/Q04/Q10` pending. |
-| G4 | Vendor operations (`S4`) | CONDITIONAL | `T11–T16, T18, T21, T23` domain & HTTP tests + `/vendor` & `/admin` interactive portals built. Limitations: `T26` Playwright & `Q11` pending. |
-| G5 | Pilot release (`S5`/`S6`) | NOT_STARTED | Blocked by `T26` Playwright E2E, 5-property pilot (`S6-01`), live Zoho sandbox (`Q06`), external PostgreSQL test, & founder sign-offs (`Q01`–`Q13`). |
+| G1 | S0 Foundation (migrations, auth/RBAC, audit, vault, build) | PASSED (Technical) | `s0-foundation.test.ts` (4/4), `http-api-e2e.test.ts` (auth/vault/restore + `401/403` negative tests), `trg_audit_events_immutable`, 41+ table + `.vault/` `backup-restore.ts` (`T25`), `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm test` (5/5 files, 12/12 tests), & `npm run build` (38/38 pages, 48 routes) passed. Limitation: `T26` Playwright browser automation not committed. |
+| G2 | Acquisition & publish (`S1` + `S2` listings) | CONDITIONAL | `T01–T08, T14, T19` domain, HTTP, & `s6-pilot-5-properties.test.ts` passed; `/rentals/[slug]`, `/accept-invite`, & `/admin` interactive UI built. Limitations: `T26` automated Playwright, live Zoho sandbox (`Q06`), & `Q01/Q05/Q09` pending. |
+| G3 | Tenancy & financial (`S3`) | CONDITIONAL | `T07, T09, T10, T17`, `F43` owner offboarding, & `F47` CSV exports passed, `trg_ledger_entries_immutable`, & `/owner` + `/tenant` interactive portals built. Limitations: `F42` renewal UI, `T26` automated Playwright, & `Q02/Q03/Q04/Q10` pending. |
+| G4 | Vendor operations (`S4`) | CONDITIONAL | `T11–T16, T18, T21, T23` domain & HTTP tests + `createServiceRequest` `property_id` check + `/vendor` & `/admin` interactive portals built. Limitations: `T26` automated Playwright & `Q11` pending. |
+| G5 | Pilot release (`S5`/`S6`) | CONDITIONAL (Synthetic Pilot Passed) | `S6-01` 5-property synthetic pilot (`tests/s6-pilot-5-properties.test.ts`), `F43`, `F45`, `F47`, `T08`, & `T24` passed. Blocked from live production by uncommitted working tree, `T26` automated Playwright suite, live Zoho sandbox (`Q06`), external PostgreSQL test, & founder sign-offs (`docs/decisions/Q01-Q13-decision-register.md`). |
 
 ## Feature Register (`F01`–`F57`)
 
@@ -35,7 +35,7 @@
 | F15 | P0 | Listing availability | S2 | D12, D16 | WF04 | T07 | VERIFIED (Domain + HTTP `T07` passed) |
 | F16 | P0 | Appointment booking | S2 | D13 | WF05, WF09 | T06, T14 | VERIFIED (Domain + HTTP `/appointments` `409` conflict + `401` `propertyId` guard passed) |
 | F17 | P0 | Rental application | S2 | D14, D28 | WF05 | T06 | VERIFIED (Domain + HTTP `/applications` passed) |
-| F18 | P0 | Verification case | S2 | D15, D27 | WF05 | T08 | PARTIAL (Schema `verification_cases` created; `T08` test & UI pending) |
+| F18 | P0 | Verification case | S2 | D15, D27 | WF05 | T08 | VERIFIED (`createVerificationCase`/`decideVerificationCase` + `GET/POST /api/v1/verifications` + `s6-pilot-5-properties.test.ts` `T08` passed; `evidence_document_id` hidden from non-admins) |
 | F19 | P0 | Offer & reservation | S2 | D12, D14 | WF05 | T07 | VERIFIED (Domain + HTTP `T07` passed) |
 | F20 | P0 | Tenancy agreement | S3 | D16, D27 | WF06 | T07 | VERIFIED (Domain + HTTP `/tenancies` passed) |
 | F21 | P0 | Move-in | S3 | D10, D11, D16 | WF06 | T07 | VERIFIED (Domain + HTTP `T07` passed) |
@@ -60,16 +60,16 @@
 | F40 | P0 | Vendor invoice/payable | S4 | D25, D36 | WF13 | T18 | VERIFIED (Domain + HTTP `/invoices` passed) |
 | F41 | P0 | Owner statement/settlement | S4 | D26, D36 | WF13 | T18 | VERIFIED (Domain + HTTP `/statements` passed) |
 | F42 | P0 | Renewal/notice/exit | S3 | D10, D11, D16, D19 | WF12 | T10 | PARTIAL (Domain `T10` exit passed; renewal/notice & UI pending) |
-| F43 | P0 | Owner offboarding | S3 | D02, D09, D26 | WF14 | T22 | ABSENT (Account revocation `T22` exists; owner offboard workflow pending) |
-| F44 | P0 | Service desk/admin queues | S5 | D20, D21, D31 | WF08, WF09 | T24 | PARTIAL (`AdminConsole` + `/admin/overview` built; Playwright `T24` pending) |
-| F45 | P0 | Notifications | S5 | D28, D35 | INT-03 | T19, T23 | ABSENT |
+| F43 | P0 | Owner offboarding | S3 | D02, D09, D26 | WF14 | T22 | VERIFIED (`offboardOwnerManagement()` + `POST /api/v1/properties/[id]/offboard` + `s6-pilot-5-properties.test.ts` passed) |
+| F44 | P0 | Service desk/admin queues | S5 | D20, D21, D31 | WF08, WF09 | T24 | PARTIAL (`AdminConsole` + `GET /api/v1/admin/overview` `T24` DB KPIs passed; automated `T26` Playwright pending) |
+| F45 | P0 | Notifications | S5 | D28, D35 | INT-03 | T19, T23 | VERIFIED (`0006_s5_notifications_comms.sql` + `queueNotification()` + `GET/POST /api/v1/notifications` + `s6-pilot-5-properties.test.ts` passed) |
 | F46 | P0 | CRM integration | S1 | D07, D08, D30 | WF01, WF15 | T01, T19 | PARTIAL (`MockZohoCrmAdapter` HTTP + outbox `T19` passed; live Zoho Free sandbox pending) |
-| F47 | P0 | Data/reporting exports | S3 | D26, D29 | WF13 | T18, T20 | ABSENT |
+| F47 | P0 | Data/reporting exports | S3 | D26, D29 | WF13 | T18, T20 | VERIFIED (`src/lib/exports.ts` + `GET /api/v1/exports` RBAC CSV + `s6-pilot-5-properties.test.ts` passed) |
 | F48 | P0 | Document vault | S0 | D27 | — | T20, T25 | VERIFIED (Core + HTTP `GET/POST /documents` scoped + `403` negative tests passed) |
-| F49 | P0 | Audit & exception queue | S0 | D29, D30, D32 | WF15 | T19, T24 | PARTIAL (`D29` trigger + `D30` outbox + `AdminConsole` outbox replay passed; `T24` pending) |
+| F49 | P0 | Audit & exception queue | S0 | D29, D30, D32 | WF15 | T19, T24 | PARTIAL (`D29` trigger + `D30` outbox + `AdminConsole` outbox replay + `T24` `quarantinedOutbox` KPI passed; automated `T26` pending) |
 | F50 | P0 | Settings & rules | S5 | D33 | — | T11, T16 | PARTIAL (`rule_configs` table created; admin UI & rule evaluation pending) |
-| F51 | P0 | KPIs & scorecards | S5 | D05-D36 | — | T24 | PARTIAL (`GET /api/v1/admin/overview` + `AdminConsole` KPIs built; `T24` pending) |
-| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | IN_PROGRESS (`SiteHeader`/`StatePanel` built; `T26` Playwright not run) |
+| F51 | P0 | KPIs & scorecards | S5 | D05-D36 | — | T24 | VERIFIED (`GET /api/v1/admin/overview` `T24` DB KPIs + `AdminConsole` + `s6-pilot-5-properties.test.ts` passed) |
+| F52 | P0 | Accessibility & error states | S0 | All UI | — | T26 | PARTIAL (Tailwind v3 + `SiteHeader` `lg:` + `StatePanel` + manual live-server check passed; automated Playwright `T26` suite pending) |
 | F53 | P0 | Backups/recovery | S0 | All DB/Vault | — | T25 | VERIFIED (`scripts/backup-restore.ts` `T25` passed for all 41 tables + `.vault/` files) |
 | F54 | P1 | Advanced ERP adapter | S7 | — | INT-02 | T19 | DEFERRED (P1) |
 | F55 | P1 | Automated communication | S7 | D28, D35 | INT-03 | T19 | DEFERRED (P1) |
@@ -78,6 +78,5 @@
 
 ## Independent Audit Log
 
-- **2026-12-24 (Post-`aaad08c` Re-Audit):** Independent Audit Team (`independent-auditor`) verified all 4 API authorization/scoping fixes in working tree (`appointments`, `requests`, `documents`, `http-api-e2e.test.ts`), `npm run typecheck` (exit 0), `npm test` (4/4 files, 10/10 tests), and `npm run build` (35/35 static pages, 44 routes).
-  - **Minor Hardening Note:** `createServiceRequest` (`src/lib/service-ops.ts:22-27`) should also verify `tenancies.property_id === input.propertyId` when `tenancyId` is provided.
-  - **Open / Pending Items:** `npm run lint` unconfigured (exit 1); `T08`, `T24`, `T26` (Playwright), external PostgreSQL, live Zoho Free sandbox (`Q06`), and `Q01`–`Q13`.
+- **2026-12-24 (Verified Operational MVP & Pilot Increment, post-`50c40c1`):** Independent Audit Team (`independent-auditor`) verified `npm run typecheck` (exit 0), `npm run lint` (exit 0, ESLint configured), `npm test` (5/5 files, 12/12 tests including `tests/s6-pilot-5-properties.test.ts`), `npm run build` (38/38 static pages, 48 routes), `F43` owner offboarding, `F45` notifications (`0006_s5_notifications_comms.sql`), `F47` authorised CSV exports, `T08` verification cases, `T24` admin DB KPIs, `createServiceRequest` `property_id` hardening, Tailwind v3 + `SiteHeader` `lg:` breakpoint, and `docs/decisions/Q01-Q13-decision-register.md`.
+  - **Open / Pending Before Live Production (`G5`):** (1) Commit working-tree changes; (2) Automate `T26` Playwright browser E2E in repo; (3) External PostgreSQL (`DATABASE_URL`) & live Zoho Free sandbox (`Q06`) verification; (4) Founder sign-offs on `Q01`–`Q13`.

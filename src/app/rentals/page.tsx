@@ -47,8 +47,23 @@ export default function RentalsPage() {
   }
 
   useEffect(() => {
-    void fetchListings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    fetch("/api/v1/listings")
+      .then(async (res) => {
+        if (!active) return;
+        if (!res.ok) throw new Error("Failed to load listings");
+        const data = await res.json();
+        setListings(data.listings ?? []);
+      })
+      .catch(() => {
+        if (active) setError("Unable to load rental listings right now.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (

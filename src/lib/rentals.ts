@@ -382,3 +382,85 @@ export async function acceptApplicationAndReserve(
     });
   });
 }
+
+/**
+ * F18 / T08: Consent-gated verification cases with expiry and restricted evidence.
+ */
+export async function createVerificationCase(
+  db: DbClient,
+  input: {
+    subjectType: "applicant" | "owner" | "vendor";
+    subjectId: string;
+    checkType: string;
+    consentRecorded: boolean;
+    evidenceDocumentId?: string | null;
+    expiresInDays?: number;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ caseId: string }> {
+  if (!input.consentRecorded) {
+    throw new Error("VERIFICATION_CONSENT_REQUIRED");
+  }
+  const days = input.expiresInDays ?? 90;
+
+  return db.transaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `INSERT INTO verification_cases (
+        subject_type, subject_id, check_type, consent_recorded, evidence_document_id, expires_at
+      ) VALUES ($1, $2, $3, TRUE, $4, NOW() + ($5 || ' days')::interval)
+      RETURNING id`,
+      [input.subjectType, input.subjectId, input.checkType, input.evidenceDocumentId ?? null, String(days)]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      entityType: "verification_case",
+      entityId: res.rows[0].id,
+      action: "verification.created",
+      correlationId: input.correlationId,
+      metadata: { subjectType: input.subjectType, checkType: input.checkType },
+    });
+
+    return { caseId: res.rows[0].id };
+  });
+}
+
+export async function decideVerificationCase(
+  db: DbClient,
+  input: {
+    caseId: string;
+    decision: "passed" | "failed";
+    verifierAccountId: string;
+    notes?: string;
+    correlationId: string;
+  }
+): Promise<void> {
+  const cur = await db.query<{ id: string; expires_at: string | null; status: string }>(
+    `SELECT id, expires_at, status FROM verification_cases WHERE id = $1 LIMIT 1`,
+    [input.caseId]
+  );
+  const vc = cur.rows[0];
+  if (!vc) throw new Error("VERIFICATION_NOT_FOUND");
+  if (vc.expires_at && new Date(vc.expires_at).getTime() <= Date.now()) {
+    await db.query(`UPDATE verification_cases SET status = 'expired', updated_at = NOW() WHERE id = $1`, [vc.id]);
+    throw new Error("VERIFICATION_EXPIRED");
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `UPDATE verification_cases
+       SET status = $2, verifier_account_id = $3, notes = $4, version = version + 1, updated_at = NOW()
+       WHERE id = $1`,
+      [vc.id, input.decision, input.verifierAccountId, input.notes ?? null]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.verifierAccountId,
+      entityType: "verification_case",
+      entityId: vc.id,
+      action: `verification.${input.decision}`,
+      correlationId: input.correlationId,
+    });
+  });
+}

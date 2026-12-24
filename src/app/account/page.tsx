@@ -32,7 +32,18 @@ export default function AccountPage() {
   }
 
   useEffect(() => {
-    void loadMe();
+    let active = true;
+    fetch("/api/v1/auth/me")
+      .then(async (res) => {
+        if (!active) return;
+        setMe(res.ok ? await res.json() : null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleLogin(e: React.FormEvent) {

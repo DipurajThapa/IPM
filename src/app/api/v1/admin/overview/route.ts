@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
     const { db } = await requireAdmin();
-    const [props, tenancies, openReqs, outbox, arrears] = await Promise.all([
+    const [props, tenancies, openReqs, overdueReqs, overduePrev, outbox, arrears] = await Promise.all([
       db.query<{ total: string; occupied: string; ready: string }>(
         `SELECT COUNT(*)::text AS total,
                 COUNT(*) FILTER (WHERE occupancy_status = 'occupied')::text AS occupied,
@@ -20,6 +20,14 @@ export async function GET(req: Request) {
       ),
       db.query<{ open_count: string }>(
         `SELECT COUNT(*)::text AS open_count FROM service_requests WHERE status NOT IN ('closed', 'cancelled')`
+      ),
+      db.query<{ overdue_count: string }>(
+        `SELECT COUNT(*)::text AS overdue_count FROM service_requests
+         WHERE status NOT IN ('closed', 'cancelled') AND sla_due_at IS NOT NULL AND sla_due_at < NOW()`
+      ),
+      db.query<{ overdue_prev: string }>(
+        `SELECT COUNT(*)::text AS overdue_prev FROM recurring_schedules
+         WHERE status IN ('due', 'overdue') AND due_date < CURRENT_DATE`
       ),
       db.query(
         `SELECT id, event_type, entity_type, entity_id, status, attempts, last_error, occurred_at
@@ -38,6 +46,9 @@ export async function GET(req: Request) {
         readyProperties: Number(props.rows[0]?.ready ?? 0),
         activeTenancies: Number(tenancies.rows[0]?.active ?? 0),
         openServiceRequests: Number(openReqs.rows[0]?.open_count ?? 0),
+        overdueServiceRequests: Number(overdueReqs.rows[0]?.overdue_count ?? 0),
+        overduePreventiveTasks: Number(overduePrev.rows[0]?.overdue_prev ?? 0),
+        quarantinedOutbox: outbox.rows.filter((r) => r.status === "failed_quarantined").length,
         outstandingReceivablesPaise: Number(arrears.rows[0]?.due_paise ?? 0),
       },
       outbox: outbox.rows,

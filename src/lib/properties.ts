@@ -297,3 +297,89 @@ export async function activateManagementAgreement(
     });
   });
 }
+
+/**
+ * F43 / WF14: Owner management exit & offboarding.
+ * Terminates active agreement, unpublishes listings, revokes property-scoped owner grants
+ * while preserving historical audit/statements (R16).
+ */
+export async function offboardOwnerManagement(
+  db: DbClient,
+  input: {
+    propertyId: string;
+    ownerPersonId: string;
+    reason: string;
+    actorAccountId: string;
+    correlationId: string;
+  }
+): Promise<{ terminatedAgreements: number; withdrawnListings: number; revokedGrants: number }> {
+  return db.transaction(async (tx) => {
+    const activeTenancy = await tx.query<{ id: string }>(
+      `SELECT id FROM tenancies WHERE property_id = $1 AND status IN ('signed', 'move_in_pending', 'active', 'notice') LIMIT 1`,
+      [input.propertyId]
+    );
+    if (activeTenancy.rows[0]) {
+      throw new Error("ACTIVE_TENANCY_MUST_BE_HANDED_OVER_OR_ENDED");
+    }
+
+    const agRes = await tx.query<{ id: string }>(
+      `UPDATE management_agreements
+       SET status = 'terminated', effective_until = NOW(), version = version + 1, updated_at = NOW()
+       WHERE property_id = $1 AND owner_person_id = $2 AND status IN ('draft', 'pending_signature', 'active', 'notice')
+       RETURNING id`,
+      [input.propertyId, input.ownerPersonId]
+    );
+
+    const listRes = await tx.query<{ id: string }>(
+      `UPDATE listings
+       SET publication_state = 'withdrawn', version = version + 1, updated_at = NOW()
+       WHERE property_id = $1 AND publication_state IN ('draft', 'review', 'published', 'paused', 'reserved')
+       RETURNING id`,
+      [input.propertyId]
+    );
+
+    await tx.query(
+      `UPDATE properties
+       SET occupancy_status = 'archived', readiness_status = 'suspended', version = version + 1, updated_at = NOW()
+       WHERE id = $1`,
+      [input.propertyId]
+    );
+
+    const grantRes = await tx.query<{ id: string }>(
+      `UPDATE role_grants rg
+       SET revoked_at = NOW()
+       FROM accounts a
+       WHERE rg.account_id = a.id
+         AND a.person_id = $1
+         AND rg.scope_type = 'property'
+         AND rg.scope_id = $2
+         AND rg.revoked_at IS NULL
+       RETURNING rg.id`,
+      [input.ownerPersonId, input.propertyId]
+    );
+
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      scopeType: "property",
+      scopeId: input.propertyId,
+      entityType: "property",
+      entityId: input.propertyId,
+      action: "owner.offboarded",
+      correlationId: input.correlationId,
+      metadata: {
+        ownerPersonId: input.ownerPersonId,
+        reason: input.reason,
+        terminatedAgreements: agRes.rows.length,
+        withdrawnListings: listRes.rows.length,
+        revokedGrants: grantRes.rows.length,
+      },
+    });
+
+    return {
+      terminatedAgreements: agRes.rows.length,
+      withdrawnListings: listRes.rows.length,
+      revokedGrants: grantRes.rows.length,
+    };
+  });
+}

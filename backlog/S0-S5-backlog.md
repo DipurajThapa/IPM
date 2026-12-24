@@ -1,12 +1,12 @@
 # IPM Execution Backlog
 
 ## S0: Foundation (Gate G1: PASSED Technical)
-- [x] **S0-01** Project scaffold: Next.js App Router + TypeScript + Tailwind + Vitest + PGlite DB adapter (`ADR-001`) — `npm run typecheck`, `npm test`, & `npm run build` verified *(`npm run lint` unconfigured)*
+- [x] **S0-01** Project scaffold: Next.js App Router + TypeScript + Tailwind v3 + ESLint + Vitest + PGlite DB adapter (`ADR-001`) — `npm run typecheck`, `npm run lint`, `npm test`, & `npm run build` verified
 - [x] **S0-02** Core PostgreSQL migrations (`0001_s0_foundation.sql`): `persons`, `accounts`, `role_grants`, `sessions`, `organisations`, `documents`, `audit_events`, `outbox_events`, `integration_inbox`, `rule_configs`
 - [x] **S0-03** Auth & server-side RBAC (`F04`, `F05`, `R01`): password hashing, invite tokens (single-use + expiry), session cookies, `session-guard.ts` & `hasScopedAccess()`, fail-closed default deny (HTTP `401`/`403` verified)
 - [x] **S0-04** Append-only Audit Log & Outbox (`F49`, `D29`, `D30`): transactional `recordAudit()` & `enqueueOutbox()` + `trg_audit_events_immutable`
 - [x] **S0-05** Private Document Vault (`F48`, `D27`): MIME/size validation, SHA-256 hash, `.vault/` storage, per-request authorization check (`GET/POST` scopes & `403` negative tests verified over HTTP)
-- [ ] **S0-06** UI Primitives & Design System (`F52`): PrimeStay-inspired navy/white theme, accessible form/loading/empty/error/forbidden states, responsive shell, NO Sales tab *(UI components built; `T26` Playwright check not yet run)*
+- [ ] **S0-06** UI Primitives & Design System (`F52`): PrimeStay-inspired navy/white theme, accessible form/loading/empty/error/forbidden states, responsive shell (`lg:` breakpoint), NO Sales tab *(Tailwind v3 + manual live-server UI check verified; automated `T26` Playwright suite pending)*
 - [x] **S0-07** Backup/Restore script (`F53`, `T25`) & S0 acceptance tests (`T20`, `T21`, `T25`) + Independent PM Audit *(`scripts/backup-restore.ts` verified for all 41 tables + `.vault/`; `T26` Playwright pending)*
 
 ## S1: Owner Acquisition & Onboarding (Gate G2: CONDITIONAL)
@@ -20,13 +20,13 @@
 ## S2: Property Readiness & Rentals (Gate G2: CONDITIONAL)
 - [ ] **S2-01** Inspections, key register & readiness gate (`F10`, `F11`, `F12`, `WF03`, `T04`) *(Domain + HTTP `/inspections` passed; `F11` `property_assets` CRUD/UI & `F12` readiness HTTP/UI pending)*
 - [x] **S2-02** Approved public listing projection (`D12`, `D34`, `F13`, `F14`, `F15`, `UI-P04`, `UI-P05`, `T05`) — strict unit redaction *(Domain + HTTP `/admin/listings` + `/listings/[slug]` + `/rentals/[slug]` passed)*
-- [ ] **S2-03** Viewing appointments, rental applications, verification cases & exclusive reservation (`F16`–`F19`, `WF05`, `T06`–`T08`, `T14`) *(Domain + HTTP `/appointments` & `/applications` + `401` `propertyId` guard passed; `T08` verification case test pending)*
+- [x] **S2-03** Viewing appointments, rental applications, verification cases & exclusive reservation (`F16`–`F19`, `WF05`, `T06`–`T08`, `T14`) *(Domain + HTTP `/appointments`, `/applications`, `/verifications` + `T08` in `s6-pilot-5-properties.test.ts` passed)*
 
 ## S3: Tenancy & Financial Core (Gate G3: CONDITIONAL)
 - [x] **S3-01** Tenancy agreement & move-in activation (`F20`, `F21`, `WF06`, `T07`) — no overlap constraint *(Domain + HTTP `/tenancies` passed)*
 - [x] **S3-02** Rent charge schedule, payment evidence/allocation, deposit ledger (`F22`–`F24`, `WF07`, `D17`–`D19`, `D36`, `T09`, `T17`) *(Domain + HTTP + immutable ledger passed)*
 - [x] **S3-03** Owner & Tenant self-service portals (`F25`, `F26`, `UI-O01`, `UI-T01`, `T20`) *(`OwnerPortalClient` & `TenantPortalClient` wired to `/api/v1/*`; Playwright pending)*
-- [ ] **S3-04** Renewal, notice, move-out exit & owner offboarding + exports (`F42`, `F43`, `F47`, `WF12`, `WF14`, `T10`, `T22`) *(Domain `T10` exit passed; `F43` owner offboarding & `F47` exports pending)*
+- [ ] **S3-04** Renewal, notice, move-out exit & owner offboarding + exports (`F42`, `F43`, `F47`, `WF12`, `WF14`, `T10`, `T22`) *(`F43` owner offboarding, `F47` CSV exports, & domain `T10` exit passed; `F42` renewal/notice UI pending)*
 
 ## S4: Service & Vendor Operations (Gate G4: CONDITIONAL)
 - [ ] **S4-01** Service request intake, triage & liability (`F27`, `F28`, `WF08`, `T11`) *(Domain + HTTP `/requests` + `o.person_id = $2` & `403` guard passed; `F28` triage helper/UI pending)*
@@ -35,6 +35,6 @@
 - [ ] **S4-04** Completion QA, request closure/reopening, preventive tasks (`F37`–`F39`, `WF11`, `T15`, `T23`) *(Domain + HTTP QA/closure + preventive `T23` passed; `F38` reopen UI & `F39` preventive HTTP/UI pending)*
 - [x] **S4-05** Vendor invoices/payables & owner settlements (`F40`, `F41`, `WF13`, `T18`) *(Domain + HTTP `/invoices` & `/statements` passed)*
 
-## S5: Unified Operations & S6: Pilot (Gate G5: NOT_STARTED)
-- [ ] **S5-01** Admin queues, Kanban, KPIs/scorecards, notifications, settings (`F44`, `F45`, `F50`, `F51`, `UI-A01`, `UI-A05`, `UI-A08`, `T24`) *(`AdminConsole` + `/admin/overview` built; `F45` notifications, `T24` & Playwright pending)*
-- [ ] **S6-01** 5-property synthetic pilot fixture & end-to-end verification (`T01`–`T26`) + Independent PM Gate G5 audit *(HTTP cross-role 9-step E2E + full 41-table/`.vault/` restore passed; 5-property pilot, Playwright `T26`, external PostgreSQL test, & `Q01`–`Q13` pending)*
+## S5: Unified Operations & S6: Pilot (Gate G5: CONDITIONAL Synthetic Pilot Passed)
+- [ ] **S5-01** Admin queues, Kanban, KPIs/scorecards, notifications, settings (`F44`, `F45`, `F50`, `F51`, `UI-A01`, `UI-A05`, `UI-A08`, `T24`) *(`AdminConsole` + `T24` DB KPIs + `F45` notifications passed; `F50` rule UI & automated `T26` Playwright pending)*
+- [ ] **S6-01** 5-property synthetic pilot fixture & end-to-end verification (`T01`–`T26`) + Independent PM Gate G5 audit *(`tests/s6-pilot-5-properties.test.ts` 5-property pilot passed; live release blocked by uncommitted tree, automated `T26` Playwright, external PostgreSQL test, live Zoho sandbox `Q06`, & `Q01`–`Q13` sign-offs)*

@@ -14,6 +14,16 @@ export async function createServiceRequest(
     correlationId: string;
   }
 ): Promise<{ requestId: string }> {
+  if (input.tenancyId) {
+    const tCheck = await db.query<{ property_id: string }>(
+      `SELECT property_id FROM tenancies WHERE id = $1 LIMIT 1`,
+      [input.tenancyId]
+    );
+    if (!tCheck.rows[0] || tCheck.rows[0].property_id !== input.propertyId) {
+      throw new Error("FORBIDDEN");
+    }
+  }
+
   const isAdmin = await hasScopedAccess(db, input.requesterAccountId, ["admin"]);
   const isOwner = await hasScopedAccess(db, input.requesterAccountId, ["owner", "owner_rep"], {
     scopeType: "property",

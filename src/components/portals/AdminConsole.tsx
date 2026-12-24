@@ -54,8 +54,41 @@ export function AdminConsole() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    let active = true;
+    Promise.all([
+      fetch("/api/v1/admin/overview").then((r) => r.json()),
+      fetch("/api/v1/leads").then((r) => r.json()),
+      fetch("/api/v1/properties").then((r) => r.json()),
+      fetch("/api/v1/admin/listings").then((r) => r.json()),
+      fetch("/api/v1/applications").then((r) => r.json()),
+      fetch("/api/v1/tenancies").then((r) => r.json()),
+      fetch("/api/v1/requests").then((r) => r.json()),
+      fetch("/api/v1/work-orders").then((r) => r.json()),
+      fetch("/api/v1/statements").then((r) => r.json()),
+    ])
+      .then(([ov, ld, pr, ls, ap, tn, sr, wo, st]) => {
+        if (!active) return;
+        setKpis(ov.kpis ?? {});
+        setOutbox(ov.outbox ?? []);
+        setLeads(ld.leads ?? []);
+        setProperties(pr.properties ?? []);
+        setListings(ls.listings ?? []);
+        setApplications(ap.applications ?? []);
+        setTenancies(tn.tenancies ?? []);
+        setRequests(sr.requests ?? []);
+        setWorkOrders(wo.workOrders ?? []);
+        setStatements(st.statements ?? []);
+      })
+      .catch(() => {
+        if (active) setBanner({ type: "err", msg: "Failed to load operator console data." });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function postJson(url: string, body: unknown, okMsg: string) {
     setBanner(null);
