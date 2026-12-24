@@ -292,8 +292,8 @@ describe("S1 Acquisition, CRM Sync, Onboarding & Restore (T01-T04, T19, T25)", (
     const restoredDb = await createDbClient({ dataDir: "memory://" });
     try {
       await runMigrations(restoredDb);
-      const counts = await restoreJsonSnapshot(restoredDb, snap);
-      expect(counts.leads).toBe(1);
+      const res = await restoreJsonSnapshot(restoredDb, snap);
+      expect(res.tableCounts.leads).toBe(1);
       const check = await restoredDb.query<{ full_name: string }>(`SELECT full_name FROM leads`);
       expect(check.rows[0].full_name).toBe("Backup Check");
     } finally {

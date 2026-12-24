@@ -1,0 +1,166 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAdmin, requireSession } from "@/lib/session-guard";
+import { hasScopedAccess } from "@/lib/auth";
+import {
+  activateTenancy,
+  generateRentCharge,
+  processTenancyExit,
+  recordAndReconcilePayment,
+  reversePayment,
+} from "@/lib/tenancy-finance";
+import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+
+const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("activate"),
+    propertyId: z.string().uuid(),
+    applicationId: z.string().uuid().optional().nullable(),
+    primaryTenantPersonId: z.string().uuid(),
+    agreementDocumentId: z.string().uuid(),
+    moveInInspectionId: z.string().uuid(),
+    startDate: z.string().min(8),
+    endDate: z.string().min(8),
+    monthlyRentPaise: z.number().int().positive(),
+    securityDepositPaise: z.number().int().nonnegative(),
+  }),
+  z.object({
+    action: z.literal("charge"),
+    tenancyId: z.string().uuid(),
+    propertyId: z.string().uuid(),
+    periodKey: z.string().min(4),
+    dueDate: z.string().min(8),
+    amountPaise: z.number().int().positive(),
+  }),
+  z.object({
+    action: z.literal("pay"),
+    tenancyId: z.string().uuid(),
+    propertyId: z.string().uuid(),
+    chargeId: z.string().uuid(),
+    providerTxnRef: z.string().min(3),
+    amountPaise: z.number().int().positive(),
+  }),
+  z.object({
+    action: z.literal("reverse"),
+    paymentId: z.string().uuid(),
+    propertyId: z.string().uuid(),
+    reason: z.string().min(2),
+  }),
+  z.object({
+    action: z.literal("exit"),
+    tenancyId: z.string().uuid(),
+    moveOutInspectionId: z.string().uuid(),
+    keysReturned: z.literal(true),
+    approvedDeductionsPaise: z.number().int().nonnegative(),
+    disputedPaise: z.number().int().nonnegative().optional(),
+  }),
+]);
+
+export async function GET(req: Request) {
+  const correlationId = getCorrelationId(req);
+  try {
+    const { db, session } = await requireSession();
+    const isAdmin = await hasScopedAccess(db, session.accountId, ["admin"]);
+
+    const tenancies = isAdmin
+      ? await db.query(
+          `SELECT t.*, p.private_unit_ref, c.name AS complex_name, per.full_name AS tenant_name
+           FROM tenancies t
+           JOIN properties p ON p.id = t.property_id
+           JOIN complexes c ON c.id = p.complex_id
+           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.party_role = 'primary_tenant'
+           LEFT JOIN persons per ON per.id = tp.person_id
+           ORDER BY t.created_at DESC LIMIT 100`
+        )
+      : await db.query(
+          `SELECT t.id, t.property_id, t.start_date, t.end_date, t.monthly_rent_paise,
+                  t.security_deposit_paise, t.status, c.name AS complex_name, c.locality
+           FROM tenancies t
+           JOIN properties p ON p.id = t.property_id
+           JOIN complexes c ON c.id = p.complex_id
+           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
+           LEFT JOIN ownerships o ON o.property_id = t.property_id AND o.verification_status = 'verified'
+           WHERE tp.person_id = $1 OR o.person_id = $1
+           ORDER BY t.created_at DESC`,
+          [session.personId]
+        );
+
+    const charges = isAdmin
+      ? await db.query(`SELECT * FROM charges ORDER BY due_date DESC LIMIT 100`)
+      : await db.query(
+          `SELECT ch.* FROM charges ch
+           JOIN tenancies t ON t.id = ch.tenancy_id
+           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
+           LEFT JOIN ownerships o ON o.property_id = t.property_id AND o.verification_status = 'verified'
+           WHERE tp.person_id = $1 OR o.person_id = $1
+           ORDER BY ch.due_date DESC`,
+          [session.personId]
+        );
+
+    return NextResponse.json({
+      tenancies: tenancies.rows,
+      charges: charges.rows,
+      correlationId,
+    });
+  } catch (err) {
+    return jsonError(err, correlationId);
+  }
+}
+
+export async function POST(req: Request) {
+  const correlationId = getCorrelationId(req);
+  try {
+    const { db, session } = await requireAdmin();
+    const body = await req.json();
+    const parsed = actionSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new ApiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid tenancy action.");
+    }
+
+    const d = parsed.data;
+    if (d.action === "activate") {
+      const res = await activateTenancy(db, {
+        ...d,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ...res, correlationId }, { status: 201 });
+    }
+    if (d.action === "charge") {
+      const res = await generateRentCharge(db, {
+        ...d,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ...res, correlationId }, { status: res.created ? 201 : 200 });
+    }
+    if (d.action === "pay") {
+      const res = await recordAndReconcilePayment(db, {
+        ...d,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ...res, correlationId }, { status: res.duplicate ? 200 : 201 });
+    }
+    if (d.action === "reverse") {
+      await reversePayment(db, {
+        ...d,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ok: true, correlationId });
+    }
+
+    const res = await processTenancyExit(db, {
+      ...d,
+      actorAccountId: session.accountId,
+      correlationId,
+    });
+    return NextResponse.json({ ...res, correlationId });
+  } catch (err) {
+    if (err instanceof Error && err.message === "OVERLAPPING_TENANCY_CONFLICT") {
+      return jsonError(new ApiError(409, "OVERLAPPING_TENANCY_CONFLICT", "Property already has an active tenancy."), correlationId);
+    }
+    return jsonError(err, correlationId);
+  }
+}

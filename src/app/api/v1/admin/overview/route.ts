@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/session-guard";
+import { processOutboxBatch } from "@/lib/outbox";
+import { createZohoLeadSyncHandler, MockZohoCrmAdapter } from "@/lib/integrations/zoho-crm";
+import { getCorrelationId, jsonError } from "@/lib/api-helpers";
+
+export async function GET(req: Request) {
+  const correlationId = getCorrelationId(req);
+  try {
+    const { db } = await requireAdmin();
+    const [props, tenancies, openReqs, outbox, arrears] = await Promise.all([
+      db.query<{ total: string; occupied: string; ready: string }>(
+        `SELECT COUNT(*)::text AS total,
+                COUNT(*) FILTER (WHERE occupancy_status = 'occupied')::text AS occupied,
+                COUNT(*) FILTER (WHERE occupancy_status = 'ready')::text AS ready
+         FROM properties WHERE occupancy_status <> 'archived'`
+      ),
+      db.query<{ active: string }>(
+        `SELECT COUNT(*)::text AS active FROM tenancies WHERE status = 'active'`
+      ),
+      db.query<{ open_count: string }>(
+        `SELECT COUNT(*)::text AS open_count FROM service_requests WHERE status NOT IN ('closed', 'cancelled')`
+      ),
+      db.query(
+        `SELECT id, event_type, entity_type, entity_id, status, attempts, last_error, occurred_at
+         FROM outbox_events ORDER BY occurred_at DESC LIMIT 50`
+      ),
+      db.query<{ due_paise: string }>(
+        `SELECT COALESCE(SUM(amount_paise), 0)::text AS due_paise
+         FROM charges WHERE status IN ('due', 'partial', 'overdue')`
+      ),
+    ]);
+
+    return NextResponse.json({
+      kpis: {
+        totalProperties: Number(props.rows[0]?.total ?? 0),
+        occupiedProperties: Number(props.rows[0]?.occupied ?? 0),
+        readyProperties: Number(props.rows[0]?.ready ?? 0),
+        activeTenancies: Number(tenancies.rows[0]?.active ?? 0),
+        openServiceRequests: Number(openReqs.rows[0]?.open_count ?? 0),
+        outstandingReceivablesPaise: Number(arrears.rows[0]?.due_paise ?? 0),
+      },
+      outbox: outbox.rows,
+      correlationId,
+    });
+  } catch (err) {
+    return jsonError(err, correlationId);
+  }
+}
+
+export async function POST(req: Request) {
+  const correlationId = getCorrelationId(req);
+  try {
+    const { db } = await requireAdmin();
+    const mockZoho = new MockZohoCrmAdapter();
+    const result = await processOutboxBatch(db, {
+      "lead.created": createZohoLeadSyncHandler(db, mockZoho),
+    });
+    return NextResponse.json({ ...result, correlationId });
+  } catch (err) {
+    return jsonError(err, correlationId);
+  }
+}

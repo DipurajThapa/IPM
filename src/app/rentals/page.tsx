@@ -156,10 +156,10 @@ export default function RentalsPage() {
                     </p>
                   </div>
                   <Link
-                    href="/contact"
+                    href={`/rentals/${item.public_slug}`}
                     className="rounded-lg border border-[#0b1f3a] px-3 py-1.5 text-xs font-semibold text-[#0b1f3a] hover:bg-[#0b1f3a] hover:text-white"
                   >
-                    Request Viewing
+                    View &amp; Apply
                   </Link>
                 </div>
               </article>

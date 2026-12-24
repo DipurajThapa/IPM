@@ -2,11 +2,14 @@ import fs from "fs";
 import path from "path";
 import type { DbClient } from "@/db/client";
 
+// Ordered by foreign-key dependencies for clean restore
 const SNAPSHOT_TABLES = [
   "persons",
   "organisations",
   "accounts",
+  "invitations",
   "role_grants",
+  "sessions",
   "documents",
   "complexes",
   "properties",
@@ -14,17 +17,75 @@ const SNAPSHOT_TABLES = [
   "management_agreements",
   "leads",
   "external_mappings",
+  "inspections",
+  "inspection_items",
+  "property_assets",
+  "listings",
+  "appointments",
+  "applications",
+  "verification_cases",
+  "tenancies",
+  "tenancy_parties",
+  "charges",
+  "payments",
+  "payment_allocations",
+  "deposit_obligations",
+  "ledger_entries",
+  "owner_statements",
+  "vendors",
+  "technicians",
+  "service_requests",
+  "work_orders",
+  "quotes",
+  "completion_evidences",
+  "vendor_invoices",
+  "recurring_schedules",
+  "disputes",
   "outbox_events",
+  "integration_inbox",
   "audit_events",
   "rule_configs",
 ];
 
+export interface VaultFileBackup {
+  storageKey: string;
+  contentBase64: string;
+}
+
 export interface BackupSnapshot {
   createdAt: string;
   tables: Record<string, Record<string, unknown>[]>;
+  vaultFiles?: VaultFileBackup[];
 }
 
-export async function exportJsonSnapshot(db: DbClient, outPath?: string): Promise<BackupSnapshot> {
+function collectVaultFiles(vaultRoot: string): VaultFileBackup[] {
+  if (!fs.existsSync(vaultRoot)) return [];
+  const files: VaultFileBackup[] = [];
+
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        const rel = path.relative(vaultRoot, full).replace(/\\/g, "/");
+        files.push({
+          storageKey: rel,
+          contentBase64: fs.readFileSync(full).toString("base64"),
+        });
+      }
+    }
+  };
+
+  walk(vaultRoot);
+  return files;
+}
+
+export async function exportJsonSnapshot(
+  db: DbClient,
+  outPath?: string,
+  vaultRoot?: string
+): Promise<BackupSnapshot> {
   const tables: Record<string, Record<string, unknown>[]> = {};
   for (const tbl of SNAPSHOT_TABLES) {
     const check = await db.query<{ exists: boolean }>(
@@ -38,9 +99,12 @@ export async function exportJsonSnapshot(db: DbClient, outPath?: string): Promis
     tables[tbl] = res.rows;
   }
 
+  const vaultFiles = vaultRoot ? collectVaultFiles(vaultRoot) : undefined;
+
   const snapshot: BackupSnapshot = {
     createdAt: new Date().toISOString(),
     tables,
+    vaultFiles,
   };
 
   if (outPath) {
@@ -51,19 +115,35 @@ export async function exportJsonSnapshot(db: DbClient, outPath?: string): Promis
   return snapshot;
 }
 
-export async function restoreJsonSnapshot(db: DbClient, snapshot: BackupSnapshot): Promise<Record<string, number>> {
-  const counts: Record<string, number> = {};
+export async function restoreJsonSnapshot(
+  db: DbClient,
+  snapshot: BackupSnapshot,
+  vaultRoot?: string
+): Promise<{ tableCounts: Record<string, number>; restoredVaultFiles: number }> {
+  const tableCounts: Record<string, number> = {};
   for (const tbl of SNAPSHOT_TABLES) {
     const rows = snapshot.tables[tbl];
     if (!rows || rows.length === 0) {
-      counts[tbl] = 0;
+      tableCounts[tbl] = 0;
       continue;
     }
+    const colTypesRes = await db.query<{ column_name: string; data_type: string }>(
+      `SELECT column_name, data_type FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = $1`,
+      [tbl]
+    );
+    const arrayCols = new Set(
+      colTypesRes.rows.filter((c) => c.data_type === "ARRAY").map((c) => c.column_name)
+    );
+
     for (const row of rows) {
       const cols = Object.keys(row);
       const placeholders = cols.map((_, idx) => `$${idx + 1}`).join(", ");
       const values = cols.map((c) => {
         const v = row[c];
+        if (Array.isArray(v) && arrayCols.has(c)) {
+          return `{${v.map((el) => `"${String(el).replace(/"/g, '\\"')}"`).join(",")}}`;
+        }
         if (v !== null && typeof v === "object" && !(v instanceof Date)) {
           return JSON.stringify(v);
         }
@@ -74,7 +154,21 @@ export async function restoreJsonSnapshot(db: DbClient, snapshot: BackupSnapshot
         values
       );
     }
-    counts[tbl] = rows.length;
+    tableCounts[tbl] = rows.length;
   }
-  return counts;
+
+  let restoredVaultFiles = 0;
+  if (vaultRoot && snapshot.vaultFiles) {
+    for (const vf of snapshot.vaultFiles) {
+      const clean = vf.storageKey.replace(/\\/g, "/");
+      if (clean.includes("..") || path.isAbsolute(clean)) continue;
+      const target = path.resolve(vaultRoot, clean);
+      if (!target.startsWith(path.resolve(vaultRoot))) continue;
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, Buffer.from(vf.contentBase64, "base64"));
+      restoredVaultFiles++;
+    }
+  }
+
+  return { tableCounts, restoredVaultFiles };
 }

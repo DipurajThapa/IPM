@@ -163,13 +163,23 @@ export async function retrieveAuthorizedDocument(
     }
     const isAdmin = await hasScopedAccess(db, input.requestingAccountId, ["admin"]);
     const isUploader = doc.uploaded_by === input.requestingAccountId;
-    const isEntityScoped =
-      doc.owner_entity_type === "property"
-        ? await hasScopedAccess(db, input.requestingAccountId, ["owner", "owner_rep"], {
-            scopeType: "property",
-            scopeId: doc.owner_entity_id,
-          })
-        : false;
+    let isEntityScoped = false;
+    if (doc.owner_entity_type === "property") {
+      isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["owner", "owner_rep"], {
+        scopeType: "property",
+        scopeId: doc.owner_entity_id,
+      });
+    } else if (doc.owner_entity_type === "tenancy") {
+      isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["tenant", "owner", "owner_rep"], {
+        scopeType: "tenancy",
+        scopeId: doc.owner_entity_id,
+      });
+    } else if (doc.owner_entity_type === "work_order") {
+      isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["vendor_manager", "technician"], {
+        scopeType: "work_order",
+        scopeId: doc.owner_entity_id,
+      });
+    }
 
     if (!isAdmin && !isUploader && !isEntityScoped) {
       throw new Error("FORBIDDEN");

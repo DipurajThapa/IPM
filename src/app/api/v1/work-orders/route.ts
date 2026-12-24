@@ -1,0 +1,136 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAdmin, requireAnyRole, requireSession } from "@/lib/session-guard";
+import { hasScopedAccess } from "@/lib/auth";
+import {
+  createAndAssignWorkOrder,
+  submitAndDecideQuote,
+  submitCompletionAndQa,
+} from "@/lib/service-ops";
+import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+
+const schema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("assign"),
+    requestId: z.string().uuid(),
+    propertyId: z.string().uuid(),
+    trade: z.string().min(2),
+    scopeSummary: z.string().min(3),
+    vendorId: z.string().uuid(),
+    technicianId: z.string().uuid().optional().nullable(),
+    scheduledStart: z.string().optional().nullable(),
+    scheduledEnd: z.string().optional().nullable(),
+  }),
+  z.object({
+    action: z.literal("quote"),
+    workOrderId: z.string().uuid(),
+    vendorId: z.string().uuid(),
+    revision: z.number().int().positive(),
+    amountPaise: z.number().int().nonnegative(),
+    scopeText: z.string().min(2),
+    decision: z.enum(["approved", "rejected"]),
+  }),
+  z.object({
+    action: z.literal("qa"),
+    workOrderId: z.string().uuid(),
+    submittedByAccountId: z.string().uuid().optional(),
+    qaOutcome: z.enum(["passed", "rework_required"]),
+    notes: z.string().optional(),
+  }),
+]);
+
+export async function GET(req: Request) {
+  const correlationId = getCorrelationId(req);
+  try {
+    const { db, session } = await requireAnyRole(["admin", "vendor_manager", "technician"]);
+    const isAdmin = await hasScopedAccess(db, session.accountId, ["admin"]);
+
+    const res = isAdmin
+      ? await db.query(
+          `SELECT wo.*, o.display_name AS vendor_name, c.name AS complex_name
+           FROM work_orders wo
+           LEFT JOIN vendors v ON v.id = wo.vendor_id
+           LEFT JOIN organisations o ON o.id = v.organisation_id
+           JOIN properties p ON p.id = wo.property_id
+           JOIN complexes c ON c.id = p.complex_id
+           ORDER BY wo.created_at DESC LIMIT 100`
+        )
+      : await db.query(
+          `SELECT wo.id, wo.request_id, wo.property_id, wo.trade, wo.scope_summary,
+                  wo.status, wo.scheduled_start, wo.scheduled_end, c.name AS complex_name
+           FROM work_orders wo
+           JOIN properties p ON p.id = wo.property_id
+           JOIN complexes c ON c.id = p.complex_id
+           JOIN role_grants rg ON rg.account_id = $1 AND rg.revoked_at IS NULL
+           WHERE (rg.scope_type = 'work_order' AND rg.scope_id = wo.id)
+              OR (rg.scope_type = 'organisation' AND EXISTS (
+                  SELECT 1 FROM vendors v WHERE v.id = wo.vendor_id AND v.organisation_id = rg.scope_id
+              ))
+           ORDER BY wo.created_at DESC`,
+          [session.accountId]
+        );
+
+    return NextResponse.json({ workOrders: res.rows, correlationId });
+  } catch (err) {
+    return jsonError(err, correlationId);
+  }
+}
+
+export async function POST(req: Request) {
+  const correlationId = getCorrelationId(req);
+  try {
+    const body = await req.json();
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      throw new ApiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid work order payload.");
+    }
+
+    const d = parsed.data;
+    if (d.action === "assign") {
+      const { db, session } = await requireAdmin();
+      const res = await createAndAssignWorkOrder(db, {
+        ...d,
+        actorAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ...res, correlationId }, { status: 201 });
+    }
+
+    if (d.action === "quote") {
+      const { db, session } = await requireAdmin();
+      const res = await submitAndDecideQuote(db, {
+        ...d,
+        approverAccountId: session.accountId,
+        correlationId,
+      });
+      return NextResponse.json({ ...res, correlationId }, { status: 201 });
+    }
+
+    // QA review: must be admin (or independent reviewer != submitter)
+    const { db, session } = await requireSession();
+    const isAdmin = await hasScopedAccess(db, session.accountId, ["admin"]);
+    if (!isAdmin) {
+      throw new ApiError(403, "FORBIDDEN", "Only an independent IPM reviewer can pass/reject QA.");
+    }
+    const res = await submitCompletionAndQa(db, {
+      workOrderId: d.workOrderId,
+      submittedByAccountId: d.submittedByAccountId ?? session.accountId,
+      qaReviewerAccountId: session.accountId,
+      qaOutcome: d.qaOutcome,
+      notes: d.notes,
+      correlationId,
+    });
+    return NextResponse.json({ ...res, correlationId }, { status: 201 });
+  } catch (err) {
+    if (err instanceof Error && ["VENDOR_NOT_ACTIVE", "VENDOR_TRADE_MISMATCH"].includes(err.message)) {
+      return jsonError(new ApiError(422, err.message, err.message), correlationId);
+    }
+    if (err instanceof Error && err.message === "TECHNICIAN_SCHEDULE_CONFLICT") {
+      return jsonError(new ApiError(409, "TECHNICIAN_SCHEDULE_CONFLICT", "Technician is double-booked."), correlationId);
+    }
+    if (err instanceof Error && err.message === "SELF_QA_PROHIBITED") {
+      return jsonError(new ApiError(403, "SELF_QA_PROHIBITED", "Submitter cannot self-approve QA."), correlationId);
+    }
+    return jsonError(err, correlationId);
+  }
+}
