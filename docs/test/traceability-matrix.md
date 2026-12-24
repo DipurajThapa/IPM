@@ -8,7 +8,7 @@
 | Gate | Scope | Status | Evidence / Blocker |
 |---|---|---|---|
 | G0 | Specification baseline & open decisions | PASSED (Baseline) | `docs/spec/master.md`, `ADR-001` |
-| G1 | S0 Foundation (migrations, auth/RBAC, audit, vault, build) | PASSED (Technical) | `s0-foundation.test.ts` (4/4), `http-api-e2e.test.ts`, `p0-completion.test.ts` (1/1), `trg_audit_events_immutable`, `.vault/` `backup-restore.ts` (`T25`), `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (40/40 pages, 53 routes, 0 warnings), & `npm run test:e2e` (`T26` 2/2 in 11.9s) passed. |
+| G1 | S0 Foundation (migrations, auth/RBAC, audit, vault, build) | PASSED (Technical) | `s0-foundation.test.ts` (4/4), `http-api-e2e.test.ts`, `p0-completion.test.ts` (1/1), `trg_audit_events_immutable`, `.vault/` `backup-restore.ts` (`T25`), `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (43/43 pages, 56 routes, 0 warnings), & `npm run test:e2e` (`T26` 2/2 in 18.6s) passed. |
 | G2 | Acquisition & publish (`S1` + `S2` listings) | CONDITIONAL | `T01–T08, T14, T19, T26` domain, HTTP, & Playwright E2E passed; `/rentals/[slug]`, `/accept-invite`, & `/admin` UI built. External blockers: live Zoho sandbox (`Q06`) & `Q01/Q05/Q09` sign-offs. |
 | G3 | Tenancy & financial (`S3`) | CONDITIONAL | `T07, T09, T10, T17, T26`, `F42` notice/renewal, `F43` owner offboarding, & `F47` CSV exports passed, `trg_ledger_entries_immutable`, & `/owner` + `/tenant` Playwright journeys passed. External blockers: `Q02/Q03/Q04/Q10` sign-offs. |
 | G4 | Vendor operations (`S4`) | CONDITIONAL | `T11–T16, T18, T21, T23, T26`, `F28` triage, `F30` vendor offboarding, `F38` reopen, & `F39` preventive passed + `/vendor` & `/admin` Playwright journeys passed. External blocker: `Q11` sign-off. |
@@ -18,7 +18,7 @@
 
 | ID | Pri | Feature | Increment | Entities | Workflows | Tests | Status |
 |---|---|---|---|---|---|---|---|
-| F01 | P0 | Public service pages | S1 | — | — | T05, T26 | VERIFIED (Pages built + `t26-browser-e2e.spec.ts` Test 1 passed) |
+| F01 | P0 | Public service pages | S1 | — | — | T05, T26 | VERIFIED (10-section homepage + `/about`, `/blog`, `/register`, `/property-management` + `t26-browser-e2e.spec.ts` Test 1 passed; `F57` disabled) |
 | F02 | P0 | Enquiry intake | S1 | D07, D28, D30 | WF01 | T01 | VERIFIED (Domain + HTTP `T01` passed) |
 | F03 | P0 | Lead pipeline | S1 | D07, D08 | WF01 | T02 | VERIFIED (Domain + HTTP + `AdminConsole` built) |
 | F04 | P0 | Identity & invitations | S0 | D01, D02 | — | T20, T22 | VERIFIED (Core + HTTP `/auth/*` + `/accept-invite` passed) |
@@ -78,5 +78,5 @@
 
 ## Independent Audit Log
 
-- **2026-12-24 (Final Deployment Validation & `F52` Completion, post-`9e6e763`):** Independent Audit Team (`independent-auditor`) verified `0` legacy `#0b1f3a`/`#f4f7fb`/`text-blue-700` tokens across `src/`, `"Skip to main content"` + `#main-content` in `src/app/layout.tsx`, `StorageAdapter` support in `scripts/backup-restore.ts`, `Dockerfile` (`pnpm@9.15.4` + `db/migrations`) & built image `ipm-platform:local-check` (`5c16800009ac`), `docs/architecture/production-infrastructure-recommendation.md` (Fly.io Mumbai `bom` + Neon Free + R2 Free + Zoho Free), `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (40/40 pages, 53 routes, 0 warnings), and `npm run test:e2e` (`T26` `2/2` in 22.4s).
-  - **Pending Before G5 Live Production:** Commit working-tree changes; provision & smoke-test Neon Postgres (`Q08`), Cloudflare R2 (`S3_*`), & Zoho CRM Free (`Q06`); obtain Founder/Legal/CA sign-offs (`Q01`–`Q05`, `Q08`–`Q12`).
+- **2026-12-24 (Website Homepage & Navigation Redesign, post-`915cb00`):** Independent Audit Team (`independent-auditor`) verified `SiteHeader.tsx` (Home, Property Management, Rentals, Blog, About Us, Register, Login; no Sales tab `F57`), `SiteFooter.tsx` (Godrej Seven/102/DTC, Joka address, social links, Vendor link), 10-section `src/app/page.tsx` + `src/components/home/*` (`HeroOwnerForm`, `ExpandableServices`, `FeaturedRentals` `D34`-redacted, `HowItWorksTabs`, empty `VERIFIED_TESTIMONIALS` hidden, `NewsletterSection`), new routes `/about`, `/blog`, `/register`, `0` legacy `#0b1f3a`/`#f4f7fb`/`text-blue-700` matches in `src/`, `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (43/43 static pages, 56 routes, 0 warnings), and `npm run test:e2e` (`T26` `2/2` in 18.6s).
+  - **Pending Before G5 Live Production:** Commit homepage/navigation redesign; provision & smoke-test Neon Postgres (`Q08`), Cloudflare R2 (`S3_*`), & Zoho CRM Free (`Q06`); obtain Founder/Legal/CA sign-offs (`Q01`–`Q05`, `Q08`–`Q12`).

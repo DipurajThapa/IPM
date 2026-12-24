@@ -10,7 +10,7 @@
 - [x] **S0-07** Backup/Restore script (`F53`, `T25`) & S0 acceptance tests (`T20`, `T21`, `T25`) + Independent PM Audit *(`scripts/backup-restore.ts` verified for all 41 tables + `.vault/`; `T26` Playwright pending)*
 
 ## S1: Owner Acquisition & Onboarding (Gate G2: CONDITIONAL)
-- [x] **S1-01** Public pages (`UI-P01`, `UI-P02`, `UI-P03`, `UI-P06`, `UI-P07`, `UI-P08`, `F01`) *(Pages + `/accept-invite` built; `T26` Playwright pending)*
+- [x] **S1-01** Public pages (`UI-P01`, `UI-P02`, `UI-P03`, `UI-P06`, `UI-P07`, `UI-P08`, `F01`) *(10-section homepage, `/about`, `/blog`, `/register`, `/property-management`, `/accept-invite`, & `T26` Playwright `2/2` in 18.6s passed)*
 - [x] **S1-02** Enquiry intake (`POST /api/v1/leads`) with idempotency key + consent + durable outbox (`F02`, `WF01`, `T01`) *(Domain + HTTP `T01` passed)*
 - [ ] **S1-03** Zoho CRM Free mock/sandbox adapter + retry/quarantine worker (`F46`, `INT-01`, `WF15`, `T19`) *(`LiveZohoCrmAdapter` + `MockZohoCrmAdapter` fallback verified; live Zoho Free sandbox `Q06` execution pending credentials)*
 - [x] **S1-04** Admin lead pipeline (`UI-A02`, `F03`, `T02`): qualification, duplicate detection, supervised merge, conversion *(Domain + HTTP + `AdminConsole` passed)*

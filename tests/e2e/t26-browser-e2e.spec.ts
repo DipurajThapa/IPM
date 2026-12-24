@@ -14,8 +14,18 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
     await page.goto("/");
 
     // F01 & F57: Verify Ibhan headline & NO Sales tab
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Your home, looked after");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Your property. Our responsibility.");
     await expect(page.getByRole("link", { name: /^Sales$/i })).toHaveCount(0);
+
+    // Verify new header navigation links & redesigned homepage sections
+    for (const label of ["Home", "Property Management", "Rentals", "Blog", "About Us", "Register", "Login"]) {
+      await expect(page.getByRole("link", { name: label }).first()).toBeVisible();
+    }
+    await expect(page.getByRole("heading", { name: "Let us manage your property" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Residential complexes we serve/i })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Rental Seekers" })).toBeVisible();
+    await page.getByRole("tab", { name: "Rental Seekers" }).click();
+    await expect(page.getByText("Schedule property visits")).toBeVisible();
 
     // Verify supplied SVG wordmark & all 3 Nano Banana photographs loaded cleanly
     const imgStatuses = await page.evaluate(() =>
@@ -55,9 +65,15 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
     await page.getByRole("button", { name: "Send request" }).click();
     await expect(page.getByText("Enquiry Received")).toBeVisible();
 
-    // /rentals (F14)
+    // /rentals (F14), /about, /blog, /register
     await page.goto("/rentals");
     await expect(page.getByRole("heading", { name: /Available Rentals/i })).toBeVisible();
+    await page.goto("/about");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Joka");
+    await page.goto("/blog");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Joka");
+    await page.goto("/register");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Choose your journey");
 
     // Unauthenticated portal guards (/admin, /owner, /tenant, /vendor)
     for (const route of ["/admin", "/owner", "/tenant", "/vendor"]) {
