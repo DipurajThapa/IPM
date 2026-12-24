@@ -2,6 +2,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "./audit";
+import { startLogin } from "./rate-limit";
 
 export type Role =
   | "visitor"
@@ -183,26 +184,12 @@ export async function acceptInvitation(
   });
 }
 
-const LOGIN_FAILURES_ALLOWED = 10;
-const LOGIN_WINDOW = "15 minutes";
-
-/** Counts recent wrong passwords for an email, whether or not an account exists, so the answer gives nothing away. */
-async function assertLoginAllowed(db: DbClient, emailHash: string): Promise<void> {
-  const res = await db.query<{ cnt: string }>(
-    `SELECT COUNT(*)::text AS cnt FROM audit_events
-     WHERE action = 'auth.login_failed' AND metadata_json->>'emailHash' = $1
-       AND occurred_at > NOW() - $2::interval`,
-    [emailHash, LOGIN_WINDOW]
-  );
-  if (Number(res.rows[0].cnt) >= LOGIN_FAILURES_ALLOWED) throw new Error("TOO_MANY_ATTEMPTS");
-}
-
 export async function authenticateWithPassword(
   db: DbClient,
   input: { email: string; password: string; ipAddress?: string; userAgent?: string; correlationId: string }
 ): Promise<{ sessionToken: string; accountId: string; personId: string }> {
   const emailHash = hashToken(input.email.trim().toLowerCase());
-  await assertLoginAllowed(db, emailHash);
+  const attempt = await startLogin(db, emailHash, input.ipAddress);
 
   const accRes = await db.query<{
     id: string;
@@ -225,6 +212,7 @@ export async function authenticateWithPassword(
     });
     throw new Error("INVALID_CREDENTIALS");
   }
+  await attempt.succeeded();
 
   const sessionToken = generateOpaqueToken();
   const tokenHash = hashToken(sessionToken);

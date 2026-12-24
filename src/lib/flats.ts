@@ -33,7 +33,7 @@ export interface FlatListing {
   amenities: string[]; version: number; last_verified_at: When | null; visits_booked: number; visits_done: number;
 }
 export interface Report {
-  id: string; property_id: string; complex_name: string; period_key: string; gross_rent_collected_paise: number; approved_expenses_paise: number;
+  id: string; property_id: string; owner_person_id: string; complex_name: string; period_key: string; gross_rent_collected_paise: number; approved_expenses_paise: number;
   management_fee_paise: number; net_payable_paise: number; status: string; created_at: When;
 }
 
@@ -98,12 +98,12 @@ const QUERIES = {
                (SELECT COUNT(*)::int FROM appointments a WHERE a.property_id = l.property_id AND a.appointment_type = 'viewing' AND a.status = 'attended') AS visits_done,
                ARRAY(SELECT d.id::text FROM documents d WHERE d.owner_entity_type = 'listing' AND d.owner_entity_id = l.id AND d.access_policy = 'public_approved' AND d.deleted_at IS NULL ORDER BY d.sort_order, d.created_at) AS photo_ids
              FROM listings l WHERE l.property_id = ${IN} AND l.publication_state NOT IN ('archived', 'let') ORDER BY (l.publication_state = 'withdrawn'), l.created_at DESC`,
-  reports: `SELECT os.id, os.property_id, c.name AS complex_name, os.period_key, os.gross_rent_collected_paise, os.approved_expenses_paise, os.management_fee_paise, os.net_payable_paise, os.status, os.created_at
+  reports: `SELECT os.id, os.property_id, os.owner_person_id, c.name AS complex_name, os.period_key, os.gross_rent_collected_paise, os.approved_expenses_paise, os.management_fee_paise, os.net_payable_paise, os.status, os.created_at
             FROM owner_statements os JOIN properties p ON p.id = os.property_id JOIN complexes c ON c.id = p.complex_id
             WHERE os.property_id = ${IN} ORDER BY os.period_key DESC`,
 };
 
-/** Everything known about each flat. With `ownerPersonId`, the owner and agreement are that person's own, never another claimant's. */
+/** Everything known about each flat. With `ownerPersonId`, the owner, agreement and reports are that person's own, never another claimant's. */
 export async function loadFlatFiles(db: DbClient, propertyIds: string[], ownerPersonId?: string): Promise<FlatFile[]> {
   if (propertyIds.length === 0) return [];
   const run = async <T>(sql: string) => (await db.query<T>(sql, [propertyIds])).rows;
@@ -134,7 +134,7 @@ export async function loadFlatFiles(db: DbClient, propertyIds: string[], ownerPe
       repairs: mine(repairs),
       applicants: mine(applicants),
       listing: mine(listings)[0] ?? null,
-      reports: mine(reports),
+      reports: mine(reports).filter((r) => !ownerPersonId || r.owner_person_id === ownerPersonId),
     };
   });
 }

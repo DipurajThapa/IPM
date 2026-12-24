@@ -197,6 +197,8 @@ describe("owner, renter and repairer journeys", () => {
     await desk("send_report", { propertyId, periodKey: day(0).slice(0, 7) });
     const report = (await loadOwnerFlats(db, owner))[0].reports[0];
     expect(Number(report.management_fee_paise)).toBe(200_000);
+    await db.query(`INSERT INTO owner_statements (property_id, owner_person_id, period_key) SELECT $1, person_id, '2020-01' FROM accounts WHERE id = $2`, [propertyId, staff.accountId]);
+    expect((await loadOwnerFlats(db, owner))[0].reports.map((r) => r.id)).toEqual([report.id]);
     await desk("fee_paid", { statementId: report.id, reference: "UTR-9" });
     expect(await desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 300_000 })).toEqual({ refundBalancePaise: 4_700_000 });
     expect((await flat()).tenancy).toBeNull();

@@ -132,7 +132,8 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
       })
     );
     expect(leadRes.status).toBe(201);
-    const { leadId } = await leadRes.json();
+    expect(await leadRes.json()).toEqual({ received: true, correlationId: expect.any(String) });
+    const { id: leadId } = (await db.query<{ id: string }>(`SELECT id FROM leads ORDER BY created_at DESC LIMIT 1`)).rows[0];
 
     // Admin signs in
     const loginRes = await postLogin(

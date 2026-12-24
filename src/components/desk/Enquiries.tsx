@@ -11,6 +11,8 @@ import { Act, Fold, Notice, Pick, RunForm, Tag } from "@/components/kit/ui";
 import { text } from "@/components/kit/api";
 import { moment, rupees, say, whatsappTo } from "@/components/kit/words";
 
+/** Staff joined it to another one. Until then a repeat contact is an open enquiry like any other. */
+const isJoined = (l: DeskLead) => Boolean(l.duplicate_of_lead_id) && l.status === "withdrawn";
 const DONE = ["converted", "lost", "withdrawn"];
 const OWNER_INTENTS = ["owner_management", "rent_out"];
 
@@ -35,8 +37,8 @@ function RenterHelp({ lead }: { lead: DeskLead }) {
 function Lead({ lead }: { lead: DeskLead }) {
   const { desk, post } = useDesk();
   const move = (nextStatus: string, done: string) => post(`/api/v1/leads/${lead.id}`, { action: "qualify", nextStatus, expectedVersion: lead.version }, done);
-  const others = desk.leads.filter((l) => l.id !== lead.id && !l.duplicate_of_lead_id);
-  const open = !DONE.includes(lead.status) && !lead.duplicate_of_lead_id;
+  const others = desk.leads.filter((l) => l.id !== lead.id && !isJoined(l)).sort((a, b) => Number(b.id === lead.duplicate_of_lead_id) - Number(a.id === lead.duplicate_of_lead_id));
+  const open = !DONE.includes(lead.status);
   const hello = `Hello ${lead.full_name}, this is Ibhan Property Management. Thank you for writing to us.`;
   return (
     <li className="border-t border-line py-7 first:border-t-0">
@@ -45,7 +47,7 @@ function Lead({ lead }: { lead: DeskLead }) {
           <h2 className="text-xl font-bold tracking-normal">{lead.full_name}</h2>
           <p className="text-muted">{say(lead.intent)}. {say(lead.source)}, {moment(lead.created_at)}.</p>
         </div>
-        <Tag strong={lead.status === "submitted"}>{lead.duplicate_of_lead_id ? "Joined to another enquiry" : say(lead.status === "submitted" ? "open" : lead.status)}</Tag>
+        <Tag strong={lead.status === "submitted"}>{isJoined(lead) ? "Joined to another enquiry" : say(lead.status === "submitted" ? "open" : lead.status)}</Tag>
       </div>
       {lead.property_summary ? <p className="mt-3">{lead.property_summary}</p> : null}
       {lead.notes ? <p className="mt-3 max-w-[75ch] whitespace-pre-line">{lead.notes}</p> : null}
@@ -59,7 +61,7 @@ function Lead({ lead }: { lead: DeskLead }) {
       </div>
       {open && OWNER_INTENTS.includes(lead.intent) ? <div className="mt-4"><Fold title="Prepare an offer for this owner"><OfferForm lead={lead} /></Fold></div> : null}
       {open && others.length ? (
-        <Fold title="Did this person write before?">
+        <Fold title={lead.duplicate_of_lead_id ? "This phone or email wrote before" : "Did this person write before?"}>
           <RunForm button="Join the two" look="plain" run={(d) => post(`/api/v1/leads/${lead.id}`, { action: "merge", canonicalLeadId: text(d, "other"), reason: "Same person" }, "The two enquiries are joined.")}>
             <Pick label="Their first enquiry" name="other" options={others.map((l) => [l.id, `${l.full_name}, ${l.phone ?? l.email}, ${say(l.intent).toLowerCase()}`])} />
           </RunForm>
@@ -73,7 +75,7 @@ export function Enquiries() {
   const { desk } = useDesk();
   const [who, setWho] = useState("open");
   const shown = desk.leads.filter((l) => {
-    const open = !DONE.includes(l.status) && !l.duplicate_of_lead_id;
+    const open = !DONE.includes(l.status);
     if (who === "all") return true;
     if (who === "owners") return open && OWNER_INTENTS.includes(l.intent);
     if (who === "renters") return open && l.intent === "tenant_enquiry";

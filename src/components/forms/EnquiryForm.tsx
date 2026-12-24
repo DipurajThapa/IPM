@@ -31,7 +31,7 @@ const NeedFields = () => (
 export function EnquiryForm({ source, intent, title, subtitle, showPropertySummary, notesLabel = "Notes", notesPlaceholder = "When is a good time to call? Anything else we should know?" }: EnquiryFormProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [reference, setReference] = useState("");
+  const [sent, setSent] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const renter = intent === "tenant_enquiry";
 
@@ -46,15 +46,15 @@ export function EnquiryForm({ source, intent, title, subtitle, showPropertySumma
       needs: renter ? readNeeds(d) : undefined, consentGiven: d.get("consent") === "on",
     });
     setSending(false);
-    if (result.ok) setReference(result.leadId);
+    if (result.ok) setSent(true);
     else setError(result.message);
   }
 
-  if (reference) {
+  if (sent) {
     return (
       <div role="status" className="self-start rounded-lg border border-line bg-white p-6 sm:p-9">
         <h2 className="text-2xl font-bold">Enquiry Received</h2>
-        <p className="mt-2">Your reference is <strong>{reference.slice(0, 8).toUpperCase()}</strong>. We will call you during office hours, {SITE.hours}.</p>
+        <p className="mt-2">We will call you during office hours, {SITE.hours}.</p>
       </div>
     );
   }

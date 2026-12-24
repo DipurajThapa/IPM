@@ -152,9 +152,30 @@ async function queueCrmSync(tx: DbClient, leadId: string, correlationId: string)
   });
 }
 
+const NOTES_MAX = 4000;
+
+/** What this message adds to an enquiry we already hold, in words staff can check. */
+function newNotes(
+  held: { needs_json: RenterNeeds; notes: string | null; email: string | null; phone: string | null },
+  input: Pick<SubmitEnquiryInput, "notes" | "email" | "phone" | "needs">
+): string {
+  const old: Record<string, unknown> = held.needs_json;
+  const changed = Object.fromEntries(Object.entries(input.needs ?? {}).filter(([k, v]) => old[k] !== undefined && v !== undefined && JSON.stringify(old[k]) !== JSON.stringify(v))) as RenterNeeds;
+  const email = input.email?.trim();
+  const phone = input.phone?.trim();
+  return [
+    input.notes?.trim(),
+    describeNeeds(changed) && `Later asked for: ${describeNeeds(changed)}.`,
+    email && email.toLowerCase() !== held.email?.toLowerCase() && `Also gave the email ${email}. Check it with them first.`,
+    phone && phoneKey(phone) !== phoneKey(held.phone) && `Also gave the phone ${phone}. Check it with them first.`,
+  ].filter((line): line is string => Boolean(line) && !held.notes?.includes(line as string)).join("\n");
+}
+
 /**
  * Someone who books, asks the assistant or comes back is one person to call, not three.
  * Adds to their open enquiry when there is one, otherwise starts a new one.
+ * Nobody has proved the phone or email is theirs, so nothing already recorded is replaced:
+ * a new contact or a changed wish goes in the notes for staff to check.
  */
 export async function recordInterest(
   db: DbClient,
@@ -166,27 +187,26 @@ export async function recordInterest(
   return db.transaction(async (tx) => {
     // Two requests from one person at the same moment wait for each other, so only one enquiry is made.
     await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [contact[1] ?? contact[0]!.toLowerCase()]);
-    const open = await tx.query<{ id: string; needs_json: RenterNeeds }>(
-      `SELECT id, needs_json FROM leads
+    const open = await tx.query<{ id: string; needs_json: RenterNeeds; notes: string | null; email: string | null; phone: string | null }>(
+      `SELECT id, needs_json, notes, email, phone FROM leads
        WHERE ${SAME_CONTACT} AND intent = $3 AND status NOT IN ('converted', 'lost', 'withdrawn')
        ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
       [...contact, intent]
     );
     const found = open.rows[0];
-    if (!found) {
+    const added = found ? newNotes(found, input) : "";
+    if (!found || (found.notes?.length ?? 0) + added.length > NOTES_MAX) {
       const made = await submitEnquiry(tx, { ...input, intent, consentGiven: true });
       return { leadId: made.leadId, joined: false };
     }
-    const needs = { ...found.needs_json, ...input.needs };
+    const needs = { ...input.needs, ...found.needs_json };
     await tx.query(
       `UPDATE leads SET
-         notes = CASE WHEN $2::text IS NULL OR POSITION($2::text IN COALESCE(notes, '')) > 0 THEN notes
-                      ELSE RIGHT(CONCAT_WS(E'\\n', notes, $2::text), 2000) END,
-         email = COALESCE(email, $3), phone = COALESCE(phone, $4), needs_json = $5,
-         status = CASE WHEN status IN ('submitted', 'validated') AND $6::boolean THEN 'qualified' ELSE status END,
+         notes = CONCAT_WS(E'\\n', notes, NULLIF($2::text, '')), needs_json = $3,
+         status = CASE WHEN status IN ('submitted', 'validated') AND $4::boolean THEN 'qualified' ELSE status END,
          version = version + 1, updated_at = NOW()
        WHERE id = $1`,
-      [found.id, input.notes?.trim() || null, input.email?.trim() || null, input.phone?.trim() || null, JSON.stringify(needs), missingNeeds(needs).length === 0]
+      [found.id, added, JSON.stringify(needs), missingNeeds(needs).length === 0]
     );
     await recordAudit(tx, {
       entityType: "lead",

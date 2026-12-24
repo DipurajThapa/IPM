@@ -39,19 +39,11 @@ export async function POST(req: Request) {
     const db = await getDb();
     await limitVisitor(db, req, { name: "enquiry", max: 20, minutes: 10 });
     const input = { ...parsed.data, correlationId };
-    const res = input.intent === "tenant_enquiry"
-      ? await recordInterest(db, input).then((r) => ({ leadId: r.leadId, deduplicated: r.joined }))
-      : await submitEnquiry(db, input);
+    await (input.intent === "tenant_enquiry" ? recordInterest(db, input) : submitEnquiry(db, input));
     if (crmIsConnected()) after(() => syncNewLeads(db));
 
-    return NextResponse.json(
-      {
-        leadId: res.leadId,
-        deduplicated: res.deduplicated,
-        correlationId,
-      },
-      { status: res.deduplicated ? 200 : 201 }
-    );
+    // The same answer for a new and a known contact, so nobody can use this form to find out who has written to Ibhan.
+    return NextResponse.json({ received: true, correlationId }, { status: 201 });
   } catch (err) {
     return jsonError(err, correlationId);
   }

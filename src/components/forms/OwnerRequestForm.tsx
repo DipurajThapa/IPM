@@ -10,7 +10,7 @@ const NEEDS = ["Rent it out", "Look after it while empty", "Manage it with a ten
 export function OwnerRequestForm() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [reference, setReference] = useState("");
+  const [sent, setSent] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -36,17 +36,16 @@ export function OwnerRequestForm() {
       consentGiven: true,
     });
     setSending(false);
-    if (result.ok) setReference(result.leadId);
+    if (result.ok) setSent(true);
     else setError(result.message);
   }
 
-  if (reference) {
+  if (sent) {
     return (
       <div role="status" className="rounded-lg bg-white p-7 text-ink sm:p-9">
         <h3 className="text-2xl font-bold">Ibhan has your request</h3>
         <p className="mt-3 text-muted">
-          We will call you during office hours, {SITE.hours}. Your reference is{" "}
-          <strong className="text-ink">{reference.slice(0, 8).toUpperCase()}</strong>.
+          We will call you during office hours, {SITE.hours}.
         </p>
         <p className="mt-3 text-muted">Then we see the flat together and send you a written offer. You decide after you read it.</p>
         <a href={whatsappLink(OWNER_MESSAGE)} className="mt-6 inline-flex min-h-[48px] items-center rounded-md bg-pine px-5 font-semibold text-white">
