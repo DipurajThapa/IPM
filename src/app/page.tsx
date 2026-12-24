@@ -98,34 +98,32 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Attentive Host Proof Card + Lit Window Device */}
+          {/* Quiet Entrance Photo + Attentive Host Proof Card */}
           <div className="lg:col-span-5">
-            <div className="rounded-xl border border-[#444A41] bg-[#2F332D] p-6 shadow-[0_6px_16px_rgba(38,41,36,0.2)]">
-              <div className="flex items-center justify-between">
-                <div className="grid grid-cols-2 gap-1.5" aria-hidden="true">
-                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
-                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
-                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
-                  <span className="h-4 w-4 rounded-[2px] bg-[#E09F3E]" />
-                </div>
-                <span className="rounded-full bg-[#ECF2EE] px-3 py-1 text-xs font-semibold text-[#2F6248]">
-                  ✓ Handled
-                </span>
-              </div>
-              <div className="mt-6 rounded-xl border border-[#DDD9D0] bg-[#FFFFFF] p-5 text-[#1E211D]">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#5C635A]">
-                  Recent work order · Joka Greens
-                </p>
-                <h2 className="mt-1.5 text-lg font-semibold text-[#262924]">
-                  Kitchen tap repaired and tested
-                </h2>
-                <p className="mt-1 text-sm text-[#5C635A]">
-                  Completed by empanelled plumber. Independent quality check passed with 2 photos
-                  attached.
-                </p>
-                <div className="mt-4 flex items-center justify-between border-t border-[#DDD9D0] pt-3 text-xs text-[#5C635A]">
-                  <span>Owner approved</span>
-                  <span className="font-figures font-semibold text-[#262924]">₹1,850.00</span>
+            <div className="relative overflow-hidden rounded-xl border border-[#444A41] bg-[#2F332D] shadow-[0_6px_16px_rgba(38,41,36,0.2)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/hero-entrance.jpg"
+                alt="Symmetrical entrance of a quiet residential apartment building in South Kolkata with natural stone steps, trimmed hedges, and one lit window."
+                className="h-72 w-full object-cover sm:h-80"
+              />
+              <div className="p-5">
+                <div className="rounded-xl border border-[#DDD9D0] bg-[#FFFFFF] p-4 text-[#1E211D]">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5C635A]">
+                      Recent work order · Joka Greens
+                    </p>
+                    <span className="rounded-full bg-[#ECF2EE] px-2.5 py-0.5 text-xs font-semibold text-[#2F6248]">
+                      ✓ Handled
+                    </span>
+                  </div>
+                  <h2 className="mt-1 text-base font-semibold text-[#262924]">
+                    Kitchen tap repaired and tested
+                  </h2>
+                  <div className="mt-2 flex items-center justify-between border-t border-[#DDD9D0] pt-2 text-xs text-[#5C635A]">
+                    <span>Independent quality check passed · 2 photos attached</span>
+                    <span className="font-figures font-semibold text-[#262924]">₹1,850.00</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -203,6 +201,31 @@ export default function HomePage() {
                 <p className="mt-2 text-sm leading-relaxed text-[#5C635A]">{s.desc}</p>
               </div>
             ))}
+          </div>
+
+          <div className="mt-12 grid gap-6 md:grid-cols-2">
+            <figure className="overflow-hidden rounded-xl border border-[#DDD9D0] bg-[#F5F3EE]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/living-room.jpg"
+                alt="Move-in-ready apartment living room with warm oak flooring, linen curtains, and soft morning window light."
+                className="h-64 w-full object-cover"
+              />
+              <figcaption className="p-4 text-sm text-[#5C635A]">
+                Move-in-ready condition verified before every handover.
+              </figcaption>
+            </figure>
+            <figure className="overflow-hidden rounded-xl border border-[#DDD9D0] bg-[#F5F3EE]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/lobby-detail.jpg"
+                alt="Apartment doorway with a natural timber door, brushed brass handle, matte plaster wall, and soft ambient sconce light."
+                className="h-64 w-full object-cover"
+              />
+              <figcaption className="p-4 text-sm text-[#5C635A]">
+                Key custody, planned inspections, and documented repairs.
+              </figcaption>
+            </figure>
           </div>
         </div>
       </section>

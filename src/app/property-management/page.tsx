@@ -24,7 +24,16 @@ export default function PropertyManagementPage() {
         verifiable inspections, and transparent financial statements.
       </p>
 
-      <div className="mt-10 rounded-2xl border border-slate-200 bg-[#f4f7fb] p-8">
+      <div className="mt-8 overflow-hidden rounded-xl border border-[#DDD9D0] bg-[#FFFFFF]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/living-room.jpg"
+          alt="Calm, uncluttered apartment living room in Kolkata prepared for move-in with natural morning daylight."
+          className="h-64 w-full object-cover sm:h-80"
+        />
+      </div>
+
+      <div className="mt-8 rounded-2xl border border-[#DDD9D0] bg-[#FFFFFF] p-8">
         <h2 className="text-lg font-semibold text-slate-900">What Is Included</h2>
         <ul className="mt-5 grid gap-3 sm:grid-cols-2">
           {INCLUDED.map((item) => (
