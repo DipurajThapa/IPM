@@ -78,5 +78,6 @@
 
 ## Independent Audit Log
 
+- **2026-12-24 (Repository Migration, Commit `1edc095`):** Pushed `master` (`1edc095`) to `https://github.com/DipurajThapa/IPM.git` (`origin`); `git ls-files .env*` verified to contain only `.env.production.example` and `.env.staging.example` (no secrets).
 - **2026-12-24 (Website Homepage & Navigation Redesign, post-`915cb00`):** Independent Audit Team (`independent-auditor`) verified `SiteHeader.tsx` (Home, Property Management, Rentals, Blog, About Us, Register, Login; no Sales tab `F57`), `SiteFooter.tsx` (Godrej Seven/102/DTC, Joka address, social links, Vendor link), 10-section `src/app/page.tsx` + `src/components/home/*` (`HeroOwnerForm`, `ExpandableServices`, `FeaturedRentals` `D34`-redacted, `HowItWorksTabs`, empty `VERIFIED_TESTIMONIALS` hidden, `NewsletterSection`), new routes `/about`, `/blog`, `/register`, `0` legacy `#0b1f3a`/`#f4f7fb`/`text-blue-700` matches in `src/`, `npm run typecheck` (0), `npm run lint` (0), `npm test` (6/6 files, 13/13 tests), `npm run build` (43/43 static pages, 56 routes, 0 warnings), and `npm run test:e2e` (`T26` `2/2` in 18.6s).
   - **Pending Before G5 Live Production:** Commit homepage/navigation redesign; provision & smoke-test Neon Postgres (`Q08`), Cloudflare R2 (`S3_*`), & Zoho CRM Free (`Q06`); obtain Founder/Legal/CA sign-offs (`Q01`–`Q05`, `Q08`–`Q12`).
