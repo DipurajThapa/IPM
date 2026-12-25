@@ -5,6 +5,7 @@ import { todayInIndia } from "@/lib/dates";
 import { loadDesk } from "@/lib/desk";
 import { DESK_ACTIONS } from "@/lib/desk-actions";
 import { loadOwnerFlats } from "@/lib/flats";
+import { createTenantLink } from "@/lib/owner-onboarding";
 import { acceptOffer, decideAsOwner } from "@/lib/owner-decisions";
 import { acceptApplicationAndReserve, createListingDraft, publishListing, submitApplication } from "@/lib/rentals";
 import { bookVisit, freeVisitTimes } from "@/lib/visits";
@@ -61,6 +62,8 @@ it("counts an earlier tenant only after the owner confirms them", async () => {
   ({ tenancyId } = await existing(managed.id));
   expect((await flat(managed.id)).tenancy!.status).toBe("move_in_pending");
   expect((await flat(managed.id)).rent).toEqual([]);
+  // Until then the person named gets no login to it.
+  await expect(createTenantLink(db, staff, tenancyId)).rejects.toThrow("TENANT_EMAIL_MISSING");
   await expect(desk("record_deposit", { tenancyId, amountPaise: 100, reference: "DEP-0" })).rejects.toThrow();
   await ownerSays("tenant", tenancyId);
   expect((await flat(managed.id)).tenancy!.status).toBe("active");
@@ -129,4 +132,9 @@ it("opens the flat again when a refused ownership is put right", async () => {
   expect(await seen()).toBe(0);
   await desk("check_ownership", { ownershipId: managed.ownershipId, decision: "verified" });
   expect(await seen()).toBe(1);
+  // A retired flat stays closed, whatever is decided about its ownership.
+  await desk("check_ownership", { ownershipId: managed.ownershipId, decision: "rejected" });
+  await db.query(`UPDATE properties SET occupancy_status = 'archived' WHERE id = $1`, [managed.id]);
+  await desk("check_ownership", { ownershipId: managed.ownershipId, decision: "verified" });
+  expect(await seen()).toBe(0);
 });

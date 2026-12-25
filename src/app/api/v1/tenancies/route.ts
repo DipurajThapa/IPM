@@ -94,7 +94,7 @@ export async function GET(req: Request) {
            JOIN properties p ON p.id = t.property_id
            JOIN complexes c ON c.id = p.complex_id
            LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
-           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
+           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND t.status NOT IN ('move_in_pending', 'voided')
            WHERE tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}
            ORDER BY t.created_at DESC`,
           [session.accountId, session.personId]
@@ -106,7 +106,7 @@ export async function GET(req: Request) {
           `SELECT DISTINCT ch.id, ch.tenancy_id, ch.category, ch.period_key, ch.amount_paise, ch.status, ch.due_date::text AS due_date, COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)::bigint AS paid_paise
            FROM charges ch
            JOIN tenancies t ON t.id = ch.tenancy_id
-           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
+           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND t.status NOT IN ('move_in_pending', 'voided')
            WHERE (tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}) AND ch.status <> 'waived'
            ORDER BY due_date DESC`,
           [session.accountId, session.personId]

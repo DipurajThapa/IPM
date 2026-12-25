@@ -164,7 +164,8 @@ async function openAccess(tx: DbClient, ownershipId: string): Promise<void> {
     `INSERT INTO role_grants (account_id, role, scope_type, scope_id)
      SELECT a.id, CASE WHEN o.relationship_type = 'owner' THEN 'owner' ELSE 'owner_rep' END, 'property', o.property_id
      FROM ownerships o JOIN accounts a ON a.person_id = o.person_id AND a.status = 'active'
-     WHERE o.id = $1 AND NOT EXISTS (SELECT 1 FROM role_grants rg WHERE rg.account_id = a.id AND rg.scope_type = 'property' AND rg.scope_id = o.property_id AND rg.revoked_at IS NULL)`,
+     JOIN properties p ON p.id = o.property_id AND p.occupancy_status <> 'archived'
+     WHERE o.id = $1 AND (o.valid_until IS NULL OR o.valid_until > NOW()) AND NOT EXISTS (SELECT 1 FROM role_grants rg WHERE rg.account_id = a.id AND rg.scope_type = 'property' AND rg.scope_id = o.property_id AND rg.revoked_at IS NULL)`,
     [ownershipId]
   );
 }
@@ -173,8 +174,10 @@ async function openAccess(tx: DbClient, ownershipId: string): Promise<void> {
 async function closeAccess(tx: DbClient, o: { property_id: string; person_id: string }): Promise<void> {
   // A link that also covers another flat of theirs keeps working for that one.
   await tx.query(
-    `UPDATE invitations i SET scope_id = other.property_id
-     FROM (SELECT property_id FROM ownerships WHERE person_id = $2 AND property_id <> $1 AND verification_status <> 'rejected' LIMIT 1) other
+    `UPDATE invitations i SET scope_id = other.property_id, role = other.role
+     FROM (SELECT o.property_id, CASE WHEN o.relationship_type = 'owner' THEN 'owner' ELSE 'owner_rep' END AS role
+           FROM ownerships o JOIN properties p ON p.id = o.property_id AND p.occupancy_status <> 'archived'
+           WHERE o.person_id = $2 AND o.property_id <> $1 AND o.verification_status <> 'rejected' AND (o.valid_until IS NULL OR o.valid_until > NOW()) LIMIT 1) other
      WHERE i.scope_type = 'property' AND i.scope_id = $1 AND i.person_id = $2 AND i.used_at IS NULL AND i.expires_at > NOW()`,
     [o.property_id, o.person_id]
   );

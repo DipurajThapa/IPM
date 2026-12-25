@@ -61,6 +61,7 @@ export async function GET(req: Request) {
            JOIN properties p ON p.id = sr.property_id
            JOIN complexes c ON c.id = p.complex_id
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = sr.tenancy_id
+             AND EXISTS (SELECT 1 FROM tenancies t WHERE t.id = sr.tenancy_id AND t.status NOT IN ('move_in_pending', 'voided'))
            WHERE sr.requester_account_id = $1 OR sr.property_id IN ${OWNED_FLATS} OR tp.person_id = $2
            ORDER BY sr.created_at DESC`,
           [session.accountId, session.personId]

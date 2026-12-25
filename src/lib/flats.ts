@@ -195,7 +195,7 @@ export async function loadOwnerFlats(db: DbClient, session: { accountId: string;
   return files.map((f) => {
     const papers = f.papers.filter((p) => allowed.has(p.id));
     if (!verified.has(f.id)) {
-      return { ...f, papers, keys: [], visits: [], tenancy: null, past: [], renewal: null, rent: [], repairs: [], applicants: [], listing: null, reports: [] };
+      return { ...f, papers, keys: [], visits: [], tenancy: null, refused: null, past: [], renewal: null, rent: [], repairs: [], applicants: [], listing: null, reports: [] };
     }
     // Applicants appear once staff have met them and written a summary. Their contact details stay with staff.
     return { ...f, papers, applicants: f.applicants.filter((a) => a.sent_to_owner_at).map((a) => ({ ...a, phone: null, email: null, contact_note: null })), tenancy: f.tenancy && { ...f.tenancy, tenant_phone: null } };

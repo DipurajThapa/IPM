@@ -115,7 +115,8 @@ async function grantOwnHomes(tx: DbClient, accountId: string, personId: string):
        FROM ownerships o JOIN properties p ON p.id = o.property_id
        WHERE o.person_id = $2::uuid AND o.verification_status <> 'rejected' AND (o.valid_until IS NULL OR o.valid_until > NOW()) AND p.occupancy_status <> 'archived'
        UNION
-       SELECT 'tenant', 'tenancy', tp.tenancy_id FROM tenancy_parties tp WHERE tp.person_id = $2::uuid
+       SELECT 'tenant', 'tenancy', tp.tenancy_id FROM tenancy_parties tp JOIN tenancies t ON t.id = tp.tenancy_id
+       WHERE tp.person_id = $2::uuid AND t.status NOT IN ('move_in_pending', 'voided')
      ) home
      WHERE NOT EXISTS (
        SELECT 1 FROM role_grants rg WHERE rg.account_id = $1::uuid AND rg.role = home.role AND rg.scope_type = home.scope_type AND rg.scope_id = home.scope_id AND rg.revoked_at IS NULL
