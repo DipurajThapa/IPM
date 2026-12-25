@@ -1,19 +1,21 @@
+import type { Metadata } from "next";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
+
+export const metadata: Metadata = { title: "Work with Ibhan as a vendor" };
 
 export default function VendorRegistrationPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900">Vendor Empanelment</h1>
-      <p className="mt-2 mb-8 text-sm text-slate-600">
-        Register your plumbing, electrical, carpentry, painting, or appliance maintenance team for
-        verified work orders in Joka, Kolkata.
-      </p>
-      <EnquiryForm
-        source="website_vendor"
-        intent="vendor_empanelment"
-        title="Vendor Application"
-        subtitle="All vendors undergo verification and quality-assurance onboarding before dispatch."
-      />
-    </div>
+    <section className="bg-leaf">
+      <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-20 lg:py-20">
+        <div>
+          <h1 className="text-[42px] font-bold leading-[1.05] lg:text-6xl">Do repair work with Ibhan in Joka</h1>
+          <p className="mt-5 max-w-[50ch] text-lg text-muted">
+            We need plumbers, electricians, carpenters, painters and appliance technicians. We check your papers first, then
+            send you jobs with a written scope.
+          </p>
+        </div>
+        <EnquiryForm source="website_vendor" intent="vendor_empanelment" title="Tell us about your work" subtitle="Leave a phone number so we can call you." notesLabel="Your trade and experience" notesPlaceholder="Plumbing, 8 years, based near Thakurpukur" />
+      </div>
+    </section>
   );
 }

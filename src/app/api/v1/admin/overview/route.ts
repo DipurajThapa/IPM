@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/session-guard";
-import { processOutboxBatch } from "@/lib/outbox";
-import { createZohoAdapterFromEnv, createZohoLeadSyncHandler } from "@/lib/integrations/zoho-crm";
+import { runOutbox } from "@/lib/outbox-handlers";
 import { getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 export async function GET(req: Request) {
@@ -34,8 +33,9 @@ export async function GET(req: Request) {
          FROM outbox_events ORDER BY occurred_at DESC LIMIT 50`
       ),
       db.query<{ due_paise: string }>(
-        `SELECT COALESCE(SUM(amount_paise), 0)::text AS due_paise
-         FROM charges WHERE status IN ('due', 'partial', 'overdue')`
+        `SELECT COALESCE(SUM(ch.amount_paise - COALESCE(
+                  (SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)), 0)::text AS due_paise
+         FROM charges ch WHERE ch.status IN ('due', 'partial', 'overdue')`
       ),
     ]);
 
@@ -63,11 +63,7 @@ export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
     const { db } = await requireAdmin();
-    const { adapter, mode } = createZohoAdapterFromEnv();
-    const result = await processOutboxBatch(db, {
-      "lead.created": createZohoLeadSyncHandler(db, adapter),
-    });
-    return NextResponse.json({ ...result, crmMode: mode, correlationId });
+    return NextResponse.json({ ...(await runOutbox(db)), correlationId });
   } catch (err) {
     return jsonError(err, correlationId);
   }

@@ -33,6 +33,7 @@ import { GET as getDocumentById } from "@/app/api/v1/documents/[id]/route";
 import { POST as postOwnerships } from "@/app/api/v1/properties/[id]/ownerships/route";
 import { POST as postAgreements } from "@/app/api/v1/properties/[id]/agreements/route";
 import { POST as postInspections } from "@/app/api/v1/inspections/route";
+import { POST as postDesk } from "@/app/api/v1/admin/desk/route";
 import { POST as postAdminListings } from "@/app/api/v1/admin/listings/route";
 import { GET as getPublicListingsRoute } from "@/app/api/v1/listings/route";
 import { GET as getPublicListingSlug } from "@/app/api/v1/listings/[slug]/route";
@@ -54,6 +55,13 @@ function jsonReq(url: string, method: string, body?: unknown) {
     headers: { "Content-Type": "application/json" },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+}
+
+/** A weekday two to four days ahead, so the visit rules hold whenever this runs. */
+function visitAt(time: string): string {
+  const day = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+  return `${day.toISOString().slice(0, 10)}T${time}:00Z`;
 }
 
 describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
@@ -94,8 +102,8 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         await postAppointments(
           jsonReq("http://localhost/api/v1/appointments", "POST", {
             propertyId: crypto.randomUUID(),
-            startAt: "2027-01-06T10:00:00Z",
-            endAt: "2027-01-06T11:00:00Z",
+            startAt: visitAt("10:00"),
+            endAt: visitAt("11:00"),
           })
         )
       ).status
@@ -124,7 +132,8 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
       })
     );
     expect(leadRes.status).toBe(201);
-    const { leadId } = await leadRes.json();
+    expect(await leadRes.json()).toEqual({ received: true, correlationId: expect.any(String) });
+    const { id: leadId } = (await db.query<{ id: string }>(`SELECT id FROM leads ORDER BY created_at DESC LIMIT 1`)).rows[0];
 
     // Admin signs in
     const loginRes = await postLogin(
@@ -274,8 +283,8 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         listingId,
         fullName: "Arjun Bose",
         email: `arjun.${Date.now()}@example.com`,
-        startAt: "2027-01-05T10:00:00Z",
-        endAt: "2027-01-05T11:00:00Z",
+        startAt: visitAt("10:00"),
+        endAt: visitAt("11:00"),
       })
     );
     expect(appt1.status).toBe(201);
@@ -286,8 +295,8 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         listingId,
         fullName: "Other Visitor",
         email: "other@example.com",
-        startAt: "2027-01-05T10:30:00Z",
-        endAt: "2027-01-05T11:30:00Z",
+        startAt: visitAt("10:30"),
+        endAt: visitAt("11:30"),
       })
     );
     expect(apptConflict.status).toBe(409);
@@ -468,30 +477,17 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     );
     const { vendorId } = await venRes.json();
 
-    const woRes = await postWorkOrders(
-      jsonReq("http://localhost/api/v1/work-orders", "POST", {
-        action: "assign",
-        requestId,
-        propertyId,
-        trade: "plumbing",
-        scopeSummary: "Replace kitchen tap cartridge",
-        vendorId,
-      })
-    );
+    const desk = (body: object) => postDesk(jsonReq("http://localhost/api/v1/admin/desk", "POST", body));
+    const woRes = await desk({ action: "price_repair", requestId, vendorId, amountPaise: 120000, scopeText: "Cartridge + labour" });
+    expect(woRes.status).toBe(200);
     const { workOrderId } = await woRes.json();
     expect((await getWorkOrders(jsonReq("http://localhost/api/v1/work-orders", "GET"))).status).toBe(200);
 
-    await postWorkOrders(
-      jsonReq("http://localhost/api/v1/work-orders", "POST", {
-        action: "quote",
-        workOrderId,
-        vendorId,
-        revision: 1,
-        amountPaise: 120000,
-        scopeText: "Cartridge + labour",
-        decision: "approved",
-      })
-    );
+    // Staff cannot approve a price themselves. The owner's answer is written down with how it was given.
+    const shortcut = { action: "quote", workOrderId, vendorId, revision: 1, amountPaise: 120000, scopeText: "Cartridge", decision: "approved" };
+    expect((await postWorkOrders(jsonReq("http://localhost/api/v1/work-orders", "POST", shortcut))).status).toBe(422);
+    const quote = await db.query<{ id: string }>(`SELECT id FROM quotes WHERE work_order_id = $1 AND status = 'submitted'`, [workOrderId]);
+    expect((await desk({ action: "owner_answer", target: "quote", id: quote.rows[0].id, decision: "approved", note: "By phone, test" })).status).toBe(200);
 
     const qaRes = await postWorkOrders(
       jsonReq("http://localhost/api/v1/work-orders", "POST", {

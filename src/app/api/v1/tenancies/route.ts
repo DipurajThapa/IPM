@@ -86,7 +86,7 @@ export async function GET(req: Request) {
            ORDER BY t.created_at DESC LIMIT 100`
         )
       : await db.query(
-          `SELECT t.id, t.property_id, t.start_date, t.end_date, t.monthly_rent_paise,
+          `SELECT t.id, t.property_id, t.start_date::text AS start_date, t.end_date::text AS end_date, t.monthly_rent_paise,
                   t.security_deposit_paise, t.status, c.name AS complex_name, c.locality
            FROM tenancies t
            JOIN properties p ON p.id = t.property_id
@@ -101,12 +101,13 @@ export async function GET(req: Request) {
     const charges = isAdmin
       ? await db.query(`SELECT * FROM charges ORDER BY due_date DESC LIMIT 100`)
       : await db.query(
-          `SELECT ch.* FROM charges ch
+          `SELECT DISTINCT ch.id, ch.tenancy_id, ch.category, ch.period_key, ch.amount_paise, ch.status, ch.due_date::text AS due_date, COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)::bigint AS paid_paise
+           FROM charges ch
            JOIN tenancies t ON t.id = ch.tenancy_id
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
            LEFT JOIN ownerships o ON o.property_id = t.property_id AND o.verification_status = 'verified'
            WHERE tp.person_id = $1 OR o.person_id = $1
-           ORDER BY ch.due_date DESC`,
+           ORDER BY due_date DESC`,
           [session.personId]
         );
 

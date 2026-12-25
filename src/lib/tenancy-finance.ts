@@ -95,7 +95,7 @@ export async function generateRentCharge(
     dueDate: string;
     amountPaise: number;
     category?: "rent" | "maintenance_recovery" | "utility" | "late_fee" | "other";
-    actorAccountId: string;
+    actorAccountId: string | null;
     correlationId: string;
   }
 ): Promise<{ chargeId: string; created: boolean }> {
@@ -145,6 +145,8 @@ export async function recordAndReconcilePayment(
     provider?: string;
     providerTxnRef: string;
     amountPaise: number;
+    /** The day the money reached the owner. Today when left out. */
+    receivedOn?: string;
     actorAccountId: string;
     correlationId: string;
   }
@@ -170,9 +172,9 @@ export async function recordAndReconcilePayment(
     const payRes = await tx.query<{ id: string }>(
       `INSERT INTO payments (
         tenancy_id, provider, provider_txn_ref, amount_paise,
-        reconciliation_status, reconciled_by, reconciled_at
-      ) VALUES ($1, $2, $3, $4, 'reconciled', $5, NOW()) RETURNING id`,
-      [input.tenancyId, provider, input.providerTxnRef, input.amountPaise, input.actorAccountId]
+        reconciliation_status, reconciled_by, reconciled_at, received_at
+      ) VALUES ($1, $2, $3, $4, 'reconciled', $5, NOW(), COALESCE($6::date::timestamptz, NOW())) RETURNING id`,
+      [input.tenancyId, provider, input.providerTxnRef, input.amountPaise, input.actorAccountId, input.receivedOn ?? null]
     );
     const paymentId = payRes.rows[0].id;
 
@@ -185,9 +187,9 @@ export async function recordAndReconcilePayment(
     const chargeStatus = await recalculateChargeStatus(tx, input.chargeId);
 
     await tx.query(
-      `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
-       VALUES ('payment', $1, $2, $3, 'rent_collected', 'credit', $4, $5)`,
-      [paymentId, input.propertyId, input.tenancyId, input.amountPaise, input.actorAccountId]
+      `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by, effective_date)
+       VALUES ('payment', $1, $2, $3, 'rent_collected', 'credit', $4, $5, COALESCE($6::date, CURRENT_DATE))`,
+      [paymentId, input.propertyId, input.tenancyId, input.amountPaise, input.actorAccountId, input.receivedOn ?? null]
     );
 
     await recordAudit(tx, {

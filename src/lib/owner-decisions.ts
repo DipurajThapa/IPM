@@ -1,0 +1,99 @@
+import type { DbClient } from "@/db/client";
+import { recordAudit } from "@/lib/audit";
+import { hasScopedAccess } from "@/lib/auth";
+
+export interface OwnerActor {
+  accountId: string;
+  personId: string;
+  correlationId: string;
+  role?: "admin";
+}
+
+/** The owner must hold access to this flat and have proved that it is theirs. */
+async function requireVerifiedOwner(db: DbClient, actor: OwnerActor, propertyId: string): Promise<void> {
+  const scoped = await hasScopedAccess(db, actor.accountId, ["owner", "owner_rep"], { scopeType: "property", scopeId: propertyId });
+  const verified = await db.query(
+    `SELECT 1 FROM ownerships
+     WHERE property_id = $1 AND person_id = $2 AND verification_status = 'verified'
+       AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
+    [propertyId, actor.personId]
+  );
+  if (!scoped || !verified.rows[0]) throw new Error("FORBIDDEN");
+}
+
+async function audit(db: DbClient, actor: OwnerActor, propertyId: string, entityType: string, entityId: string, action: string, metadata = {}) {
+  await recordAudit(db, {
+    actorAccountId: actor.accountId,
+    actorRole: actor.role ?? "owner",
+    scopeType: "property",
+    scopeId: propertyId,
+    entityType,
+    entityId,
+    action,
+    correlationId: actor.correlationId,
+    metadata,
+  });
+}
+
+export async function acceptOffer(db: DbClient, actor: OwnerActor, input: { agreementId: string; fullName: string }): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ property_id: string }>(
+      `UPDATE management_agreements
+       SET accepted_at = NOW(), accepted_by = $2, accepted_name = $3, version = version + 1, updated_at = NOW()
+       WHERE id = $1 AND owner_person_id = $4 AND status = 'pending_signature' AND accepted_at IS NULL
+       RETURNING property_id`,
+      [input.agreementId, actor.accountId, input.fullName.trim(), actor.personId]
+    );
+    if (!res.rows[0]) throw new Error("ALREADY_ANSWERED");
+    await audit(tx, actor, res.rows[0].property_id, "management_agreement", input.agreementId, "offer.accepted", { acceptedName: input.fullName.trim() });
+  });
+}
+
+const TARGETS = {
+  quote: {
+    find: `SELECT wo.property_id FROM quotes q JOIN work_orders wo ON wo.id = q.work_order_id WHERE q.id = $1`,
+    save: `UPDATE quotes SET status = CASE WHEN $2 = 'approved' THEN 'approved' ELSE 'rejected' END, owner_note = $3, decided_by = $4, decided_at = NOW()
+           WHERE id = $1 AND status = 'submitted' RETURNING id`,
+  },
+  application: {
+    find: `SELECT property_id FROM applications WHERE id = $1`,
+    save: `UPDATE applications SET owner_decision = $2, owner_note = $3, decided_by = $4, owner_decided_at = NOW(), version = version + 1, updated_at = NOW()
+           WHERE id = $1 AND sent_to_owner_at IS NOT NULL AND owner_decision IS NULL AND status IN ('submitted', 'under_review') RETURNING id`,
+  },
+  listing: {
+    find: `SELECT property_id FROM listings WHERE id = $1`,
+    save: `UPDATE listings SET owner_decision = $2, owner_note = $3, owner_decided_at = NOW(), version = version + 1, updated_at = NOW()
+           WHERE id = $1 AND $4::uuid IS NOT NULL AND sent_to_owner_at IS NOT NULL AND owner_decision IS NULL AND publication_state = 'draft' RETURNING id`,
+  },
+} as const;
+
+export type DecisionTarget = keyof typeof TARGETS;
+
+interface DecisionInput {
+  target: DecisionTarget;
+  id: string;
+  decision: "approved" | "declined";
+  note?: string;
+}
+
+/** For an owner who answered by phone or WhatsApp. The note says how, and the record shows who wrote it down. */
+export async function recordOwnerAnswer(db: DbClient, actor: Omit<OwnerActor, "personId">, input: DecisionInput & { note: string }): Promise<void> {
+  await decide(db, { ...actor, personId: "", role: "admin" }, input);
+}
+
+export async function decideAsOwner(db: DbClient, actor: Omit<OwnerActor, "role">, input: DecisionInput): Promise<void> {
+  await decide(db, actor, input);
+}
+
+/** One yes or no. The WHERE clauses make a second click or a stale page harmless. */
+async function decide(db: DbClient, actor: OwnerActor, input: DecisionInput): Promise<void> {
+  await db.transaction(async (tx) => {
+    const found = await tx.query<{ property_id: string }>(TARGETS[input.target].find, [input.id]);
+    if (!found.rows[0]) throw new Error("FORBIDDEN");
+    const propertyId = found.rows[0].property_id;
+    if (actor.role !== "admin") await requireVerifiedOwner(tx, actor, propertyId);
+    const saved = await tx.query(TARGETS[input.target].save, [input.id, input.decision, input.note?.trim() || null, actor.accountId]);
+    if (!saved.rows[0]) throw new Error("ALREADY_ANSWERED");
+    await audit(tx, actor, propertyId, input.target, input.id, `${input.target}.owner_${input.decision}`, { note: input.note ?? null });
+  });
+}

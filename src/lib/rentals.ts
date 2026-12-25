@@ -1,5 +1,7 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
+import type { Amenity } from "@/config/amenities";
+import { requireNoPrivateDetail } from "@/lib/listing-privacy";
 
 export async function createInspection(
   db: DbClient,
@@ -109,16 +111,18 @@ export async function createListingDraft(
     monthlyRentPaise: number;
     securityDepositPaise: number;
     availableFrom: string;
+    amenities?: Amenity[];
     actorAccountId: string;
     correlationId: string;
   }
 ): Promise<{ listingId: string }> {
   return db.transaction(async (tx) => {
+    await requireNoPrivateDetail(tx, input.propertyId, [input.headline, input.description, input.publicSlug]);
     const res = await tx.query<{ id: string }>(
       `INSERT INTO listings (
         property_id, public_slug, headline, description,
-        monthly_rent_paise, security_deposit_paise, available_from
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        monthly_rent_paise, security_deposit_paise, available_from, amenities
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [
         input.propertyId,
         input.publicSlug,
@@ -127,6 +131,7 @@ export async function createListingDraft(
         input.monthlyRentPaise,
         input.securityDepositPaise,
         input.availableFrom,
+        input.amenities ?? [],
       ]
     );
     await recordAudit(tx, {
@@ -142,6 +147,21 @@ export async function createListingDraft(
   });
 }
 
+/**
+ * The owner decides on the listing and the tenant. An owner who was asked must have said yes,
+ * and an owner who took up a written offer must always be asked.
+ */
+async function requireOwnerYes(tx: DbClient, asked: { property_id: string; sent_to_owner_at: string | null; owner_decision: string | null }): Promise<void> {
+  if (asked.owner_decision === "approved") return;
+  if (asked.owner_decision === "declined") throw new Error("OWNER_DECLINED");
+  if (asked.sent_to_owner_at) throw new Error("OWNER_HAS_NOT_ANSWERED");
+  const offer = await tx.query(
+    `SELECT 1 FROM management_agreements WHERE property_id = $1 AND status = 'active' AND sent_at IS NOT NULL LIMIT 1`,
+    [asked.property_id]
+  );
+  if (offer.rows[0]) throw new Error("OWNER_APPROVAL_REQUIRED");
+}
+
 export async function publishListing(
   db: DbClient,
   input: { listingId: string; actorAccountId: string; correlationId: string }
@@ -152,17 +172,27 @@ export async function publishListing(
       property_id: string;
       readiness_status: string;
       occupancy_status: string;
+      publication_state: string;
+      sent_to_owner_at: string | null;
+      owner_decision: string | null;
     }>(
-      `SELECT l.id, l.property_id, p.readiness_status, p.occupancy_status
+      `SELECT l.id, l.property_id, l.publication_state, l.sent_to_owner_at, l.owner_decision, p.readiness_status, p.occupancy_status
        FROM listings l JOIN properties p ON p.id = l.property_id
        WHERE l.id = $1 LIMIT 1`,
       [input.listingId]
     );
     const row = lRes.rows[0];
     if (!row) throw new Error("LISTING_NOT_FOUND");
+    if (!["draft", "review", "paused"].includes(row.publication_state)) throw new Error("NOT_OPEN");
     if (row.readiness_status !== "ready" || row.occupancy_status !== "ready") {
       throw new Error("PROPERTY_NOT_READY_FOR_PUBLICATION");
     }
+    await requireOwnerYes(tx, row);
+    const live = await tx.query(
+      `SELECT 1 FROM listings WHERE property_id = $1 AND id <> $2 AND publication_state IN ('published', 'reserved') LIMIT 1`,
+      [row.property_id, row.id]
+    );
+    if (live.rows[0]) throw new Error("ANOTHER_LISTING_LIVE");
 
     await tx.query(
       `UPDATE listings
@@ -187,15 +217,66 @@ export async function publishListing(
   });
 }
 
+export interface PublicListing {
+  listing_id: string;
+  public_slug: string;
+  headline: string;
+  description: string;
+  monthly_rent_paise: string | number;
+  security_deposit_paise: string | number;
+  available_from: string;
+  complex_name: string;
+  locality: string;
+  city: string;
+  bhk: number;
+  carpet_area_sqft: number | null;
+  furnishing: "unfurnished" | "semi_furnished" | "fully_furnished";
+  amenities: Amenity[];
+  photo_ids: string[];
+}
+
+// Only photos an admin approved for public view are exposed.
+const photosOf = (listingId: string) => `ARRAY(
+           SELECT d.id::text FROM documents d
+           WHERE d.owner_entity_type = 'listing'
+             AND d.owner_entity_id = ${listingId}
+             AND d.classification = 'public_listing_media'
+             AND d.access_policy = 'public_approved'
+             AND d.deleted_at IS NULL
+           ORDER BY d.sort_order, d.created_at
+         ) AS photo_ids`;
+
+const PUBLIC_LISTING_SELECT = `
+  SELECT listing_id, public_slug, headline, description, monthly_rent_paise,
+         security_deposit_paise, available_from::text AS available_from, complex_name, locality, city,
+         bhk, carpet_area_sqft, furnishing, amenities, ${photosOf("listing_public_view.listing_id")}
+  FROM listing_public_view`;
+
+/** The same fields the public would see, for a listing that is not on the site yet. Staff only. */
+export async function getListingPreview(db: DbClient, listingId: string): Promise<(PublicListing & { publication_state: string }) | null> {
+  const res = await db.query<PublicListing & { publication_state: string }>(
+    `SELECT l.id AS listing_id, l.public_slug, l.headline, l.description, l.monthly_rent_paise, l.security_deposit_paise,
+            l.available_from::text AS available_from, c.name AS complex_name, c.locality, c.city, p.bhk, p.carpet_area_sqft, p.furnishing,
+            l.amenities, l.publication_state, ${photosOf("l.id")}
+     FROM listings l JOIN properties p ON p.id = l.property_id JOIN complexes c ON c.id = p.complex_id WHERE l.id = $1`,
+    [listingId]
+  );
+  return res.rows[0] ?? null;
+}
+
+export interface ListingFilters {
+  locality?: string; bhk?: number; maxRentPaise?: number; furnishing?: string; amenities?: string[]; freeBy?: string; sort?: "rent" | "date";
+}
+
 export async function getPublicListings(
   db: DbClient,
-  filters?: { locality?: string; bhk?: number; maxRentPaise?: number }
-) {
+  filters?: ListingFilters
+): Promise<PublicListing[]> {
   const conditions: string[] = [];
   const params: unknown[] = [];
   if (filters?.locality) {
     params.push(`%${filters.locality}%`);
-    conditions.push(`locality ILIKE $${params.length}`);
+    conditions.push(`(locality ILIKE $${params.length} OR complex_name ILIKE $${params.length})`);
   }
   if (filters?.bhk) {
     params.push(filters.bhk);
@@ -205,16 +286,30 @@ export async function getPublicListings(
     params.push(filters.maxRentPaise);
     conditions.push(`monthly_rent_paise <= $${params.length}`);
   }
+  if (filters?.furnishing) {
+    params.push(filters.furnishing);
+    conditions.push(`furnishing = $${params.length}`);
+  }
+  if (filters?.amenities?.length) {
+    params.push(filters.amenities);
+    conditions.push(`amenities @> $${params.length}::text[]`);
+  }
+  if (filters?.freeBy) {
+    params.push(filters.freeBy);
+    conditions.push(`available_from <= $${params.length}::date`);
+  }
+  const order = filters?.sort === "rent" ? "monthly_rent_paise, available_from" : "available_from, monthly_rent_paise";
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const res = await db.query(
-    `SELECT listing_id, public_slug, headline, description, monthly_rent_paise,
-            security_deposit_paise, available_from, complex_name, locality, city,
-            bhk, carpet_area_sqft, furnishing
-     FROM listing_public_view ${where}
-     ORDER BY available_from ASC`,
+  const res = await db.query<PublicListing>(
+    `${PUBLIC_LISTING_SELECT} ${where} ORDER BY ${order}`,
     params
   );
   return res.rows;
+}
+
+export async function getPublicListingBySlug(db: DbClient, slug: string): Promise<PublicListing | null> {
+  const res = await db.query<PublicListing>(`${PUBLIC_LISTING_SELECT} WHERE public_slug = $1 LIMIT 1`, [slug]);
+  return res.rows[0] ?? null;
 }
 
 export async function scheduleAppointment(
@@ -230,6 +325,8 @@ export async function scheduleAppointment(
   }
 ): Promise<{ appointmentId: string }> {
   return db.transaction(async (tx) => {
+    // Bookings for one flat queue up here, so two people cannot take the same hour.
+    await tx.query(`SELECT id FROM properties WHERE id = $1 FOR UPDATE`, [input.propertyId]);
     const conflict = await tx.query<{ id: string }>(
       `SELECT id FROM appointments
        WHERE status = 'scheduled'
@@ -290,6 +387,11 @@ export async function submitApplication(
     if (!listing || listing.publication_state !== "published") {
       throw new Error("LISTING_NOT_AVAILABLE");
     }
+    const sent = await tx.query(
+      `SELECT 1 FROM applications WHERE listing_id = $1 AND applicant_person_id = $2 AND status IN ('submitted', 'under_review', 'verification_pending', 'accepted') LIMIT 1`,
+      [input.listingId, input.applicantPersonId]
+    );
+    if (sent.rows[0]) throw new Error("APPLICATION_ALREADY_SENT");
 
     const res = await tx.query<{ id: string }>(
       `INSERT INTO applications (
@@ -327,8 +429,8 @@ export async function acceptApplicationAndReserve(
 ): Promise<void> {
   const hours = input.reservationHours ?? 72;
   await db.transaction(async (tx) => {
-    const appRes = await tx.query<{ id: string; property_id: string; listing_id: string; status: string }>(
-      `SELECT id, property_id, listing_id, status FROM applications WHERE id = $1 LIMIT 1`,
+    const appRes = await tx.query<{ id: string; property_id: string; listing_id: string; status: string; sent_to_owner_at: string | null; owner_decision: string | null }>(
+      `SELECT id, property_id, listing_id, status, sent_to_owner_at, owner_decision FROM applications WHERE id = $1 LIMIT 1`,
       [input.applicationId]
     );
     const app = appRes.rows[0];
@@ -336,6 +438,7 @@ export async function acceptApplicationAndReserve(
     if (["rejected", "withdrawn", "expired"].includes(app.status)) {
       throw new Error("APPLICATION_NOT_ELIGIBLE");
     }
+    await requireOwnerYes(tx, app);
 
     try {
       await tx.query(
@@ -378,6 +481,29 @@ export async function acceptApplicationAndReserve(
       entityType: "application",
       entityId: app.id,
       action: "application.accepted_reserved",
+      correlationId: input.correlationId,
+    });
+  });
+}
+
+export async function rejectApplication(
+  db: DbClient,
+  input: { applicationId: string; reason?: string; decidedByAccountId: string; correlationId: string }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ property_id: string }>(
+      `UPDATE applications SET status = 'rejected', decision_reason = $2, decided_by = $3, version = version + 1, updated_at = NOW()
+       WHERE id = $1 AND status IN ('submitted', 'under_review', 'verification_pending') RETURNING property_id`,
+      [input.applicationId, input.reason ?? "Declined", input.decidedByAccountId]
+    );
+    if (!res.rows[0]) throw new Error("APPLICATION_NOT_ELIGIBLE");
+    await recordAudit(tx, {
+      actorAccountId: input.decidedByAccountId,
+      scopeType: "property",
+      scopeId: res.rows[0].property_id,
+      entityType: "application",
+      entityId: input.applicationId,
+      action: "application.rejected",
       correlationId: input.correlationId,
     });
   });

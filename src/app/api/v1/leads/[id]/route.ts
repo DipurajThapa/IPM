@@ -65,12 +65,6 @@ export async function POST(
     });
     return NextResponse.json({ ok: true, correlationId });
   } catch (err) {
-    if (err instanceof Error && err.message === "VERSION_CONFLICT") {
-      return jsonError(new ApiError(409, "VERSION_CONFLICT", "Record modified concurrently."), correlationId);
-    }
-    if (err instanceof Error && err.message === "LEAD_NOT_FOUND") {
-      return jsonError(new ApiError(404, "NOT_FOUND", "Lead not found."), correlationId);
-    }
     return jsonError(err, correlationId);
   }
 }

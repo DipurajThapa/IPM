@@ -35,6 +35,7 @@ export async function queueNotification(
   db: DbClient,
   input: {
     personId?: string | null;
+    leadId?: string | null;
     channel: "in_app" | "email" | "whatsapp";
     purpose: string;
     templateKey: string;
@@ -62,8 +63,8 @@ export async function queueNotification(
     const ins = await tx.query<{ id: string }>(
       `INSERT INTO communications (
         person_id, channel, purpose, template_key, subject, body_preview,
-        consent_verified, opted_out, correlation_id, idempotency_key
-      ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, FALSE, $7, $8)
+        consent_verified, opted_out, correlation_id, idempotency_key, lead_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, FALSE, $7, $8, $9)
       RETURNING id`,
       [
         input.personId ?? null,
@@ -74,6 +75,7 @@ export async function queueNotification(
         input.bodyPreview,
         input.correlationId,
         input.idempotencyKey,
+        input.leadId ?? null,
       ]
     );
     const commId = ins.rows[0].id;

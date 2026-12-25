@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/session-guard";
 import { createListingDraft, publishListing } from "@/lib/rentals";
+import { AMENITY_KEYS } from "@/config/amenities";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const schema = z.discriminatedUnion("action", [
@@ -14,6 +15,7 @@ const schema = z.discriminatedUnion("action", [
     monthlyRentPaise: z.number().int().positive(),
     securityDepositPaise: z.number().int().nonnegative(),
     availableFrom: z.string().min(8),
+    amenities: z.array(z.enum(AMENITY_KEYS)).max(30).optional(),
   }),
   z.object({
     action: z.literal("publish"),
@@ -64,9 +66,6 @@ export async function POST(req: Request) {
     });
     return NextResponse.json({ ok: true, correlationId });
   } catch (err) {
-    if (err instanceof Error && err.message === "PROPERTY_NOT_READY_FOR_PUBLICATION") {
-      return jsonError(new ApiError(422, err.message, "Property must pass readiness inspection before publishing."), correlationId);
-    }
     return jsonError(err, correlationId);
   }
 }

@@ -194,6 +194,31 @@ export async function createAndAssignWorkOrder(
   });
 }
 
+/** The repairer says when they will come, or why they cannot. Only for jobs given to their own firm. */
+export async function answerJob(
+  db: DbClient,
+  session: { accountId: string; correlationId: string },
+  input: { workOrderId: string; startAt?: string; declineReason?: string }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ property_id: string }>(
+      `UPDATE work_orders wo SET status = CASE WHEN $3::timestamptz IS NULL THEN 'declined' ELSE 'scheduled' END,
+         scheduled_start = $3::timestamptz, scheduled_end = $3::timestamptz + INTERVAL '1 hour', cancel_reason = $4, version = version + 1, updated_at = NOW()
+       WHERE wo.id = $1 AND wo.status IN ('assigned', 'accepted', 'scheduled') AND EXISTS (
+         SELECT 1 FROM vendors v JOIN role_grants rg ON rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id
+         WHERE v.id = wo.vendor_id AND v.status = 'active' AND rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL
+           AND (rg.effective_until IS NULL OR rg.effective_until > NOW()))
+       RETURNING wo.property_id`,
+      [input.workOrderId, session.accountId, input.startAt ?? null, input.declineReason ?? null]
+    );
+    if (!res.rows[0]) throw new Error("JOB_NOT_OPEN");
+    await recordAudit(tx, {
+      actorAccountId: session.accountId, actorRole: "vendor_manager", scopeType: "work_order", scopeId: input.workOrderId, entityType: "work_order",
+      entityId: input.workOrderId, action: input.startAt ? "work_order.scheduled" : "work_order.declined", correlationId: session.correlationId,
+    });
+  });
+}
+
 export async function submitAndDecideQuote(
   db: DbClient,
   input: {
@@ -243,11 +268,41 @@ export async function submitAndDecideQuote(
   });
 }
 
+/** Puts a written price in front of the owner. Nothing is approved until the owner answers. */
+export async function submitQuoteForOwner(
+  db: DbClient,
+  input: { workOrderId: string; vendorId: string; amountPaise: number; scopeText: string; actorAccountId: string; correlationId: string }
+): Promise<{ quoteId: string }> {
+  return db.transaction(async (tx) => {
+    await tx.query(
+      `UPDATE quotes SET status = 'superseded' WHERE work_order_id = $1 AND status IN ('submitted', 'approved')`,
+      [input.workOrderId]
+    );
+    const res = await tx.query<{ id: string; revision: number }>(
+      `INSERT INTO quotes (work_order_id, vendor_id, revision, amount_paise, scope_text)
+       SELECT $1::uuid, $2::uuid, COALESCE(MAX(revision), 0) + 1, $3::bigint, $4::text FROM quotes WHERE work_order_id = $1::uuid
+       RETURNING id, revision`,
+      [input.workOrderId, input.vendorId, input.amountPaise, input.scopeText]
+    );
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      scopeType: "work_order",
+      scopeId: input.workOrderId,
+      entityType: "quote",
+      entityId: res.rows[0].id,
+      action: "quote.sent_to_owner",
+      correlationId: input.correlationId,
+      metadata: { revision: res.rows[0].revision, amountPaise: input.amountPaise },
+    });
+    return { quoteId: res.rows[0].id };
+  });
+}
+
 export async function submitCompletionAndQa(
   db: DbClient,
   input: {
     workOrderId: string;
-    submittedByAccountId: string;
+    submittedByAccountId: string | null;
     qaReviewerAccountId: string;
     qaOutcome: "passed" | "rework_required";
     notes?: string;
@@ -386,6 +441,23 @@ export async function approveVendorInvoice(
   });
 }
 
+/** Totals dated up to the end of the month that no earlier report has shown, so each rupee appears in one report. */
+async function unreportedTotals(tx: DbClient, propertyId: string, periodKey: string): Promise<{ rent: number; expenses: number }> {
+  const later = await tx.query(`SELECT 1 FROM owner_statements WHERE property_id = $1 AND period_key >= $2 LIMIT 1`, [propertyId, periodKey]);
+  if (later.rows[0]) throw new Error("REPORT_ALREADY_EXISTS");
+  const res = await tx.query<{ rent: string; expenses: string }>(
+    `SELECT
+       COALESCE(SUM(CASE WHEN account_code <> 'rent_collected' THEN 0 WHEN direction = 'credit' THEN amount_paise ELSE -amount_paise END), 0)
+         - (SELECT COALESCE(SUM(gross_rent_collected_paise), 0) FROM owner_statements WHERE property_id = $1) AS rent,
+       COALESCE(SUM(CASE WHEN account_code = 'vendor_payable' AND direction = 'debit' THEN amount_paise ELSE 0 END), 0)
+         - (SELECT COALESCE(SUM(approved_expenses_paise), 0) FROM owner_statements WHERE property_id = $1) AS expenses
+     FROM ledger_entries
+     WHERE property_id = $1 AND effective_date < ($2 || '-01')::date + interval '1 month'`,
+    [propertyId, periodKey]
+  );
+  return { rent: Number(res.rows[0].rent), expenses: Number(res.rows[0].expenses) };
+}
+
 export async function generateOwnerStatement(
   db: DbClient,
   input: {
@@ -393,33 +465,15 @@ export async function generateOwnerStatement(
     ownerPersonId: string;
     periodKey: string;
     managementFeePercent: number;
+    /** Set when the agreement has a fixed monthly fee. It replaces the percentage. */
+    fixedFeePaise?: number;
     actorAccountId: string;
     correlationId: string;
   }
 ): Promise<{ statementId: string; netPayablePaise: number }> {
   return db.transaction(async (tx) => {
-    const rentRes = await tx.query<{ total: string }>(
-      `SELECT COALESCE(SUM(amount_paise), 0)::text AS total
-       FROM ledger_entries
-       WHERE property_id = $1 AND account_code = 'rent_collected' AND direction = 'credit'`,
-      [input.propertyId]
-    );
-    const revRes = await tx.query<{ total: string }>(
-      `SELECT COALESCE(SUM(amount_paise), 0)::text AS total
-       FROM ledger_entries
-       WHERE property_id = $1 AND account_code = 'rent_collected' AND direction = 'debit'`,
-      [input.propertyId]
-    );
-    const expRes = await tx.query<{ total: string }>(
-      `SELECT COALESCE(SUM(amount_paise), 0)::text AS total
-       FROM ledger_entries
-       WHERE property_id = $1 AND account_code = 'vendor_payable' AND direction = 'debit'`,
-      [input.propertyId]
-    );
-
-    const grossRent = Math.max(0, Number(rentRes.rows[0].total) - Number(revRes.rows[0].total));
-    const expenses = Number(expRes.rows[0].total);
-    const fee = Math.round((grossRent * input.managementFeePercent) / 100);
+    const { rent: grossRent, expenses } = await unreportedTotals(tx, input.propertyId, input.periodKey);
+    const fee = input.fixedFeePaise ?? Math.round((grossRent * input.managementFeePercent) / 100);
     const netPayablePaise = grossRent - expenses - fee;
 
     const stRes = await tx.query<{ id: string }>(

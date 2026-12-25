@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { requireAdmin } from "@/lib/session-guard";
-import { acceptApplicationAndReserve, submitApplication } from "@/lib/rentals";
+import { acceptApplicationAndReserve, rejectApplication, submitApplication } from "@/lib/rentals";
+import { limitVisitor } from "@/lib/rate-limit";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const submitSchema = z.object({
@@ -61,10 +62,12 @@ export async function POST(req: Request) {
           correlationId,
         });
       } else {
-        await db.query(
-          `UPDATE applications SET status = 'rejected', decision_reason = $2, decided_by = $3, version = version + 1, updated_at = NOW() WHERE id = $1`,
-          [parsed.data.applicationId, parsed.data.reason ?? "Declined", session.accountId]
-        );
+        await rejectApplication(db, {
+          applicationId: parsed.data.applicationId,
+          reason: parsed.data.reason,
+          decidedByAccountId: session.accountId,
+          correlationId,
+        });
       }
       return NextResponse.json({ ok: true, correlationId });
     }
@@ -75,6 +78,7 @@ export async function POST(req: Request) {
     }
 
     const db = await getDb();
+    await limitVisitor(db, req, { name: "apply", max: 10, minutes: 10 });
     const existing = await db.query<{ id: string }>(
       `SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`,
       [parsed.data.email]
@@ -101,12 +105,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ ...res, applicantPersonId, correlationId }, { status: 201 });
   } catch (err) {
-    if (err instanceof Error && err.message === "RESERVATION_CONFLICT") {
-      return jsonError(new ApiError(409, "RESERVATION_CONFLICT", "Property already has an active accepted reservation."), correlationId);
-    }
-    if (err instanceof Error && err.message === "LISTING_NOT_AVAILABLE") {
-      return jsonError(new ApiError(422, "LISTING_NOT_AVAILABLE", "Listing is not published."), correlationId);
-    }
     return jsonError(err, correlationId);
   }
 }

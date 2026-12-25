@@ -11,7 +11,10 @@ export interface ZohoLeadPayload {
   intent: string;
   source: string;
   locality: string | null;
+  needs?: string | null;
 }
+
+const CRM_TIMEOUT_MS = 10_000;
 
 export interface ZohoCrmAdapter {
   upsertLead(payload: ZohoLeadPayload): Promise<{ externalId: string; externalVersion: string }>;
@@ -73,9 +76,8 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
       client_secret: this.config.clientSecret,
       grant_type: "refresh_token",
     });
-    const res = await fetch(`${accountsBase}/oauth/v2/token?${params.toString()}`, {
-      method: "POST",
-    });
+    // In the body, not the address, so the secrets stay out of server logs.
+    const res = await fetch(`${accountsBase}/oauth/v2/token`, { method: "POST", body: params, signal: AbortSignal.timeout(CRM_TIMEOUT_MS) });
     if (!res.ok) {
       throw new Error(`ZOHO_AUTH_ERROR: HTTP ${res.status}`);
     }
@@ -91,6 +93,7 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
     const apiBase = this.config.apiDomain ?? "https://www.zohoapis.in";
     const res = await fetch(`${apiBase}/crm/v8/Leads/upsert`, {
       method: "POST",
+      signal: AbortSignal.timeout(CRM_TIMEOUT_MS),
       headers: {
         Authorization: `Zoho-oauthtoken ${accessToken}`,
         "Content-Type": "application/json",
@@ -102,7 +105,7 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
             Email: payload.email ?? undefined,
             Phone: payload.phone ?? undefined,
             Lead_Source: payload.source,
-            Description: `Intent: ${payload.intent} | Locality: ${payload.locality ?? "Joka"} | LocalID: ${payload.localLeadId}`,
+            Description: `Intent: ${payload.intent} | Locality: ${payload.locality ?? "Joka"} ${payload.needs ? ` | Wants: ${payload.needs}` : ""} | LocalID: ${payload.localLeadId}`,
           },
         ],
         duplicate_check_fields: payload.email ? ["Email"] : ["Phone"],
@@ -126,6 +129,10 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
   }
 }
 
+export function crmIsConnected(): boolean {
+  return Boolean(process.env.ZOHO_CLIENT_ID && process.env.ZOHO_CLIENT_SECRET && process.env.ZOHO_REFRESH_TOKEN);
+}
+
 export function createZohoAdapterFromEnv(): { adapter: ZohoCrmAdapter; mode: "live" | "mock" } {
   const clientId = process.env.ZOHO_CLIENT_ID;
   const clientSecret = process.env.ZOHO_CLIENT_SECRET;
@@ -143,9 +150,7 @@ export function createZohoAdapterFromEnv(): { adapter: ZohoCrmAdapter; mode: "li
     };
   }
   if (process.env.IPM_ENV === "production") {
-    throw new Error(
-      "ZOHO_CREDENTIALS_MISSING_IN_PRODUCTION: Live Zoho CRM credentials are required when IPM_ENV=production."
-    );
+    throw new Error("ZOHO_CREDENTIALS_MISSING_IN_PRODUCTION");
   }
   return { adapter: new MockZohoCrmAdapter(), mode: "mock" };
 }
@@ -167,6 +172,10 @@ export function createZohoLeadSyncHandler(db: DbClient, adapter: ZohoCrmAdapter)
       intent: p.intent,
       source: p.source,
       locality: p.locality ?? null,
+      needs: p.needs ?? null,
+    }).catch(async (err: unknown) => {
+      await db.query(`UPDATE leads SET crm_sync_status = 'failed', updated_at = NOW() WHERE id = $1`, [event.entity_id]);
+      throw err;
     });
 
     await db.transaction(async (tx) => {

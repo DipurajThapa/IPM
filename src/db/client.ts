@@ -112,17 +112,18 @@ export async function createDbClient(options?: { dataDir?: string; databaseUrl?:
   return new PGliteAdapter(pglite);
 }
 
-let singletonDbPromise: Promise<DbClient> | null = null;
+// Kept on globalThis because Next.js can load this file more than once, and the local database allows only one connection.
+const shared = globalThis as typeof globalThis & { ipmDb?: Promise<DbClient> };
 
 export async function getDb(): Promise<DbClient> {
-  if (!singletonDbPromise) {
-    singletonDbPromise = (async () => {
+  if (!shared.ipmDb) {
+    shared.ipmDb = (async () => {
       const db = await createDbClient();
       await runMigrations(db);
       return db;
     })();
   }
-  return singletonDbPromise;
+  return shared.ipmDb;
 }
 
 export async function runMigrations(

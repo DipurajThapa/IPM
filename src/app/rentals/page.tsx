@@ -1,187 +1,104 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { MapPin, Search } from "lucide-react";
-import { StatePanel } from "@/components/ui/StatePanel";
+import { EnquiryForm } from "@/components/forms/EnquiryForm";
+import { ListingCard } from "@/components/rentals/ListingCard";
+import { RentalSearch, type RentalQuery } from "@/components/rentals/RentalSearch";
+import { FaqList } from "@/components/ui/FaqList";
+import { COMPLEXES, RENTER_MESSAGE, SITE, whatsappLink } from "@/config/site";
+import { RENTER_FAQS } from "@/content/faqs";
+import { AMENITY_KEYS } from "@/config/amenities";
+import { getDb } from "@/db/client";
+import { getPublicListings } from "@/lib/rentals";
 
-interface PublicListing {
-  listing_id: string;
-  public_slug: string;
-  headline: string;
-  description: string;
-  monthly_rent_paise: string | number;
-  security_deposit_paise: string | number;
-  available_from: string;
-  complex_name: string;
-  locality: string;
-  city: string;
-  bhk: number;
-  carpet_area_sqft: number | null;
-  furnishing: string;
+export const metadata: Metadata = {
+  title: "Flats for rent in Joka, Kolkata",
+  description: "See flats for rent in Joka with the rent and deposit shown. Visit with someone from Ibhan before you pay anything.",
+};
+
+const FURNISHING_VALUES = ["unfurnished", "semi_furnished", "fully_furnished"];
+
+function positiveInt(value: string | undefined): number | undefined {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 && n <= 10_000_000 ? n : undefined;
 }
 
-export default function RentalsPage() {
-  const [listings, setListings] = useState<PublicListing[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [locality, setLocality] = useState("");
-  const [bhk, setBhk] = useState("");
+/** The address bar is open to anyone, so anything we do not know is left out. */
+function readFilters(q: RentalQuery) {
+  const maxRent = positiveInt(q.maxRentInr);
+  const has = [q.has ?? []].flat();
+  const amenities = AMENITY_KEYS.filter((k) => has.includes(k));
+  const freeBy = typeof q.freeBy === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.freeBy) && !Number.isNaN(Date.parse(q.freeBy)) ? q.freeBy : undefined;
+  return {
+    bhk: positiveInt(q.bhk),
+    maxRentPaise: maxRent ? maxRent * 100 : undefined,
+    furnishing: FURNISHING_VALUES.includes(q.furnishing ?? "") ? q.furnishing : undefined,
+    locality: COMPLEXES.find((c) => c === q.complex),
+    amenities: amenities.length ? amenities : undefined,
+    freeBy,
+  };
+}
 
-  async function fetchListings() {
-    setLoading(true);
-    setError("");
-    try {
-      const qs = new URLSearchParams();
-      if (locality.trim()) qs.set("locality", locality.trim());
-      if (bhk) qs.set("bhk", bhk);
-      const res = await fetch(`/api/v1/listings?${qs.toString()}`);
-      if (!res.ok) throw new Error("Failed to load listings");
-      const data = await res.json();
-      setListings(data.listings ?? []);
-    } catch {
-      setError("Unable to load rental listings right now.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/listings")
-      .then(async (res) => {
-        if (!active) return;
-        if (!res.ok) throw new Error("Failed to load listings");
-        const data = await res.json();
-        setListings(data.listings ?? []);
-      })
-      .catch(() => {
-        if (active) setError("Unable to load rental listings right now.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+export default async function RentalsPage({ searchParams }: { searchParams: Promise<RentalQuery> }) {
+  const search = await searchParams;
+  const filters = readFilters(search);
+  const listings = await getPublicListings(await getDb(), { ...filters, sort: search.sort === "rent" ? "rent" : "date" });
+  const filtered = Object.values(filters).some((v) => v !== undefined);
+  const one = listings.length === 1;
+  const count = `${listings.length} ${one ? "flat" : "flats"} ${filtered ? (one ? "matches your search" : "match your search") : "free to rent"}`;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#5C635A]">
-            Verified Inventory
+    <>
+      <section className="bg-pine text-white">
+        <div className="mx-auto max-w-[1240px] px-4 pb-10 pt-12 sm:px-6 lg:pt-16">
+          <h1 className="text-4xl font-bold leading-[1.08] lg:text-6xl">Available rentals in Joka</h1>
+          <p className="mt-4 max-w-[56ch] text-lg text-white/80">
+            Ibhan has been inside every flat on this page. You see the rent and deposit now, and visit before you pay
+            anything.
           </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
-            Available Rentals in Joka, Kolkata
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            All apartments pass readiness inspection before listing. Exact unit numbers are shared
-            only at confirmed viewings.
-          </p>
+          <div className="mt-8"><RentalSearch values={search} full /></div>
         </div>
+      </section>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void fetchListings();
-          }}
-          className="flex flex-wrap items-center gap-3"
-        >
-          <input
-            type="text"
-            value={locality}
-            onChange={(e) => setLocality(e.target.value)}
-            placeholder="Locality (e.g. Joka)"
-            aria-label="Filter by locality"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#262924] focus:outline-none"
-          />
-          <select
-            value={bhk}
-            onChange={(e) => setBhk(e.target.value)}
-            aria-label="Filter by BHK"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#262924] focus:outline-none"
-          >
-            <option value="">Any BHK</option>
-            <option value="1">1 BHK</option>
-            <option value="2">2 BHK</option>
-            <option value="3">3 BHK</option>
-          </select>
-          <button
-            type="submit"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-[#F5F3EE] hover:bg-[#373B34]"
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-            Filter
-          </button>
-        </form>
-      </div>
-
-      <div className="mt-8">
-        {loading ? (
-          <StatePanel state="loading" title="Loading Verified Rentals" />
-        ) : error ? (
-          <StatePanel state="error" title="Could Not Load Rentals" description={error} />
-        ) : listings.length === 0 ? (
-          <StatePanel
-            state="empty"
-            title="No Approved Rentals Currently Published"
-            description="New apartments are published after readiness inspection and owner sign-off. Submit a tenant enquiry to be notified."
-            action={
-              <Link
-                href="/contact"
-                className="inline-flex min-h-[44px] items-center rounded-lg bg-[#262924] px-4 py-2 text-sm font-semibold text-[#F5F3EE]"
-              >
-                Register tenant interest
-              </Link>
-            }
-          />
+      <section className="mx-auto max-w-[1240px] px-4 py-12 sm:px-6 lg:py-16">
+        {listings.length > 0 ? (
+          <>
+            <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className="text-2xl font-bold">{count}</h2>
+              {filtered ? <Link href="/rentals" className="font-semibold text-pine underline underline-offset-4">Clear the search</Link> : null}
+            </div>
+            <div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+              {listings.map((listing) => <ListingCard key={listing.listing_id} listing={listing} />)}
+            </div>
+          </>
         ) : (
-          <div className="grid gap-6 md:grid-cols-3">
-            {listings.map((item) => (
-              <article
-                key={item.listing_id}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                      FOR RENT
-                    </span>
-                    <span className="text-xs font-medium text-slate-500">
-                      {item.bhk} BHK · {item.furnishing.replace("_", " ")}
-                    </span>
-                  </div>
-                  <h2 className="mt-3 text-lg font-bold text-slate-900">{item.headline}</h2>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-600">
-                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                    {item.complex_name}, {item.locality}, {item.city}
-                  </p>
-                  <p className="mt-3 line-clamp-2 text-sm text-slate-600">{item.description}</p>
-                </div>
-                <div className="mt-5 border-t border-slate-100 pt-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-lg font-bold text-[#262924]">
-                      ₹{(Number(item.monthly_rent_paise) / 100).toLocaleString("en-IN")}
-                      <span className="text-xs font-normal text-slate-500">/mo</span>
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Deposit: ₹{(Number(item.security_deposit_paise) / 100).toLocaleString("en-IN")}
-                    </p>
-                  </div>
-                  <Link
-                    href={`/rentals/${item.public_slug}`}
-                    className="rounded-lg border border-[#262924] px-3 py-1.5 text-xs font-semibold text-[#262924] hover:bg-[#262924] hover:text-white"
-                  >
-                    View &amp; Apply
-                  </Link>
-                </div>
-              </article>
-            ))}
+          <div className="max-w-[60ch]">
+            <h2 className="text-3xl font-bold">{filtered ? "No flat matches that search" : "No flat is free this week"}</h2>
+            <p className="mt-3 text-lg text-muted">
+              Fill in the form below and we will call you when a flat like that comes to us. You can also{" "}
+              <a href={whatsappLink(RENTER_MESSAGE)} className="font-semibold text-pine underline underline-offset-4">send a WhatsApp</a>{" "}
+              or call <a href={SITE.phoneHref} className="font-semibold text-pine underline underline-offset-4">{SITE.phoneDisplay}</a>.
+              {filtered ? <> <Link href="/rentals" className="font-semibold text-pine underline underline-offset-4">See every flat instead.</Link></> : null}
+            </p>
           </div>
         )}
-      </div>
-    </div>
+      </section>
+
+      <section id="tell-us" className="scroll-mt-20 bg-leaf">
+        <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:gap-20 lg:py-24">
+          <div>
+            <h2 className="text-4xl font-bold leading-[1.1]">Renting through Ibhan</h2>
+            <div className="mt-8"><FaqList items={RENTER_FAQS} /></div>
+          </div>
+          <EnquiryForm
+            source="website_tenant"
+            intent="tenant_enquiry"
+            title="Tell us what you need"
+            subtitle="We call you when a flat like this is free. It costs nothing to ask."
+            notesLabel="Anything else"
+            notesPlaceholder="For a family of three, with a balcony and a parking space"
+          />
+        </div>
+      </section>
+    </>
   );
 }

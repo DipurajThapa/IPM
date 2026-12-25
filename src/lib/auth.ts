@@ -2,6 +2,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "./audit";
+import { startLogin } from "./rate-limit";
 
 export type Role =
   | "visitor"
@@ -33,7 +34,7 @@ export function generateOpaqueToken(): string {
 }
 
 export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 10);
+  return bcrypt.hash(password, 12);
 }
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
@@ -108,7 +109,7 @@ export async function createPersonAndInvitation(
 export async function acceptInvitation(
   db: DbClient,
   input: { rawToken: string; password: string; correlationId: string }
-): Promise<{ accountId: string; personId: string; role: Role }> {
+): Promise<{ accountId: string; personId: string; role: Role; email: string }> {
   const tokenHash = hashToken(input.rawToken);
   const passwordHash = await hashPassword(input.password);
 
@@ -147,6 +148,8 @@ export async function acceptInvitation(
         `UPDATE accounts SET password_hash = $2, status = 'active', updated_at = NOW(), version = version + 1 WHERE id = $1`,
         [accountId, passwordHash]
       );
+      // The link also serves as a password reset, so anyone still signed in with the old password is signed out.
+      await tx.query(`UPDATE sessions SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL`, [accountId]);
     } else {
       const acc = await tx.query<{ id: string }>(
         `INSERT INTO accounts (person_id, email, password_hash, status) VALUES ($1, $2, $3, 'active') RETURNING id`,
@@ -157,7 +160,12 @@ export async function acceptInvitation(
 
     await tx.query(
       `INSERT INTO role_grants (account_id, role, scope_type, scope_id)
-       VALUES ($1, $2, $3, $4)`,
+       SELECT $1::uuid, $2::text, $3::text, $4::uuid
+       WHERE NOT EXISTS (
+         SELECT 1 FROM role_grants
+         WHERE account_id = $1::uuid AND role = $2::text AND scope_type = $3::text
+           AND scope_id IS NOT DISTINCT FROM $4::uuid AND revoked_at IS NULL
+       )`,
       [accountId, inv.role, inv.scope_type, inv.scope_id]
     );
 
@@ -172,7 +180,7 @@ export async function acceptInvitation(
       correlationId: input.correlationId,
     });
 
-    return { accountId, personId: inv.person_id, role: inv.role };
+    return { accountId, personId: inv.person_id, role: inv.role, email: inv.email };
   });
 }
 
@@ -180,6 +188,9 @@ export async function authenticateWithPassword(
   db: DbClient,
   input: { email: string; password: string; ipAddress?: string; userAgent?: string; correlationId: string }
 ): Promise<{ sessionToken: string; accountId: string; personId: string }> {
+  const emailHash = hashToken(input.email.trim().toLowerCase());
+  const attempt = await startLogin(db, emailHash, input.ipAddress);
+
   const accRes = await db.query<{
     id: string;
     person_id: string;
@@ -191,14 +202,17 @@ export async function authenticateWithPassword(
   );
 
   const acc = accRes.rows[0];
-  if (!acc || acc.status !== "active") {
-    throw new Error("INVALID_CREDENTIALS");
-  }
-
-  const ok = await verifyPassword(input.password, acc.password_hash);
+  const ok = acc?.status === "active" && (await verifyPassword(input.password, acc.password_hash));
   if (!ok) {
+    await recordAudit(db, {
+      entityType: "session",
+      action: "auth.login_failed",
+      correlationId: input.correlationId,
+      metadata: { emailHash },
+    });
     throw new Error("INVALID_CREDENTIALS");
   }
+  await attempt.succeeded();
 
   const sessionToken = generateOpaqueToken();
   const tokenHash = hashToken(sessionToken);

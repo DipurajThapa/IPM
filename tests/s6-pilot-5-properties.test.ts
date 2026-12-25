@@ -241,8 +241,8 @@ describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => 
       });
       const { listingId } = await createListingDraft(db, {
         propertyId: props[idx],
-        publicSlug: `joka-greens-unit-${idx + 1}`,
-        headline: `Verified Flat #${idx + 1} in Joka Greens`,
+        publicSlug: `joka-greens-home-${idx + 1}`,
+        headline: `Verified 2 BHK in Joka Greens, choice ${idx + 1}`,
         description: "Ready for family occupancy.",
         monthlyRentPaise: 2000000,
         securityDepositPaise: 4000000,

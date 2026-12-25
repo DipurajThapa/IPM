@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { authenticateWithPassword } from "@/lib/auth";
+import { clientAddress } from "@/lib/rate-limit";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const loginSchema = z.object({
@@ -20,10 +21,7 @@ export async function POST(req: Request) {
     }
 
     const db = await getDb();
-    const ipAddress =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      req.headers.get("x-real-ip") ??
-      undefined;
+    const ipAddress = clientAddress(req);
     const userAgent = req.headers.get("user-agent") ?? undefined;
 
     const result = await authenticateWithPassword(db, {

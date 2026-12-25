@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
-import { StatePanel } from "@/components/ui/StatePanel";
+import { useState } from "react";
+import { submitLead } from "@/components/forms/lead";
+import { optional, text } from "@/components/kit/api";
+import { Field, Pick, Words } from "@/components/kit/ui";
+import { SITE } from "@/config/site";
 
 interface EnquiryFormProps {
   source: "website_owner" | "website_tenant" | "website_vendor" | "website_contact";
@@ -9,194 +12,72 @@ interface EnquiryFormProps {
   title: string;
   subtitle: string;
   showPropertySummary?: boolean;
+  notesLabel?: string;
+  notesPlaceholder?: string;
 }
 
-export function EnquiryForm({
-  source,
-  intent,
-  title,
-  subtitle,
-  showPropertySummary = false,
-}: EnquiryFormProps) {
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [locality, setLocality] = useState("Joka, Kolkata");
-  const [propertySummary, setPropertySummary] = useState("");
-  const [notes, setNotes] = useState("");
-  const [consentGiven, setConsentGiven] = useState(false);
-  const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
-  const [errorMsg, setErrorMsg] = useState("");
-  const [leadId, setLeadId] = useState("");
+function readNeeds(d: FormData) {
+  return { bhk: Number(d.get("bhk")) || undefined, maxRentInr: Math.round(Number(d.get("budget"))) || undefined, moveIn: optional(d, "moveIn"), place: optional(d, "locality") };
+}
+
+const NeedFields = () => (
+  <>
+    <Pick label="Size" name="bhk" options={[["", "Any size"], ...[1, 2, 3, 4].map((n) => [n, `${n} BHK`] as const)]} />
+    <Field label="Rent up to, ₹ a month" name="budget" type="number" min={1000} max={10_000_000} placeholder="22000" />
+    <Field label="Move-in date" name="moveIn" type="date" />
+  </>
+);
+
+export function EnquiryForm({ source, intent, title, subtitle, showPropertySummary, notesLabel = "Notes", notesPlaceholder = "When is a good time to call? Anything else we should know?" }: EnquiryFormProps) {
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const renter = intent === "tenant_enquiry";
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setStatus("submitting");
-    setErrorMsg("");
-
-    try {
-      const res = await fetch("/api/v1/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idempotencyKey,
-          source,
-          intent,
-          fullName,
-          email: email || null,
-          phone: phone || null,
-          locality: locality || null,
-          propertySummary: showPropertySummary ? propertySummary || null : null,
-          notes: notes || null,
-          consentGiven,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus("error");
-        setErrorMsg(data?.error?.message ?? "Unable to submit your enquiry.");
-        return;
-      }
-      setLeadId(data.leadId);
-      setStatus("success");
-    } catch {
-      setStatus("error");
-      setErrorMsg("Network error. Please try again.");
-    }
+    const d = new FormData(e.currentTarget);
+    setSending(true);
+    setError("");
+    const result = await submitLead({
+      idempotencyKey, source, intent, fullName: text(d, "fullName"), email: text(d, "email") || null, phone: text(d, "phone") || null,
+      locality: text(d, "locality") || null, propertySummary: text(d, "propertySummary") || null, notes: text(d, "notes") || null,
+      needs: renter ? readNeeds(d) : undefined, consentGiven: d.get("consent") === "on",
+    });
+    setSending(false);
+    if (result.ok) setSent(true);
+    else setError(result.message);
   }
 
-  if (status === "success") {
+  if (sent) {
     return (
-      <StatePanel
-        state="success"
-        title="Enquiry Received"
-        description={`Reference ID: ${leadId}. Our Joka operations desk will review and reach out shortly.`}
-      />
+      <div role="status" className="self-start rounded-lg border border-line bg-white p-6 sm:p-9">
+        <h2 className="text-2xl font-bold">Enquiry Received</h2>
+        <p className="mt-2">We will call you during office hours, {SITE.hours}.</p>
+      </div>
     );
   }
-
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-xl border border-[#DDD9D0] bg-[#FFFFFF] p-6 shadow-[0_1px_2px_rgba(38,41,36,0.05)] sm:p-8"
-      noValidate
-    >
-      <h2 className="text-xl font-semibold text-[#262924]">{title}</h2>
-      <p className="mt-1 text-sm text-[#5C635A]">{subtitle}</p>
-
-      {status === "error" ? (
-        <div className="mt-4">
-          <StatePanel state="error" title="Submission Failed" description={errorMsg} />
-        </div>
-      ) : null}
-
+    <form onSubmit={send} noValidate className="self-start rounded-lg border border-line bg-white p-6 sm:p-9">
+      <h2 className="text-2xl font-bold">{title}</h2>
+      <p className="mt-2 text-muted">{subtitle}</p>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label htmlFor="fullName" className="block text-sm font-medium text-slate-800">
-            Full Name <span className="text-red-600">*</span>
-          </label>
-          <input
-            id="fullName"
-            required
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
-            placeholder="e.g., Anirban Chatterjee"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="email" className="block text-sm font-medium text-slate-800">
-            Email Address
-          </label>
-          <input
-            id="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
-            placeholder="name@example.com"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="phone" className="block text-sm font-medium text-slate-800">
-            Phone Number
-          </label>
-          <input
-            id="phone"
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
-            placeholder="+91 98XXXXXXXX"
-          />
-        </div>
-
-        <div className="sm:col-span-2">
-          <label htmlFor="locality" className="block text-sm font-medium text-slate-800">
-            Locality / Complex
-          </label>
-          <input
-            id="locality"
-            value={locality}
-            onChange={(e) => setLocality(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
-          />
-        </div>
-
-        {showPropertySummary ? (
-          <div className="sm:col-span-2">
-            <label htmlFor="propertySummary" className="block text-sm font-medium text-slate-800">
-              Apartment Summary (BHK, Complex, Current Status)
-            </label>
-            <input
-              id="propertySummary"
-              value={propertySummary}
-              onChange={(e) => setPropertySummary(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
-              placeholder="e.g., 2 BHK semi-furnished, vacant"
-            />
-          </div>
-        ) : null}
-
-        <div className="sm:col-span-2">
-          <label htmlFor="notes" className="block text-sm font-medium text-slate-800">
-            Notes
-          </label>
-          <textarea
-            id="notes"
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#262924] focus:outline-none focus:ring-1 focus:ring-[#262924]"
-            placeholder="Share preferred callback time or specific requirements."
-          />
-        </div>
-
-        <div className="sm:col-span-2 flex items-start gap-2.5">
-          <input
-            id="consent"
-            type="checkbox"
-            checked={consentGiven}
-            onChange={(e) => setConsentGiven(e.target.checked)}
-            className="mt-1 h-4 w-4 rounded border-slate-300 text-[#262924] focus:ring-[#262924]"
-          />
-          <label htmlFor="consent" className="text-xs leading-relaxed text-slate-600">
-            I consent to Ibhan Property Management storing my contact details and enquiry for
-            service qualification in accordance with the Privacy Policy.
-          </label>
-        </div>
+        <Field label="Your name" name="fullName" id="fullName" required autoComplete="name" className="sm:col-span-2" />
+        <Field label="Phone or WhatsApp" name="phone" id="phone" type="tel" autoComplete="tel" placeholder="+91" />
+        <Field label="Email" name="email" id="email" type="email" autoComplete="email" placeholder="name@example.com" />
+        {renter ? <NeedFields /> : null}
+        <Field label="Complex or area" name="locality" id="locality" defaultValue="Joka, Kolkata" className={renter ? "" : "sm:col-span-2"} />
+        {showPropertySummary ? <Field label="About the flat" name="propertySummary" id="propertySummary" placeholder="2 BHK, semi-furnished, empty since March" className="sm:col-span-2" /> : null}
+        <Words label={notesLabel} name="notes" id="notes" placeholder={notesPlaceholder} className="sm:col-span-2" />
+        <label className="flex items-start gap-2.5 text-sm text-muted sm:col-span-2">
+          <input id="consent" name="consent" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-roof" />
+          Ibhan may store these details and contact me about this enquiry.
+        </label>
       </div>
-
-      <button
-        type="submit"
-        disabled={status === "submitting"}
-        className="mt-6 min-h-[44px] w-full rounded-lg bg-[#D4943A] px-5 py-2.5 text-sm font-semibold text-[#1E211D] shadow-sm transition-colors duration-150 hover:bg-[#C0822D] disabled:opacity-60"
-      >
-        {status === "submitting" ? "Sending..." : "Send request"}
+      {error ? <div role="alert" className="mt-5 rounded-md bg-[#F8ECEB] px-4 py-3 text-[#92352C]"><p className="font-bold">Submission Failed</p><p>{error}</p></div> : null}
+      <button type="submit" disabled={sending} className="mt-6 min-h-[52px] w-full rounded-md bg-brass px-5 text-base font-semibold text-ink hover:bg-brass-dark disabled:opacity-60">
+        {sending ? "Sending" : "Send request"}
       </button>
     </form>
   );

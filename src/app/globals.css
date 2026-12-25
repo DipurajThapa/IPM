@@ -30,65 +30,12 @@
   font-style: normal;
   font-display: swap;
 }
-@font-face {
-  font-family: "Inter";
-  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/inter-latin-400-normal.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/inter-latin-500-normal.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/inter-latin-600-normal.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
 
 :root {
-  --ibhan-primary: #262924;
   --ibhan-secondary: #5B7186;
-  --ibhan-secondary-dark: #3D5266;
-  --ibhan-accent: #D4943A;
-  --ibhan-accent-hover: #C0822D;
-  --surface-canvas: #F5F3EE;
-  --surface-card: #FFFFFF;
-  --surface-subtle: #EAE6DD;
+  --surface-canvas: #FFFFFF;
   --text-primary: #1E211D;
-  --text-secondary: #5C635A;
-  --text-on-dark: #F5F3EE;
-  --text-on-dark-secondary: #B8BDB3;
-  --border-subtle: #DDD9D0;
-  --border-strong: #767D73;
-  --status-success: #3D7A5A;
-  --status-warning: #C9822B;
-  --status-error: #B5453A;
-  --status-info: #4E6E78;
-  --status-success-text: #2F6248;
-  --status-warning-text: #7A4B0E;
-  --status-error-text: #92352C;
-  --status-info-text: #3C5760;
-  --tint-success: #ECF2EE;
-  --tint-warning: #FAF2EA;
-  --tint-error: #F8ECEB;
-  --tint-info: #EDF0F2;
-  --tint-slate: #EEF1F4;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-pill: 9999px;
-  --shadow-sm: 0 1px 2px rgba(38,41,36,.05);
-  --shadow-md: 0 6px 16px rgba(38,41,36,.08);
-  --motion-fast: 150ms ease-out;
-  --motion-base: 200ms ease-out;
-  --font-text: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-figures: 'Inter', 'Plus Jakarta Sans', sans-serif;
+  --font-text: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 body {
@@ -99,11 +46,6 @@ body {
   line-height: 1.6;
 }
 
-.font-figures {
-  font-family: var(--font-figures);
-  font-variant-numeric: tabular-nums;
-}
-
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -111,4 +53,31 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--ibhan-secondary);
   outline-offset: 2px;
+}
+
+a[href^="tel:"] {
+  white-space: nowrap;
+}
+
+h1, h2 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+/* The house from the logo: a photo under a green pitched roof. */
+.gable-photo {
+  clip-path: polygon(5% 27%, 50% 5.4%, 95% 27%, 95% 100%, 5% 100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Room for the fixed call bar on phones. */
+@media (max-width: 1023px) {
+  body:has(.contact-bar) {
+    padding-bottom: 68px;
+  }
 }

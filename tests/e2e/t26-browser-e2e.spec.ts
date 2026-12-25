@@ -1,4 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, email: string, password: string, opens?: string) {
+  await page.context().clearCookies();
+  await page.goto("/account");
+  await page.fill("#login-email", email);
+  await page.fill("#login-password", password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  if (opens) await page.waitForURL(`**${opens}`);
+}
 
 test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Portals", () => {
   test("Public pages, responsive nav, Ibhan brand assets, and validation states", async ({ page }) => {
@@ -14,7 +23,7 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
     await page.goto("/");
 
     // F01 & F57: Verify Ibhan headline & NO Sales tab
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Your property. Our responsibility.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Let Ibhan manage it");
     await expect(page.getByRole("link", { name: /^Sales$/i })).toHaveCount(0);
 
     // Verify new header navigation links & redesigned homepage sections
@@ -22,12 +31,22 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
       await expect(page.getByRole("link", { name: label }).first()).toBeVisible();
     }
     await expect(page.getByRole("heading", { name: "Let us manage your property" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Residential complexes we serve/i })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Rental Seekers" })).toBeVisible();
-    await page.getByRole("tab", { name: "Rental Seekers" }).click();
-    await expect(page.getByText("Schedule property visits")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Looking for a flat to rent in Joka?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Flats you can rent now" })).toBeVisible();
+    await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_logo_light\.svg/);
 
-    // Verify supplied SVG wordmark & all 3 Nano Banana photographs loaded cleanly
+    // Owner request: message when empty, reference when sent
+    await page.getByRole("button", { name: "Ask Ibhan to manage my flat" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Enter your name" })).toBeVisible();
+    await page.getByLabel("Your name").fill("Playwright Home Owner");
+    await page.getByLabel("Phone or WhatsApp").fill("+91 90000 00001");
+    await page.getByLabel(/Ibhan may store/).check();
+    await page.getByRole("button", { name: "Ask Ibhan to manage my flat" }).click();
+    await expect(page.getByRole("heading", { name: "Ibhan has your request" })).toBeVisible();
+
+    // Every logo and photo loads (scroll first, because lower photos load late)
+    for (const img of await page.locator("img").all()) await img.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete));
     const imgStatuses = await page.evaluate(() =>
       Array.from(document.querySelectorAll("img")).map((img) => ({
         src: img.getAttribute("src"),
@@ -67,7 +86,7 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
 
     // /rentals (F14), /about, /blog, /register
     await page.goto("/rentals");
-    await expect(page.getByRole("heading", { name: /Available Rentals/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Available Rentals/i, level: 1 })).toBeVisible();
     await page.goto("/about");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Joka");
     await page.goto("/blog");
@@ -78,60 +97,140 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
     // Unauthenticated portal guards (/admin, /owner, /tenant, /vendor)
     for (const route of ["/admin", "/owner", "/tenant", "/vendor"]) {
       await page.goto(route);
-      await expect(page.getByText("Sign In Required")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Sign in first" })).toBeVisible();
     }
 
     expect(consoleErrors).toEqual([]);
   });
 
   test("Cross-role authenticated portal journeys: Admin, Owner, Tenant, and Vendor", async ({ page }) => {
-    const signIn = async (email: string, password: string) => {
-      await page.goto("/account");
-      const signOutBtn = page.getByRole("button", { name: "Sign Out" });
-      const emailInput = page.locator("#login-email");
-      await Promise.race([
-        signOutBtn.waitFor({ state: "visible" }),
-        emailInput.waitFor({ state: "visible" }),
-      ]);
-      if (await signOutBtn.isVisible()) {
-        await signOutBtn.click();
-        await emailInput.waitFor({ state: "visible" });
-      }
-      await emailInput.fill(email);
-      await page.fill("#login-password", password);
-      await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page.getByText("Active Role Grants")).toBeVisible();
-    };
+    // Wrong password: a plain message, still on the page
+    await signIn(page, "e2e-admin@ipm.local", "not-the-password");
+    await expect(page.getByRole("alert").filter({ hasText: /password/i })).toBeVisible();
 
-    // 1. Admin Console (F44, F49, F50)
-    await signIn("e2e-admin@ipm.local", "E2eAdminPassword!123");
-    await page.goto("/admin");
-    await expect(page.getByRole("heading", { name: "IPM Operator Console" })).toBeVisible();
-    await page.getByRole("button", { name: "Process / Replay Outbox" }).click();
-    await expect(page.getByText("Outbox batch processed.")).toBeVisible();
-    await page.getByRole("button", { name: /Preventive & Rules/i }).click();
-    await page.getByRole("button", { name: "Save Default SLA Rule" }).click();
-    await expect(page.getByText("SLA rule version saved.")).toBeVisible();
-
-    // 2. Owner Portal (F26)
-    await signIn("e2e-owner@ipm.local", "E2eOwnerPassword!123");
+    // 1. Staff desk (F44, F49, F50)
+    await signIn(page, "e2e-admin@ipm.local", "E2eAdminPassword!123", "/admin");
+    await expect(page.getByRole("heading", { name: "Staff desk", level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Send waiting items now" }).click();
+    await expect(page.getByRole("button", { name: "Send waiting items now" })).toBeEnabled();
+    await page.getByRole("button", { name: "Save these hours" }).click();
+    await expect(page.getByText("Hours saved.")).toBeVisible();
     await page.goto("/owner");
-    await expect(page.getByRole("heading", { name: "Owner Portal" })).toBeVisible();
-    await expect(page.getByText("E2E Residency").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "This page is not for your login" })).toBeVisible();
 
-    // 3. Tenant Portal (F25) + submit maintenance request
-    await signIn("e2e-tenant@ipm.local", "E2eTenantPassword!123");
-    await page.goto("/tenant");
-    await expect(page.getByRole("heading", { name: "Tenant Portal" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "2027-01" })).toBeVisible();
-    await page.getByPlaceholder("Describe the issue...").fill("Bathroom faucet dripping");
-    await page.getByRole("button", { name: "Send request" }).click();
-    await expect(page.getByText(/Service request logged/i)).toBeVisible();
+    // 2. Owner (F26)
+    await signIn(page, "e2e-owner@ipm.local", "E2eOwnerPassword!123", "/owner");
+    await expect(page.getByRole("heading", { name: "Your flat", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "B-101, E2E Residency" })).toBeVisible();
 
-    // 4. Vendor Portal (F35 / F36)
-    await signIn("e2e-vendor@ipm.local", "E2eVendorPassword!123");
-    await page.goto("/vendor");
-    await expect(page.getByRole("heading", { name: /Vendor/i })).toBeVisible();
+    // 3. Tenant (F25), with a repair request
+    await signIn(page, "e2e-tenant@ipm.local", "E2eTenantPassword!123", "/tenant");
+    await expect(page.getByRole("heading", { name: "Your home", level: 1 })).toBeVisible();
+    await expect(page.getByText("January 2027").first()).toBeVisible();
+    await page.getByLabel("What is wrong").fill("Bathroom faucet dripping");
+    await page.getByRole("button", { name: "Send to Ibhan" }).click();
+    await expect(page.getByText("We have it. You can follow it on this page.")).toBeVisible();
+
+    // 4. Repairer (F35 / F36)
+    await signIn(page, "e2e-vendor@ipm.local", "E2eVendorPassword!123", "/vendor");
+    await expect(page.getByRole("heading", { name: "Your jobs" })).toBeVisible();
     await expect(page.getByText("E2E Plumbing Fix")).toBeVisible();
+  });
+
+  test("Staff list a flat; a renter finds it, books, moves and cancels a visit on a phone", async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    const run = Date.now().toString(36);
+    const complex = `Visit Test ${run}`;
+    await signIn(page, "e2e-admin@ipm.local", "E2eAdminPassword!123", "/admin");
+    await page.getByRole("button", { name: "Flats", exact: true }).click();
+    await page.getByText("Add a flat on its own").click();
+    const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Add the flat" }) });
+    await add.locator('select[name="complexId"]').selectOption("new");
+    await add.getByLabel("Name of the complex").fill(complex);
+    await add.getByLabel("Its address").fill("Joka, Kolkata");
+    await add.getByLabel("Unit number").fill("Q-909");
+    await add.getByRole("button", { name: "Add the flat" }).click();
+    await expect(page.getByRole("heading", { name: `Q-909, ${complex}` })).toBeVisible();
+
+    await page.getByLabel("What you saw").fill("Clean and dry. All taps run.");
+    await page.getByRole("button", { name: "Save the visit" }).click();
+    await expect(page.getByText("Visit saved.")).toBeVisible();
+
+    // The unit number is refused, then the draft is saved with a photo
+    const write = page.locator("form").filter({ has: page.getByRole("button", { name: "Save as a draft" }) });
+    await write.getByLabel("Headline").fill("Quiet home in Q-909");
+    await write.getByLabel("About the flat").fill("Two rooms that face the garden, with morning light.");
+    await write.getByLabel("Rent a month, ₹").fill("21000");
+    await write.getByLabel("Deposit, ₹").fill("42000");
+    await write.getByLabel("Lift").check();
+    await write.getByLabel("Photos of this flat").setInputFiles("public/images/vacant-flat.webp");
+    await write.getByRole("button", { name: "Save as a draft" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "unit number" })).toBeVisible();
+    await write.getByLabel("Headline").fill(`Quiet home ${run}`);
+    await write.getByRole("button", { name: "Save as a draft" }).click();
+    await page.getByText("Photos (1)").click();
+    await expect(page.getByRole("img", { name: "Listing photo 1" })).toBeVisible();
+
+    const [preview] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Preview" }).click()]);
+    await expect(preview.getByText("Only staff can see this page.")).toBeVisible();
+    await preview.close();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText("Published. Renters can see it now.")).toBeVisible();
+
+    // The renter, on a phone, signed out
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL: "http://127.0.0.1:3115" });
+    const renter = await phone.newPage();
+    await renter.goto("/rentals?bhk=2&maxRentInr=25000&has=lift&sort=rent");
+    await renter.getByRole("link", { name: `2 BHK at ${complex}` }).click();
+    await expect(renter.getByRole("heading", { level: 1 })).toHaveText(`Quiet home ${run}`);
+    expect(await renter.content()).not.toContain("Q-909");
+    const book = renter.locator("form").filter({ has: renter.getByRole("button", { name: "Book this visit" }) });
+    const slot = 'label:has(input[name="startAt"])';
+    await book.locator(slot).first().click();
+    await book.getByLabel("Your name").fill("Test Renter");
+    await book.getByLabel("Phone or WhatsApp").fill(`+91 9${String(Date.now()).slice(-9)}`);
+    await book.getByRole("button", { name: "Book this visit" }).click();
+    await expect(renter.getByText("Your visit is booked")).toBeVisible();
+    await renter.getByRole("link", { name: "Move or cancel" }).click();
+    const title = renter.getByRole("heading", { level: 2 }).first();
+    const before = await title.textContent();
+    await renter.getByText("Move to another time").click();
+    await renter.locator(slot).last().click();
+    await renter.getByRole("button", { name: "Move the visit" }).click();
+    await expect(renter.getByText("Your visit has moved.")).toBeVisible();
+    await expect(title).not.toHaveText(before!);
+    await renter.getByRole("button", { name: "Cancel the visit" }).click();
+    await renter.getByRole("button", { name: "Yes, cancel the visit" }).click();
+    await expect(renter.getByRole("heading", { name: "This visit is cancelled" })).toBeVisible();
+
+    // The assistant offers the same flat, and passes on what it cannot answer
+    await renter.goto("/rentals");
+    await renter.getByRole("button", { name: "Ask Ibhan" }).click();
+    const chat = renter.getByRole("dialog", { name: "Ask Ibhan" });
+    await chat.getByLabel("Your question", { exact: true }).fill("2 bhk under 21000");
+    await chat.getByRole("button", { name: "Send" }).click();
+    await expect(chat.getByText(`2 BHK at ${complex}`)).toBeVisible();
+    await chat.getByLabel("Your question", { exact: true }).fill("Is there a cricket club nearby?");
+    await chat.getByRole("button", { name: "Send" }).click();
+    await chat.getByLabel("Your name").fill("Curious Renter");
+    await chat.getByLabel("Phone or WhatsApp").fill(`+91 8${String(Date.now()).slice(-9)}`);
+    await chat.getByLabel(/Ibhan may store/).check();
+    await chat.getByRole("button", { name: "Ask Ibhan to call me" }).click();
+    await expect(chat.getByText("Ibhan has your details and your question.")).toBeVisible();
+
+    // Staff see both, then take the flat off the site
+    await page.getByRole("button", { name: /^Enquiries/ }).click();
+    await page.reload();
+    await page.getByRole("button", { name: /^Enquiries/ }).click();
+    await expect(page.getByText("Is there a cricket club nearby?").first()).toBeVisible();
+    await page.getByRole("button", { name: "Flats", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(complex) }).click();
+    await page.getByRole("button", { name: "Take off the site" }).click();
+    await page.getByRole("button", { name: "Yes, take off the site" }).click();
+    await expect(page.getByText("Taken off the site.")).toBeVisible();
+    await renter.goto(`/rentals?bhk=2`);
+    await expect(renter.getByRole("link", { name: `2 BHK at ${complex}` })).toHaveCount(0);
+    await phone.close();
   });
 });
