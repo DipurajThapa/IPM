@@ -97,7 +97,9 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
 
 /** Removes the stored files of erased papers. One that cannot be removed stays marked and is tried on the next round. */
 export async function purgeErasedFiles(db: DbClient, vault?: StorageAdapter): Promise<void> {
-  const due = (await db.query<{ id: string; storage_key: string }>(`SELECT id, storage_key FROM documents WHERE original_filename = 'erase-pending' LIMIT 50`)).rows;
+  const due = (await db.query<{ id: string; storage_key: string }>(
+    // Whoever uploads picks the file name, so the name alone is never enough: only erasing hides an application paper.
+    `SELECT id, storage_key FROM documents WHERE original_filename = 'erase-pending' AND owner_entity_type = 'application' AND deleted_at IS NOT NULL LIMIT 50`)).rows;
   if (due.length === 0) return;
   const store = vault ?? createVaultAdapterFromEnv();
   for (const doc of due) {

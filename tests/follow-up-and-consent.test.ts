@@ -88,6 +88,8 @@ it("leaves no copy of an erased person in the send queue or the file store", asy
   await eraseContact(db, staff, { kind: "enquiry", recordId: leadId });
   const queued = await db.query(`SELECT 1 FROM outbox_events WHERE payload_json::text LIKE '%9000000008%' OR payload_json::text LIKE '%Tara%'`);
   expect(queued.rows).toEqual([]);
+  const kept = await uploadPrivateDocument(db, vault, { classification: "verification_evidence", ownerEntityType: "application", ownerEntityId: application, originalFilename: "erase-pending", mimeType: "application/pdf", bytes: Buffer.from("keep"), uploadedByAccountId: null, correlationId });
   await purgeErasedFiles(db, vault);
+  await expect(vault.get(kept.storageKey)).resolves.toBeDefined();
   await expect(vault.get(paper.storageKey)).rejects.toThrow();
 });
