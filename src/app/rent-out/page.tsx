@@ -4,6 +4,7 @@ import { EnquiryForm } from "@/components/forms/EnquiryForm";
 import { OWNER_MESSAGE, SITE, whatsappLink } from "@/config/site";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/rent-out" },
   title: "List your flat for rent in Joka",
   description: "Give your Joka flat to Ibhan to rent out. We photograph it, list it, show it and check the tenant. You choose who moves in.",
 };
@@ -18,10 +19,10 @@ const NEXT = [
 export default function RentOutPage() {
   return (
     <>
-      <section className="bg-leaf">
+      <section className="bg-linen">
         <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_1fr] lg:gap-20 lg:py-20">
           <div>
-            <h1 className="text-[42px] font-bold leading-[1.05] lg:text-6xl">List your Joka flat for rent with Ibhan</h1>
+            <h1 className="text-4xl font-medium leading-tight lg:text-5xl">List your Joka flat for rent with Ibhan</h1>
             <p className="mt-5 max-w-[48ch] text-lg text-muted lg:text-xl">
               Renters see it here with its photos, rent and deposit. We answer their calls and open the door for every visit.
             </p>
@@ -41,10 +42,10 @@ export default function RentOutPage() {
         </div>
       </section>
       <section className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 lg:py-24">
-        <h2 className="text-4xl font-bold leading-[1.1]">After you send this</h2>
+        <h2 className="text-3xl font-medium leading-tight">After you send this</h2>
         <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {NEXT.map(([title, text], i) => (
-            <li key={title} className="border-t-2 border-roof pt-4">
+            <li key={title} className="border-t border-line pt-4">
               <span className="text-lg font-bold text-roof">{i + 1}</span>
               <h3 className="mt-1 text-xl font-semibold">{title}</h3>
               <p className="mt-2 text-muted">{text}</p>

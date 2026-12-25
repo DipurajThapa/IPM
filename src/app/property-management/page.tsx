@@ -5,9 +5,12 @@ import { SampleReport } from "@/components/home/SampleReport";
 import { FaqList } from "@/components/ui/FaqList";
 import { OWNER_MESSAGE, whatsappLink } from "@/config/site";
 import { OWNER_FAQS } from "@/content/faqs";
+import { JsonLd } from "@/components/ui/JsonLd";
+import { faqPage } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Property management in Joka, Kolkata",
+  alternates: { canonical: "/property-management" },
+  title: "Property management for apartments in Joka, Kolkata",
   description:
     "What Ibhan does for flat owners in Joka: finding and checking tenants, rent follow-up, visits to empty flats, and repairs you approve first.",
 };
@@ -57,19 +60,20 @@ const EXTRA = ["Repairs, parts and deep cleaning", "Electricity, society and tax
 export default function PropertyManagementPage() {
   return (
     <>
-      <section className="bg-leaf">
+      <JsonLd data={faqPage(OWNER_FAQS)} />
+      <section className="bg-linen">
         <div className="mx-auto max-w-[1240px] px-4 pb-12 pt-12 sm:px-6 lg:pb-16 lg:pt-20">
-          <h1 className="max-w-[17ch] text-[42px] font-bold leading-[1.05] lg:text-7xl">Everything your Joka flat needs, done for you</h1>
+          <h1 className="max-w-[17ch] text-4xl font-medium leading-tight lg:text-5xl">Everything your Joka flat needs, done for you</h1>
           <p className="mt-6 max-w-[56ch] text-lg text-muted lg:text-xl">
             Choose one service or all three. We agree the work, the visits and the fee in writing before we take the keys.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#manage-my-flat" className="inline-flex min-h-[54px] items-center rounded-md bg-brass px-7 text-lg font-semibold text-ink hover:bg-brass-dark">Manage my flat</a>
-            <a href={whatsappLink(OWNER_MESSAGE)} className="inline-flex min-h-[54px] items-center rounded-md border border-ink/30 bg-white px-7 text-lg font-semibold hover:border-ink">WhatsApp us</a>
+            <a href="#manage-my-flat" className="inline-flex min-h-[54px] items-center rounded-full bg-ink px-7 text-lg font-semibold text-white hover:bg-black">Manage my flat</a>
+            <a href={whatsappLink(OWNER_MESSAGE)} className="inline-flex min-h-[54px] items-center rounded-full border border-ink/30 bg-white px-7 text-lg font-semibold hover:border-ink">WhatsApp us</a>
           </div>
           <nav aria-label="Services" className="mt-12 flex flex-wrap gap-x-8 gap-y-2 text-lg">
             {SERVICES.map((s) => (
-              <a key={s.id} href={`#${s.id}`} className="font-semibold text-pine underline decoration-brass decoration-2 underline-offset-[6px]">{s.title}</a>
+              <a key={s.id} href={`#${s.id}`} className="font-semibold text-ink underline decoration-line decoration-2 underline-offset-[6px]">{s.title}</a>
             ))}
           </nav>
         </div>
@@ -80,16 +84,16 @@ export default function PropertyManagementPage() {
           <div className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 lg:py-24">
             <div className="grid items-end gap-8 lg:grid-cols-[1fr_1.2fr] lg:gap-20">
               <div>
-                <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">{service.title}</h2>
+                <h2 className="text-3xl font-medium leading-tight">{service.title}</h2>
                 <p className="mt-4 text-lg text-muted">{service.intro}</p>
               </div>
               <Image src={service.image} alt={service.alt} width={1600} height={1067} sizes="(max-width: 1023px) 100vw, 640px" className="aspect-[2/1] w-full rounded-lg object-cover" />
             </div>
             <div className="mt-10 grid gap-8 md:grid-cols-3">
               {service.groups.map(([title, items]) => (
-                <div key={title} className="border-t-2 border-roof pt-4">
+                <div key={title} className="border-t border-line pt-4">
                   <h3 className="text-xl font-semibold">{title}</h3>
-                  <ul className="mt-3 list-disc space-y-2 pl-5 text-muted marker:text-brass">
+                  <ul className="mt-3 list-disc space-y-2 pl-5 text-muted marker:text-muted">
                     {items.map((item) => <li key={item}>{item}</li>)}
                   </ul>
                 </div>
@@ -101,26 +105,26 @@ export default function PropertyManagementPage() {
 
       <section className="mx-auto grid max-w-[1240px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:gap-20 lg:py-24">
         <div>
-          <h2 className="text-4xl font-bold leading-[1.1]">What the fee covers</h2>
+          <h2 className="text-3xl font-medium leading-tight">What the fee covers</h2>
           <p className="mt-4 text-lg text-muted">It depends on the flat, the services and how often we visit. You see the figure in writing before you sign.</p>
           <ul className="mt-6 divide-y divide-line border-y border-line text-lg">{INCLUDED.map((x) => <li key={x} className="py-3">{x}</li>)}</ul>
         </div>
         <div>
-          <h2 className="text-4xl font-bold leading-[1.1]">What costs extra</h2>
+          <h2 className="text-3xl font-medium leading-tight">What costs extra</h2>
           <p className="mt-4 text-lg text-muted">We tell you about each of these first. Only cutting off water or power in an emergency cannot wait.</p>
           <ul className="mt-6 divide-y divide-line border-y border-line text-lg">{EXTRA.map((x) => <li key={x} className="py-3">{x}</li>)}</ul>
         </div>
       </section>
 
-      <section className="bg-leaf">
+      <section className="bg-linen">
         <div className="mx-auto grid max-w-[1240px] items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:gap-20 lg:py-24">
-          <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">What you receive each month</h2>
+          <h2 className="text-3xl font-medium leading-tight">What you receive each month</h2>
           <SampleReport />
         </div>
       </section>
 
       <section className="mx-auto grid max-w-[1240px] gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.8fr] lg:gap-20 lg:py-24">
-        <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">Questions owners ask</h2>
+        <h2 className="text-3xl font-medium leading-tight">Questions owners ask</h2>
         <FaqList items={OWNER_FAQS} />
       </section>
 

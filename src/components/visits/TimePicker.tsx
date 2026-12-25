@@ -25,7 +25,7 @@ export function TimePicker({ slug }: { slug: string }) {
         <legend className="text-[15px] font-semibold">Time</legend>
         <div className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-4">
           {data.times.filter((t) => dayOf(t) === day).map((t) => (
-            <label key={t} className="flex min-h-[46px] cursor-pointer items-center justify-center rounded-md border border-[#A9B2A6] bg-white text-[15px] font-semibold has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pine">
+            <label key={t} className="flex min-h-[46px] cursor-pointer items-center justify-center rounded-full border border-[#A9B2A6] bg-white text-[15px] font-semibold has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pine">
               <input type="radio" name="startAt" value={t} required className="sr-only" />{hourOf(t)}
             </label>
           ))}

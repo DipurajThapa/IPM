@@ -4,6 +4,7 @@ import Link from "next/link";
 import { GUIDES } from "@/content/guides";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/blog" },
   title: "Guides for flat owners and renters in Joka",
   description: "Practical guides on renting out, looking after and moving into a flat in Joka, Kolkata.",
 };
@@ -12,7 +13,7 @@ export default function BlogPage() {
   const [lead, ...rest] = GUIDES;
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-12 sm:px-6 lg:py-20">
-      <h1 className="max-w-[18ch] text-[42px] font-bold leading-[1.05] lg:text-6xl">Guides to owning and renting in Joka</h1>
+      <h1 className="max-w-[18ch] text-4xl font-medium leading-tight lg:text-5xl">Guides to owning and renting in Joka</h1>
       <article className="group relative mt-12 grid items-center gap-7 lg:grid-cols-[1.4fr_1fr] lg:gap-14">
         <Image src={lead.coverImage} alt={lead.coverAlt} width={1200} height={675} priority sizes="(max-width: 1023px) 100vw, 720px" className="aspect-[16/9] w-full rounded-lg object-cover" />
         <div>

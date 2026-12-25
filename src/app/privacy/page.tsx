@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LINK } from "@/components/kit/look";
 import { SITE } from "@/config/site";
 
-export const metadata: Metadata = { title: "Privacy" };
+export const metadata: Metadata = { title: "Privacy", alternates: { canonical: "/privacy" } };
 
 const PARTS = [
   ["What we keep", "Your name, phone number, email and what you tell us about the flat you own or want. If you apply for a flat we also keep your application. If we manage your flat we keep the agreement, proof of ownership, visit photos, and rent and repair records."],

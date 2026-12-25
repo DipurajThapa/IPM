@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { ListingForms } from "@/components/rentals/ListingForms";
 import { ListingView } from "@/components/rentals/ListingView";
 import { ListingCard, flatWhatsApp, rupees } from "@/components/rentals/ListingCard";
-import { SITE } from "@/config/site";
+import { JsonLd } from "@/components/ui/JsonLd";
+import { SITE, siteUrl } from "@/config/site";
 import { getDb } from "@/db/client";
 import { getPublicListingBySlug, getPublicListings } from "@/lib/rentals";
 
@@ -19,6 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const listing = await loadListing(params);
   if (!listing) return { title: "Flat no longer available" };
   return {
+    alternates: { canonical: `/rentals/${listing.public_slug}` },
     title: `${listing.bhk} BHK for rent at ${listing.complex_name}, ${listing.locality}`,
     description: `${rupees(listing.monthly_rent_paise)} a month, deposit ${rupees(listing.security_deposit_paise)}. ${listing.headline}`,
   };
@@ -33,7 +35,19 @@ export default async function ListingPage({ params }: Props) {
     .filter((l) => l.listing_id !== listing.listing_id)
     .sort((a, b) => Math.abs(a.bhk - listing.bhk) - Math.abs(b.bhk - listing.bhk))
     .slice(0, 3);
+  const offer = {
+    "@context": "https://schema.org", "@type": "Offer", url: `${siteUrl()}/rentals/${listing.public_slug}`,
+    businessFunction: "http://purl.org/goodrelations/v1#LeaseOut", price: Number(listing.monthly_rent_paise) / 100, priceCurrency: "INR",
+    offeredBy: { "@id": `${siteUrl()}/#business` },
+    itemOffered: {
+      "@type": "Apartment", name: `${listing.bhk} BHK at ${listing.complex_name}`, description: listing.description, numberOfBedrooms: listing.bhk,
+      ...(listing.carpet_area_sqft ? { floorSize: { "@type": "QuantitativeValue", value: listing.carpet_area_sqft, unitCode: "FTK" } } : {}),
+      address: { "@type": "PostalAddress", addressLocality: listing.locality, addressRegion: listing.city, addressCountry: "IN" },
+    },
+  };
   return (
+    <>
+    <JsonLd data={offer} />
     <ListingView
       listing={listing}
       top={
@@ -59,5 +73,6 @@ export default async function ListingPage({ params }: Props) {
         ) : null
       }
     />
+    </>
   );
 }

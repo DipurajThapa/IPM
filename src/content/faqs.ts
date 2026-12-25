@@ -5,6 +5,14 @@ export interface Faq {
 
 export const OWNER_FAQS: Faq[] = [
   {
+    q: "Which apartments and gated communities do you cover?",
+    a: "Godrej Se7en, DTC Southern Heights, PS The 102, Diamond Park and the rest of Joka, Kolkata.",
+  },
+  {
+    q: "What does property management for a flat include?",
+    a: "Ibhan finds and checks the tenant, follows up the rent, visits the flat, arranges repairs you approve and deals with the society office for you.",
+  },
+  {
     q: "What does it cost?",
     a: "The fee depends on the flat, the services you choose and how often we visit. You get it in writing before you sign anything. Repairs, bills, deep cleaning, stamp duty, society moving charges and the tenant placement fee are separate, and we tell you about each one first.",
   },

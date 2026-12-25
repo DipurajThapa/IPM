@@ -40,7 +40,7 @@ test.describe("website and signed-in pages in a browser", () => {
     await page.goto("/");
 
     // F01 & F57: Verify Ibhan headline & NO Sales tab
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("been inside");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("property management in Joka");
     await expect(page.getByRole("link", { name: /^Sales$/i })).toHaveCount(0);
 
     // Verify new header navigation links & redesigned homepage sections
@@ -51,7 +51,7 @@ test.describe("website and signed-in pages in a browser", () => {
     await expect(page.getByRole("button", { name: "See flats" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Give us your flat" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Flats you can rent now" })).toBeVisible();
-    await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_logo_light\.svg/);
+    await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_logo_mono_white\.svg/);
 
     // Owner request: message when empty, reference when sent
     await page.getByRole("button", { name: "Ask Ibhan to manage my flat" }).click();

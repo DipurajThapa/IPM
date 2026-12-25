@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "How we work" };
+export const metadata: Metadata = { title: "How we work", alternates: { canonical: "/terms" } };
 
 const PARTS = [
   ["For owners", "Ibhan manages your flat only after you sign an agreement and we check that the flat is yours. The signed agreement holds the fee and the full terms. You approve the listing, the tenant and every repair price. Only when water or power must be shut off in an emergency do we act first."],

@@ -15,10 +15,10 @@ export async function FeaturedRentals() {
           Tell us the size, budget and move-in date you want. We will call you when a flat like that comes to us.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/rentals#tell-us" className="inline-flex min-h-[48px] items-center rounded-md bg-pine px-5 font-semibold text-white">
+          <Link href="/rentals#tell-us" className="inline-flex min-h-[48px] items-center rounded-full bg-pine px-5 font-semibold text-white">
             Tell us what you need
           </Link>
-          <a href={whatsappLink(RENTER_MESSAGE)} className="inline-flex min-h-[48px] items-center rounded-md border border-ink/30 px-5 font-semibold">
+          <a href={whatsappLink(RENTER_MESSAGE)} className="inline-flex min-h-[48px] items-center rounded-full border border-ink/30 px-5 font-semibold">
             WhatsApp us
           </a>
         </div>

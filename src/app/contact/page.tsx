@@ -3,16 +3,17 @@ import { EnquiryForm } from "@/components/forms/EnquiryForm";
 import { SITE, whatsappLink } from "@/config/site";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/contact" },
   title: "Contact Ibhan",
   description: `Call or WhatsApp ${SITE.phoneDisplay}, or send a message. Office at ${SITE.address}.`,
 };
 
 export default function ContactPage() {
   return (
-    <section className="bg-leaf">
+    <section className="bg-linen">
       <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-20 lg:py-20">
         <div>
-          <h1 className="text-[42px] font-bold leading-[1.05] lg:text-6xl">Contact Ibhan</h1>
+          <h1 className="text-4xl font-medium leading-tight lg:text-5xl">Contact Ibhan</h1>
           <dl className="mt-9 space-y-7 text-lg">
             <div>
               <dt className="text-muted">Call</dt>

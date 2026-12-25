@@ -12,7 +12,8 @@ import { getDb } from "@/db/client";
 import { getPublicListings } from "@/lib/rentals";
 
 export const metadata: Metadata = {
-  title: "Flats for rent in Joka, Kolkata",
+  alternates: { canonical: "/rentals" },
+  title: "Apartments for rent in Joka, Kolkata",
   description: "See flats for rent in Joka with the rent and deposit shown. Visit with someone from Ibhan before you pay anything.",
 };
 
@@ -119,6 +120,7 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
           <EnquiryForm
             source="website_tenant"
             intent="tenant_enquiry"
+            chosen={search}
             title="Tell us what you need"
             subtitle="We call you when a flat like this is free. It costs nothing to ask."
             notesLabel="Anything else"

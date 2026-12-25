@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
 
-export const metadata: Metadata = { title: "Work with Ibhan as a vendor" };
+export const metadata: Metadata = { title: "Work with Ibhan as a vendor", alternates: { canonical: "/vendor-registration" } };
 
 export default function VendorRegistrationPage() {
   return (
