@@ -179,6 +179,8 @@ export async function publishListing(
     const managed = await tx.query(`SELECT 1 FROM management_agreements WHERE property_id = $1 AND status = 'active' LIMIT 1`, [row.property_id]);
     if (!managed.rows[0]) throw new Error("NOT_MANAGED_YET");
     requireOwnerYes(row);
+    const photo = await tx.query(`SELECT 1 FROM documents WHERE owner_entity_type = 'listing' AND owner_entity_id = $1 AND classification = 'public_listing_media' AND deleted_at IS NULL LIMIT 1`, [row.id]);
+    if (!photo.rows[0]) throw new Error("LISTING_NEEDS_PHOTO");
     const live = await tx.query(
       `SELECT 1 FROM listings WHERE property_id = $1 AND id <> $2 AND publication_state IN ('published', 'reserved') LIMIT 1`,
       [row.property_id, row.id]

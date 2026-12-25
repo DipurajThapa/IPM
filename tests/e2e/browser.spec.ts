@@ -21,7 +21,7 @@ async function startManaging(page: Page, propertyId: string, run: string) {
   const flat = `/api/v1/properties/${propertyId}`;
   const { ownershipId } = await send(`${flat}/ownerships`, { action: "add", personId, relationshipType: "owner" });
   await send(`${flat}/ownerships`, { action: "verify", ownershipId, decision: "verified" });
-  const { documentId } = await send("/api/v1/documents", { classification: "agreement", ownerEntityType: "property", ownerEntityId: propertyId, originalFilename: "signed.pdf", mimeType: "application/pdf", contentBase64: Buffer.from("Signed").toString("base64") });
+  const { documentId } = await send("/api/v1/documents", { classification: "agreement", ownerEntityType: "property", ownerEntityId: propertyId, originalFilename: "signed.pdf", mimeType: "application/pdf", contentBase64: Buffer.from("%PDF Signed").toString("base64") });
   const { agreementId } = await send(`${flat}/agreements`, { action: "create", ownerPersonId: personId, serviceScope: "full_management", feeType: "percentage", feeValue: 8, signedDocumentId: documentId });
   await send(`${flat}/agreements`, { action: "activate", agreementId });
 }

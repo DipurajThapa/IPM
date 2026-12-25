@@ -28,15 +28,21 @@ const Consent = ({ children }: { children: string }) => (
 
 function BookVisit({ listingId, slug, booked: done }: Props & { booked: (who: Who) => void }) {
   const [booked, setBooked] = useState<{ visit: VisitView; manageToken: string } | null>(null);
+  const [round, setRound] = useState(0);
   if (booked) return <BookedVisit visit={booked.visit} token={booked.manageToken} />;
   const book = async (d: FormData) => {
     const who = { fullName: text(d, "fullName"), phone: text(d, "phone"), email: optional(d, "email") };
-    setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), ...who, consentGiven: d.get("consent") === "on", offers: d.get("offers") === "on" }));
+    try {
+      setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), ...who, consentGiven: d.get("consent") === "on", offers: d.get("offers") === "on" }));
+    } catch (err) {
+      setRound((n) => n + 1); // Fetch the times again, so a taken hour is not left selected.
+      throw err;
+    }
     done(who);
   };
   return (
     <RunForm button="Book this visit" look="brass" run={book}>
-      <TimePicker slug={slug} />
+      <TimePicker key={round} slug={slug} />
       <NameAndPhone />
       <Field label="Email, if you like" name="email" type="email" autoComplete="email" />
       <Consent>Visiting is free. Ibhan may store these details and contact me about this visit.</Consent>

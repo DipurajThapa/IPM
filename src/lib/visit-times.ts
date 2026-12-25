@@ -31,6 +31,7 @@ export function checkVisitTime(start: number, now: number): void {
   if (start > now + MAX_DAYS_AHEAD * DAY) throw new Error("VISIT_TOO_FAR");
   const midnight = indiaMidnight(start);
   if (isSunday(midnight) || start - midnight < OPEN || start + VISIT_LENGTH - midnight > CLOSE) throw new Error("VISIT_OUTSIDE_HOURS");
+  if ((start - midnight) % HOUR !== 0) throw new Error("VISIT_NOT_ON_THE_HOUR");
 }
 
 export function visitTimeText(start: number | string | Date): string {

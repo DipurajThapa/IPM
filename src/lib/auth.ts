@@ -306,6 +306,16 @@ export async function hasAnyActiveRole(
   return res.rows.some((r) => allowedRoles.includes(r.role));
 }
 
+/** Roles that open a page. Someone who has moved out keeps their home page, to see what happened to the deposit. */
+export async function pageRoles(db: DbClient, accountId: string, personId: string): Promise<string[]> {
+  const res = await db.query<{ role: string }>(
+    `SELECT role FROM role_grants WHERE account_id = $1 AND revoked_at IS NULL AND effective_from <= NOW() AND (effective_until IS NULL OR effective_until > NOW())
+     UNION SELECT 'tenant' FROM tenancy_parties tp JOIN tenancies t ON t.id = tp.tenancy_id WHERE tp.person_id = $2 AND t.status = 'ended'`,
+    [accountId, personId]
+  );
+  return res.rows.map((r) => r.role);
+}
+
 export async function hasScopedAccess(
   db: DbClient,
   accountId: string,

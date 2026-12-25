@@ -4,7 +4,7 @@ import { SignOut } from "@/components/account/SignOut";
 import { BUTTON } from "@/components/kit/look";
 import { SITE } from "@/config/site";
 import { getDb } from "@/db/client";
-import { hasAnyActiveRole, resolveSession, type Role } from "@/lib/auth";
+import { pageRoles, resolveSession, type Role } from "@/lib/auth";
 
 function Stop({ title, text, link }: { title: string; text: string; link: string }) {
   return (
@@ -21,7 +21,8 @@ export async function PortalGuard({ allowedRoles, portalTitle, children }: { all
   const db = await getDb();
   const session = await resolveSession(db, cookieStore.get("ipm_session")?.value);
   if (!session) return <Stop title="Sign in first" text={`${portalTitle} is private. Sign in with the email Ibhan has for you.`} link="Sign in" />;
-  if (!(await hasAnyActiveRole(db, session.accountId, allowedRoles))) {
+  const roles = await pageRoles(db, session.accountId, session.personId);
+  if (!allowedRoles.some((role) => roles.includes(role))) {
     return <Stop title="This page is not for your login" text={`Go to your own page, or call us on ${SITE.phoneDisplay} if you think this is wrong.`} link="Go to my page" />;
   }
   return (

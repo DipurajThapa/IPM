@@ -28,6 +28,25 @@ async function withdrawAll(db: DbClient, row: { leadId: string; wording: string;
   for (const key of keys) if (key) await record(db, { ...row, key, action: "withdrawn" });
 }
 
+/** Whether the latest answer for any of these phones or emails is no. */
+async function saidStop(db: DbClient, keys: (string | null | undefined)[]): Promise<boolean> {
+  const res = await db.query(
+    `SELECT 1 FROM (SELECT DISTINCT ON (contact_key) action FROM consent_records
+       WHERE purpose = 'matching_flats' AND contact_key = ANY($1::text[]) ORDER BY contact_key, seq DESC) latest WHERE action = 'withdrawn'`,
+    [keys.filter(Boolean)]
+  );
+  return res.rows.length > 0;
+}
+
+/** Puts them on the staff call list, so a person can hear the yes from them. */
+async function askAgain(db: DbClient, leadId: string): Promise<void> {
+  await db.query(
+    `INSERT INTO follow_ups (reason, ref_id, full_name, phone, email) SELECT 'asked_again', id, full_name, phone, email FROM leads WHERE id = $1
+     ON CONFLICT (reason, ref_id) DO UPDATE SET done_at = NULL, outcome = NULL, due_on = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`,
+    [leadId]
+  );
+}
+
 /** Someone ticked the box on a form. Their enquiry is made or added to, and the yes is written down in the words they saw. */
 export async function askForOffers(
   db: DbClient,
@@ -36,6 +55,8 @@ export async function askForOffers(
   const key = contactKey(input.email, input.phone);
   if (!key) return;
   const { leadId } = await recordInterest(db, { ...input, idempotencyKey: `offers:${generateOpaqueToken()}`, consentGiven: true });
+  // Anyone can type another person's email, so a public form never undoes a no. Staff call and switch it back on.
+  if (await saidStop(db, [input.email?.trim().toLowerCase(), phoneKey(input.phone)])) return askAgain(db, leadId);
   await record(db, { key, leadId, action: "given", wording: OFFERS_WORDING, source: input.source });
 }
 

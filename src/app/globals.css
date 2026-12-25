@@ -126,3 +126,6 @@ h1, h2 {
 .arch-wide {
   border-radius: 50% 50% 12px 12px / 22% 22% 12px 12px;
 }
+
+/* One very long word typed into a form must not push a phone page sideways. */
+p, li, dd, td { overflow-wrap: anywhere; }

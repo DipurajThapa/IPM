@@ -1,3 +1,6 @@
+import { pageRoles } from "@/lib/auth";
+import { queueTurnNotices } from "@/lib/notices";
+import { addPhoto } from "./photo";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
 import { acceptInvitation, createPersonAndInvitation } from "@/lib/auth";
@@ -115,6 +118,7 @@ describe("owner, renter and repairer journeys", () => {
     const draft = { propertyId, publicSlug: "bright-2-bhk", monthlyRentPaise: 2_500_000, securityDepositPaise: 5_000_000, availableFrom: day(0), actorAccountId: staff.accountId, correlationId };
     await expect(createListingDraft(db, { ...draft, headline: "Bright home, C 704", description: "Two balconies and morning light." })).rejects.toThrow("UNIT_NUMBER_IN_TEXT");
     ({ listingId } = await createListingDraft(db, { ...draft, headline: "Bright 2 BHK with a balcony", description: "Two balconies and morning light.", amenities: ["lift"] }));
+    await addPhoto(db, listingId);
     const publish = () => publishListing(db, { listingId, actorAccountId: staff.accountId, correlationId });
     await expect(publish()).rejects.toThrow("PROPERTY_NOT_READY_FOR_PUBLICATION");
     await desk("record_visit", { propertyId, inspectionType: "readiness", condition: "good", notes: "Clean and ready." });
@@ -222,6 +226,10 @@ describe("owner, renter and repairer journeys", () => {
     expect((await loadDesk(db)).vendors.map((v) => v.name)).toEqual(["Joka Plumbing"]);
     const finish = { workOrderId, invoiceNumber: "B-1", amountPaise: 90_000, notes: "No drip after an hour." };
     await expect(desk("finish_repair", finish)).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
+    await queueTurnNotices(db);
+    const turns = (await db.query<{ body_preview: string; idempotency_key: string }>(`SELECT body_preview, idempotency_key FROM communications WHERE purpose = 'your_turn'`)).rows;
+    expect(turns.map((t) => t.body_preview).join()).toContain("A repair price is waiting for your approval.");
+    expect(turns.map((t) => t.body_preview + t.idempotency_key).join()).not.toContain("undefined");
     await decideAsOwner(db, owner, { target: "quote", id: (await flat()).repairs[0].quote_id!, decision: "approved" });
 
     await expect(answerJob(db, owner, { workOrderId, startAt: new Date(Date.now() + 86_400_000).toISOString() })).rejects.toThrow("JOB_NOT_OPEN");
@@ -230,6 +238,9 @@ describe("owner, renter and repairer journeys", () => {
     const vendor = { ...(await acceptInvitation(db, { rawToken: invite.rawToken, password: PASSWORD, correlationId })), correlationId };
     await answerJob(db, vendor, { workOrderId, startAt: new Date(Date.now() + 86_400_000).toISOString() });
     expect((await flat()).repairs[0].work_status).toBe("scheduled");
+    // The repairer reports it finished; staff still check and close.
+    await answerJob(db, vendor, { workOrderId, done: true });
+    expect((await flat()).repairs[0].work_status).toBe("qa_pending");
     await desk("finish_repair", finish);
     expect((await flat()).repairs[0].status).toBe("closed");
   });
@@ -258,6 +269,9 @@ describe("owner, renter and repairer journeys", () => {
     const left = (await loadOwnerFlats(db, owner))[0].past[0];
     // Postgres sends large numbers back as text.
     expect([left.tenant_name, Number(left.deposit_deducted_paise), Number(left.deposit_to_return_paise)]).toEqual(["Keen Person", 300_000, 4_700_000]);
+    // Their login still opens the home page, where the deposit settlement is.
+    const party = (await db.query<{ person_id: string }>(`SELECT person_id FROM tenancy_parties WHERE tenancy_id = $1`, [tenancyId])).rows[0];
+    expect(await pageRoles(db, crypto.randomUUID(), party.person_id)).toEqual(["tenant"]);
     const terms = { propertyId, agreementDocumentId: await paper("agreement"), notes: "Meter read, keys given.", startDate: day(0), endDate: day(330), monthlyRentPaise: 2_500_000, securityDepositPaise: 5_000_000 };
     const stranger = { fullName: "New Stranger", email: "stranger@example.test" };
     await expect(desk("move_tenant_in", { ...terms, tenant: stranger })).rejects.toThrow("NEW_TENANT_NEEDS_OWNER");
@@ -271,6 +285,7 @@ describe("owner, renter and repairer journeys", () => {
     expect((await flat()).readiness_status).toBe("ready");
 
     await desk("move_listing", { listingId, move: "reopen" });
+    await addPhoto(db, listingId);
     const publish = () => publishListing(db, { listingId, actorAccountId: staff.accountId, correlationId });
     await expect(publish()).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
     await desk("send_to_owner", { target: "listing", id: listingId });

@@ -199,23 +199,24 @@ export async function createAndAssignWorkOrder(
 export async function answerJob(
   db: DbClient,
   session: { accountId: string; correlationId: string },
-  input: { workOrderId: string; startAt?: string; declineReason?: string }
+  input: { workOrderId: string; startAt?: string; declineReason?: string; done?: true }
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const res = await tx.query<{ property_id: string }>(
-      `UPDATE work_orders wo SET status = CASE WHEN $3::timestamptz IS NULL THEN 'declined' ELSE 'scheduled' END,
-         scheduled_start = $3::timestamptz, scheduled_end = $3::timestamptz + INTERVAL '1 hour', cancel_reason = $4, version = version + 1, updated_at = NOW()
+      `UPDATE work_orders wo SET status = CASE WHEN $5 THEN 'qa_pending' WHEN $3::timestamptz IS NULL THEN 'declined' ELSE 'scheduled' END,
+         scheduled_start = CASE WHEN $5 THEN wo.scheduled_start ELSE $3::timestamptz END,
+         scheduled_end = CASE WHEN $5 THEN wo.scheduled_end ELSE $3::timestamptz + INTERVAL '1 hour' END, cancel_reason = $4, version = version + 1, updated_at = NOW()
        WHERE wo.id = $1 AND wo.status IN ('assigned', 'accepted', 'scheduled') AND EXISTS (
          SELECT 1 FROM vendors v JOIN role_grants rg ON rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id
          WHERE v.id = wo.vendor_id AND v.status = 'active' AND rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL
            AND (rg.effective_until IS NULL OR rg.effective_until > NOW()))
        RETURNING wo.property_id`,
-      [input.workOrderId, session.accountId, input.startAt ?? null, input.declineReason ?? null]
+      [input.workOrderId, session.accountId, input.startAt ?? null, input.declineReason ?? null, Boolean(input.done)]
     );
     if (!res.rows[0]) throw new Error("JOB_NOT_OPEN");
     await recordAudit(tx, {
       actorAccountId: session.accountId, actorRole: "vendor_manager", scopeType: "work_order", scopeId: input.workOrderId, entityType: "work_order",
-      entityId: input.workOrderId, action: input.startAt ? "work_order.scheduled" : "work_order.declined", correlationId: session.correlationId,
+      entityId: input.workOrderId, action: input.done ? "work_order.reported_done" : input.startAt ? "work_order.scheduled" : "work_order.declined", correlationId: session.correlationId,
     });
   });
 }
@@ -664,7 +665,7 @@ export async function offboardVendor(
       const reRes = await tx.query<{ id: string }>(
         `UPDATE work_orders
          SET vendor_id = $2, technician_id = NULL, status = 'assigned', version = version + 1, updated_at = NOW()
-         WHERE vendor_id = $1 AND status IN ('draft', 'assigned', 'accepted', 'scheduled', 'in_progress', 'rework')
+         WHERE vendor_id = $1 AND status IN ('draft', 'assigned', 'accepted', 'scheduled', 'in_progress', 'qa_pending', 'rework')
          RETURNING id`,
         [vendor.id, input.reassignToVendorId]
       );
@@ -673,7 +674,7 @@ export async function offboardVendor(
       const unRes = await tx.query<{ id: string }>(
         `UPDATE work_orders
          SET vendor_id = NULL, technician_id = NULL, status = 'draft', version = version + 1, updated_at = NOW()
-         WHERE vendor_id = $1 AND status IN ('draft', 'assigned', 'accepted', 'scheduled', 'in_progress', 'rework')
+         WHERE vendor_id = $1 AND status IN ('draft', 'assigned', 'accepted', 'scheduled', 'in_progress', 'qa_pending', 'rework')
          RETURNING id`,
         [vendor.id]
       );

@@ -23,6 +23,8 @@ export function jsonError(err: unknown, correlationId: string): NextResponse {
       { status: err.status }
     );
   }
+  // The body was not readable JSON.
+  if (err instanceof SyntaxError) return NextResponse.json({ error: { code: "BAD_REQUEST", message: "That request could not be read. Reload the page and try again.", correlationId } }, { status: 400 });
   const message = err instanceof Error ? err.message : "Unexpected internal error";
   if (message === "FORBIDDEN") {
     return NextResponse.json(

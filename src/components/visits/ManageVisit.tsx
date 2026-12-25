@@ -19,6 +19,7 @@ export function ManageVisit() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [now] = useState(() => Date.now());
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     if (!token) return;
@@ -50,8 +51,8 @@ export function ManageVisit() {
           </div>
           {visit.slug ? (
             <Fold title="Move to another time">
-              <RunForm button="Move the visit" run={(d) => change({ action: "move", startAt: text(d, "startAt") }, "Your visit has moved.")}>
-                <TimePicker key={visit.startAt} slug={visit.slug} />
+              <RunForm button="Move the visit" run={(d) => change({ action: "move", startAt: text(d, "startAt") }, "Your visit has moved.").catch((err) => { setRound((n) => n + 1); throw err; })}>
+                <TimePicker key={`${visit.startAt}-${round}`} slug={visit.slug} />
               </RunForm>
             </Fold>
           ) : null}

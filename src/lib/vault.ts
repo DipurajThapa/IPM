@@ -16,6 +16,11 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
+const STARTS: Record<string, string> = { "image/jpeg": "ffd8ff", "image/png": "89504e47", "image/webp": "52494646", "application/pdf": "25504446" };
+
+/** Whether the first bytes match the kind of file named. */
+export const isWhatItSays = (mimeType: string, bytes: Buffer) => !STARTS[mimeType] || bytes.toString("hex", 0, 4).startsWith(STARTS[mimeType]);
+
 export type DocumentClassification =
   | "public_listing_media"
   | "inspection_photo"
