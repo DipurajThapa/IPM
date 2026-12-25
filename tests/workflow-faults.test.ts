@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
-import { askForOffers, stopOffers } from "@/lib/consent";
+import { askForOffers, setOffersByStaff, stopOffers } from "@/lib/consent";
 import { pageRoles } from "@/lib/auth";
 import { queueTurnNotices } from "@/lib/notices";
 import { checkVisitTime } from "@/lib/visit-times";
@@ -22,7 +22,15 @@ describe("faults found by the workflow test", () => {
     await askForOffers(db, who);
     const latest = await db.query<{ action: string }>(`SELECT action FROM consent_records WHERE contact_key = 'rina@example.com' ORDER BY seq DESC LIMIT 1`);
     expect(latest.rows[0].action).toBe("withdrawn");
-    expect((await db.query(`SELECT 1 FROM follow_ups WHERE reason = 'asked_again'`)).rows).toHaveLength(1);
+    // A stranger adds their own number to the stopped email, then ticks again with the number alone.
+    await askForOffers(db, { ...who, fullName: "Someone Else", phone: "9800000002" });
+    await askForOffers(db, { ...who, fullName: "Someone Else", email: undefined, phone: "9800000002" });
+    expect((await db.query(`SELECT 1 FROM consent_records WHERE contact_key = '9800000002'`)).rows).toHaveLength(0);
+    const calls = await db.query<{ phone: string }>(`SELECT phone FROM follow_ups WHERE reason = 'asked_again'`);
+    expect(calls.rows.map((r) => r.phone)).toEqual([who.phone]);
+    const other = await db.query<{ id: string }>(`SELECT id FROM leads WHERE full_name = 'Someone Else'`);
+    const staff = { accountId: crypto.randomUUID(), correlationId: "c" };
+    await expect(setOffersByStaff(db, staff, { leadId: other.rows[0].id, wanted: true })).rejects.toThrow("STOPPED_ON_OTHER_ENQUIRY");
   });
 
   it("builds every kind of turn message, and keeps the home page after a move-out", async () => {
