@@ -35,8 +35,10 @@ describe("faults found by the workflow test", () => {
     await expect(setOffersByStaff(db, staff, { leadId: other.rows[0].id, wanted: true })).rejects.toThrow("STOPPED_ON_OTHER_ENQUIRY");
     // Erasing through a record that holds only the phone also removes the call task, which holds only the email.
     const { leadId } = await submitEnquiry(db, { idempotencyKey: "phone-only", source: "manual", intent: "tenant_enquiry", fullName: who.fullName, phone: who.phone, consentGiven: true, correlationId: "c" });
+    // A task that points at no enquiry goes too, even when it holds a shorter form of the name.
+    await db.query(`INSERT INTO follow_ups (reason, ref_id, full_name, phone) VALUES ('moved_out', $1, 'Rina', $2)`, [crypto.randomUUID(), who.phone]);
     await eraseContact(db, staff, { kind: "enquiry", recordId: leadId });
-    expect((await db.query(`SELECT 1 FROM follow_ups WHERE reason = 'asked_again'`)).rows).toEqual([]);
+    expect((await db.query(`SELECT 1 FROM follow_ups`)).rows).toEqual([]);
   });
 
   it("builds every kind of turn message, and keeps the home page after a move-out", async () => {
