@@ -15,6 +15,10 @@ async function withdraw(db: DbClient, where: string, params: unknown[] = []): Pr
   );
 }
 
+/** A no on the enquiry's own phone or email, given after the yes in hand, blocks it: that is where the message would go. */
+const stoppedSince = (seq: string) => `EXISTS (SELECT 1 FROM consent_records w WHERE w.purpose = 'matching_flats' AND w.action = 'withdrawn' AND w.seq > ${seq}
+  AND w.contact_key IN (LOWER(l.email), RIGHT(REGEXP_REPLACE(l.phone, '\\D', '', 'g'), 10)))`;
+
 interface Match { lead_id: string; full_name: string; email: string | null; listing_id: string; public_slug: string; title: string; rent: string; free: string; stop_token: string; key: string }
 
 /** Flats on the site, and the people who said yes to hearing about one like it and have no home with us now. */
@@ -26,7 +30,7 @@ const MATCHES = `
   JOIN listing_public_view v ON (l.needs_json->>'bhk' IS NULL OR v.bhk = (l.needs_json->>'bhk')::int)
     AND (l.needs_json->>'maxRentInr' IS NULL OR v.monthly_rent_paise <= (l.needs_json->>'maxRentInr')::bigint * 100)
   JOIN listings li ON li.id = v.listing_id
-  WHERE c.action = 'given' AND NOT EXISTS (
+  WHERE c.action = 'given' AND NOT ${stoppedSince("c.seq")} AND NOT EXISTS (
     SELECT 1 FROM tenancies t JOIN tenancy_parties tp ON tp.tenancy_id = t.id JOIN persons p ON p.id = tp.person_id
     WHERE t.status IN ('signed', 'move_in_pending', 'active', 'notice')
       AND (LOWER(p.email) = c.contact_key OR RIGHT(REGEXP_REPLACE(p.phone, '\\D', '', 'g'), 10) = c.contact_key))
@@ -35,8 +39,10 @@ const MATCHES = `
 export async function queueMatches(db: DbClient): Promise<void> {
   await withdraw(db, `c.template_key = 'flat_match' AND (
     NOT EXISTS (SELECT 1 FROM listing_public_view v WHERE v.listing_id::text = SPLIT_PART(c.idempotency_key, ':', 2))
-    OR COALESCE((SELECT r.action FROM consent_records r JOIN leads l ON l.id = c.lead_id
-        WHERE r.contact_key = COALESCE(LOWER(l.email), RIGHT(REGEXP_REPLACE(l.phone, '\\D', '', 'g'), 10)) ORDER BY r.seq DESC LIMIT 1), 'withdrawn') <> 'given')`);
+    OR COALESCE((SELECT r.action FROM consent_records r
+        WHERE r.contact_key = SPLIT_PART(c.idempotency_key, ':', 4) ORDER BY r.seq DESC LIMIT 1), 'withdrawn') <> 'given'
+    OR EXISTS (SELECT 1 FROM leads l WHERE l.id = c.lead_id AND ${stoppedSince(
+      "(SELECT MAX(g.seq) FROM consent_records g WHERE g.action = 'given' AND g.contact_key = SPLIT_PART(c.idempotency_key, ':', 4))")}))`);
   for (const m of (await db.query<Match>(MATCHES)).rows) {
     await queueNotification(db, {
       leadId: m.lead_id, channel: m.email ? "email" : "whatsapp", purpose: "offer", templateKey: "flat_match",
