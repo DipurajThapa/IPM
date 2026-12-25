@@ -12,6 +12,8 @@ export interface ZohoLeadPayload {
   source: string;
   locality: string | null;
   needs?: string | null;
+  /** The record this lead already has in the CRM. */
+  externalId?: string;
 }
 
 const CRM_TIMEOUT_MS = 10_000;
@@ -91,8 +93,10 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
   async upsertLead(payload: ZohoLeadPayload): Promise<{ externalId: string; externalVersion: string }> {
     const accessToken = await this.getAccessToken();
     const apiBase = this.config.apiDomain ?? "https://www.zohoapis.in";
-    const res = await fetch(`${apiBase}/crm/v8/Leads/upsert`, {
-      method: "POST",
+    // One CRM record per lead, never matched by email or phone: those are whatever a stranger typed, and two people can share them.
+    const known = payload.externalId;
+    const res = await fetch(`${apiBase}/crm/v8/Leads${known ? `/${encodeURIComponent(known)}` : ""}`, {
+      method: known ? "PUT" : "POST",
       signal: AbortSignal.timeout(CRM_TIMEOUT_MS),
       headers: {
         Authorization: `Zoho-oauthtoken ${accessToken}`,
@@ -101,6 +105,7 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
       body: JSON.stringify({
         data: [
           {
+            id: known,
             Last_Name: payload.fullName,
             Email: payload.email ?? undefined,
             Phone: payload.phone ?? undefined,
@@ -108,7 +113,6 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
             Description: `Intent: ${payload.intent} | Locality: ${payload.locality ?? "Joka"} ${payload.needs ? ` | Wants: ${payload.needs}` : ""} | LocalID: ${payload.localLeadId}`,
           },
         ],
-        duplicate_check_fields: payload.email ? ["Email"] : ["Phone"],
       }),
     });
 
@@ -173,6 +177,7 @@ export function createZohoLeadSyncHandler(db: DbClient, adapter: ZohoCrmAdapter)
       source: p.source,
       locality: p.locality ?? null,
       needs: p.needs ?? null,
+      externalId: existingMap.rows[0]?.external_id,
     }).catch(async (err: unknown) => {
       await db.query(`UPDATE leads SET crm_sync_status = 'failed', updated_at = NOW() WHERE id = $1`, [event.entity_id]);
       throw err;

@@ -37,7 +37,7 @@
 ## Enquiries and consent
 
 - Every public form needs the person's tick before their details are stored. The assistant asks first.
-- A person who writes again joins their open enquiry, matched by phone or email and by name. A different name on the same phone gets its own enquiry, flagged for staff to check, and is not copied to the CRM so it cannot overwrite the first person there.
+- A person who writes again joins their open enquiry, matched by phone or email and by name. A different name on the same phone gets its own enquiry, flagged for staff to check. Each enquiry gets its own CRM record, so one person can never overwrite another there.
 - Nothing a stranger types replaces what is already recorded. New contacts and changed wishes go into the notes.
 - Consent covers the enquiry, visit or application in hand. It does not cover offers about other flats.
 

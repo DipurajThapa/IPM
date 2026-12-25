@@ -155,15 +155,6 @@ async function queueCrmSync(tx: DbClient, leadId: string, correlationId: string)
     [leadId]
   );
   const lead = res.rows[0];
-  // The CRM joins records by email or phone alone, so sending a second name would overwrite the first. Staff add that one by hand.
-  const earlier = await tx.query<{ full_name: string }>(
-    `SELECT full_name FROM leads WHERE ${SAME_CONTACT} AND id <> $3 AND created_at < (SELECT created_at FROM leads WHERE id = $3)`,
-    [lead.email, phoneKey(lead.phone), leadId]
-  );
-  if (earlier.rows.some((other) => !sameName(other.full_name, lead.full_name))) {
-    await tx.query(`UPDATE leads SET crm_sync_status = 'manual_fallback' WHERE id = $1`, [leadId]);
-    return;
-  }
   await enqueueOutbox(tx, {
     eventType: "lead.created",
     entityType: "lead",

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
 import { acceptInvitation, authenticateWithPassword, createPersonAndInvitation, resolveSession } from "@/lib/auth";
 import {
@@ -341,5 +341,24 @@ describe("day-to-day operations", () => {
         else process.env[k] = v;
       });
     }
+  });
+});
+
+describe("copying an enquiry to the CRM", () => {
+  it("creates or updates its own record and never matches another person's by email or phone", async () => {
+    const calls: { url: string; method?: string; body: string }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: { method?: string; body: unknown }) => {
+      calls.push({ url, method: init.method, body: String(init.body) });
+      return Response.json(url.includes("/oauth/") ? { access_token: "t" } : { data: [{ code: "SUCCESS", details: { id: "77" } }] });
+    });
+    const crm = new LiveZohoCrmAdapter({ clientId: "a", clientSecret: "b", refreshToken: "c" });
+    const lead = { localLeadId: "l1", fullName: "Meena", email: null, phone: "+919800000000", intent: "rent", source: "website_renter", locality: null };
+    await crm.upsertLead(lead);
+    await crm.upsertLead({ ...lead, externalId: "77" });
+    vi.unstubAllGlobals();
+
+    const sent = calls.filter((c) => c.url.includes("/crm/"));
+    expect(sent.map((c) => [c.method, c.url.split("/v8/")[1]])).toEqual([["POST", "Leads"], ["PUT", "Leads/77"]]);
+    expect(sent.map((c) => c.body).join()).not.toContain("duplicate_check_fields");
   });
 });
