@@ -127,9 +127,11 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
     const body = (await res.json()) as {
       data?: { code?: string; details?: { id?: string } }[];
     };
-    const id = body.data?.[0]?.details?.id;
-    if (!id) {
-      throw new Error(`ZOHO_UPSERT_FAILED: ${body.data?.[0]?.code ?? "unknown"}`);
+    // Only a stated success makes the id ours: an error reply can name someone else's record.
+    const row = body.data?.[0];
+    const id = row?.details?.id;
+    if (row?.code !== "SUCCESS" || !id) {
+      throw new Error(`ZOHO_UPSERT_FAILED: ${row?.code ?? "unknown"}`);
     }
     return { externalId: id, externalVersion: OWN_RECORD };
   }
