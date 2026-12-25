@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { describeNeeds, missingNeeds } from "@/lib/renter-needs";
 import type { DeskLead } from "@/lib/desk";
+import { AddEnquiry } from "@/components/desk/AddEnquiry";
 import { useDesk } from "@/components/desk/context";
 import { flatName } from "@/components/desk/names";
 import { OfferForm } from "@/components/desk/OfferForm";
@@ -84,6 +85,7 @@ export function Enquiries() {
   return (
     <div className="mt-6">
       {desk.crmConnected ? null : <Notice kind="ok">Zoho is not connected yet. Every enquiry is saved here and will go to Zoho once it is.</Notice>}
+      <AddEnquiry />
       <Pick label="Show" value={who} onChange={(e) => setWho(e.target.value)} className="mt-5 max-w-xs" options={[["open", "All open enquiries"], ["owners", "Owners"], ["renters", "Renters"], ["all", "Everything, with closed ones"]]} />
       {shown.length === 0 ? <p className="mt-8 text-lg text-muted">No enquiries here.</p> : <ul className="mt-4">{shown.map((l) => <Lead key={l.id} lead={l} />)}</ul>}
     </div>

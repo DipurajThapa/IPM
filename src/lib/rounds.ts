@@ -1,4 +1,6 @@
 import type { DbClient } from "@/db/client";
+import { queueFollowUps } from "@/lib/follow-up";
+import { queueMatches, queueTurnNotices } from "@/lib/notices";
 import { releaseExpiredReservations } from "@/lib/listings";
 import { chargeMonthsOwed } from "@/lib/rent";
 import { queueVisitReminders } from "@/lib/visits";
@@ -8,4 +10,7 @@ export async function runRounds(db: DbClient): Promise<void> {
   await queueVisitReminders(db);
   await releaseExpiredReservations(db);
   await chargeMonthsOwed(db);
+  await queueFollowUps(db);
+  await queueMatches(db);
+  await queueTurnNotices(db);
 }

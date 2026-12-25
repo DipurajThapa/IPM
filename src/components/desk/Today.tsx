@@ -1,12 +1,13 @@
 "use client";
 
 import { flatTodos } from "@/lib/desk-todos";
+import type { FollowUp } from "@/lib/follow-up";
 import type { WaitingMessage } from "@/lib/messages";
 import { useDesk } from "@/components/desk/context";
 import { flatName } from "@/components/desk/names";
 import { BUTTON } from "@/components/kit/look";
 import { Act, Part, Tag } from "@/components/kit/ui";
-import { rupees, whatsappTo } from "@/components/kit/words";
+import { rupees, say, whatsappTo } from "@/components/kit/words";
 
 function Message({ m }: { m: WaitingMessage }) {
   const { act } = useDesk();
@@ -21,6 +22,22 @@ function Message({ m }: { m: WaitingMessage }) {
         {m.email ? <a href={`mailto:${m.email}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`} className={BUTTON.plain}>Open email</a> : null}
         <Act label="Mark as sent" run={() => act("settle_message", { messageId: m.id, result: "delivered" }, "Marked as sent.")} />
         <Act label="Skip" run={() => act("settle_message", { messageId: m.id, result: "suppressed" }, "Skipped.")} />
+      </div>
+    </li>
+  );
+}
+
+const OUTCOMES = [["spoke", "We spoke"], ["no_answer", "No answer"], ["not_interested", "Not interested"]] as const;
+
+function CallBack({ f }: { f: FollowUp }) {
+  const { act } = useDesk();
+  return (
+    <li className="grid gap-4 border-t border-line py-5 first:border-t-0 lg:grid-cols-[1fr_auto] lg:items-center">
+      <p><span className="font-semibold">{f.full_name}</span>, {say(f.reason).toLowerCase()}. {[f.phone, f.email].filter(Boolean).join(", ")}</p>
+      <div className="flex flex-wrap gap-2">
+        {f.phone ? <a href={`tel:${f.phone.replace(/[^\d+]/g, "")}`} className={BUTTON.main}>Call</a> : null}
+        {f.phone ? <a href={whatsappTo(f.phone, `Hello ${f.full_name}, this is Ibhan Property Management.`)} target="_blank" rel="noopener noreferrer" className={BUTTON.plain}>WhatsApp</a> : null}
+        {OUTCOMES.map(([outcome, label]) => <Act key={outcome} label={label} run={() => act("close_follow_up", { followUpId: f.id, outcome }, outcome === "no_answer" ? "It comes back in two days." : "Done.")} />)}
       </div>
     </li>
   );
@@ -44,6 +61,9 @@ export function Today() {
       </dl>
       <Part title={`Messages to send${desk.messages.length ? ` (${desk.messages.length})` : ""}`}>
         {desk.messages.length === 0 ? <p className="text-muted">Nothing is waiting. Booking confirmations and reminders appear here.</p> : <ul>{desk.messages.map((m) => <Message key={m.id} m={m} />)}</ul>}
+      </Part>
+      <Part title={`People to call back${desk.followUps.length ? ` (${desk.followUps.length})` : ""}`}>
+        {desk.followUps.length === 0 ? <p className="text-muted">Nobody is due a call.</p> : <ul>{desk.followUps.map((f) => <CallBack key={f.id} f={f} />)}</ul>}
       </Part>
       <Part title={`To do${mine.length ? ` (${mine.length})` : ""}`}>
         {all.length === 0 ? <p className="text-muted">Every flat is up to date.</p> : (

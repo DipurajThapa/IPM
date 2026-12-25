@@ -40,15 +40,16 @@ test.describe("website and signed-in pages in a browser", () => {
     await page.goto("/");
 
     // F01 & F57: Verify Ibhan headline & NO Sales tab
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Let Ibhan manage it");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("been inside");
     await expect(page.getByRole("link", { name: /^Sales$/i })).toHaveCount(0);
 
     // Verify new header navigation links & redesigned homepage sections
-    for (const label of ["Home", "Property Management", "Rentals", "Blog", "About Us", "Register", "Login"]) {
+    for (const label of ["Property Management", "Rentals", "Blog", "About Us", "Register", "Login"]) {
       await expect(page.getByRole("link", { name: label }).first()).toBeVisible();
     }
     await expect(page.getByRole("heading", { name: "Let us manage your property" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Looking for a flat to rent in Joka?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "See flats" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Give us your flat" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Flats you can rent now" })).toBeVisible();
     await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_logo_light\.svg/);
 
@@ -217,7 +218,7 @@ test.describe("website and signed-in pages in a browser", () => {
     await book.locator(slot).first().click();
     await book.getByLabel("Your name").fill("Test Renter");
     await book.getByLabel("Phone or WhatsApp").fill(`+91 9${String(Date.now()).slice(-9)}`);
-    await book.getByRole("checkbox").check();
+    await book.getByRole("checkbox", { name: /Visiting is free/ }).check();
     await book.getByRole("button", { name: "Book this visit" }).click();
     await expect(renter.getByText("Your visit is booked")).toBeVisible();
     await renter.getByRole("link", { name: "Move or cancel" }).click();

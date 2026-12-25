@@ -247,6 +247,11 @@ describe("owner, renter and repairer journeys", () => {
     await expect(desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 5_000_001 })).rejects.toThrow("DEDUCTION_ABOVE_DEPOSIT");
     expect(await desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 300_000 })).toEqual({ refundBalancePaise: 4_700_000 });
     expect((await flat()).tenancy).toBeNull();
+    const grants = await db.query(`SELECT 1 FROM role_grants WHERE role = 'tenant' AND scope_id = $1 AND revoked_at IS NULL`, [tenancyId]);
+    expect(grants.rows).toEqual([]);
+    await desk("record_deposit_return", { tenancyId, reference: "BACK-1" });
+    expect((await flat()).past[0].deposit_returned_on).not.toBeNull();
+    await expect(desk("record_deposit_return", { tenancyId, reference: "BACK-2" })).rejects.toThrow("NOT_OPEN");
   });
 
   it("lets the flat again, with a new yes from the owner at every step", async () => {

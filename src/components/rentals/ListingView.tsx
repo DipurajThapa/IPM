@@ -3,8 +3,15 @@ import { FURNISHING, PhotoPlaceholder, availability, rupees } from "@/components
 import { amenityNames } from "@/config/amenities";
 import type { PublicListing } from "@/lib/rentals";
 
+/** Widths on wide screens, so that one, two or three photos leave no gap. */
+function span(index: number, total: number): string {
+  if (total === 1) return "lg:col-span-4 lg:row-span-2";
+  if (index === 0 || total === 2) return "lg:col-span-2 lg:row-span-2";
+  return total === 3 ? "lg:col-span-2" : "";
+}
+
 /** One flat's page. The public page and the staff preview both use it, so staff see exactly what renters will see. */
-export function ListingView({ listing, top, aside }: { listing: PublicListing; top: ReactNode; aside: ReactNode }) {
+export function ListingView({ listing, top, aside, below }: { listing: PublicListing; top: ReactNode; aside: ReactNode; below?: ReactNode }) {
   const name = `${listing.bhk} BHK at ${listing.complex_name}`;
   const amenities = amenityNames(listing.amenities);
   const facts = [
@@ -15,62 +22,61 @@ export function ListingView({ listing, top, aside }: { listing: PublicListing; t
   ];
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 pb-20 pt-6 sm:px-6">
-      {top}
+    <div className="bg-linen">
+      <div className="mx-auto max-w-[1240px] px-4 pb-20 pt-4 sm:px-6">
+        {top}
 
-      {listing.photo_ids.length > 0 ? (
-        <div className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3" tabIndex={0} role="group" aria-label={`Photos of ${name}`}>
-          {listing.photo_ids.map((id, i) => (
-            // eslint-disable-next-line @next/next/no-img-element -- served by our own document store, already resized on upload
-            <img
-              key={id}
-              src={`/api/v1/documents/${id}`}
-              alt={`${name}, photo ${i + 1} of ${listing.photo_ids.length}`}
-              loading={i < 2 ? "eager" : "lazy"}
-              className="aspect-[3/2] w-[88%] shrink-0 snap-start rounded-lg bg-leaf object-cover sm:w-[62%]"
-            />
-          ))}
-        </div>
-      ) : (
-        <PhotoPlaceholder className="mt-3 aspect-[16/7] min-h-[220px] w-full rounded-lg" />
-      )}
-
-      <div className="mt-8 grid items-start gap-10 lg:grid-cols-[1.4fr_1fr] lg:gap-16">
-        <div>
-          <p className="mb-2 text-3xl font-bold lg:hidden">{rupees(listing.monthly_rent_paise)} <span className="text-base font-normal text-muted">a month</span></p>
-          <h1 className="text-4xl font-bold leading-[1.1] lg:text-5xl">{listing.headline}</h1>
-          <p className="mt-3 text-lg text-muted">{listing.complex_name}, {listing.locality}, {listing.city}</p>
-          <dl className="mt-8 grid grid-cols-2 border-y border-line sm:grid-cols-4 sm:divide-x sm:divide-line">
-            {facts.map(([label, value]) => (
-              <div key={label} className="py-5 sm:px-5 sm:first:pl-0">
-                <dt className="text-[15px] text-muted">{label}</dt>
-                <dd className="mt-1 text-lg font-semibold">{value}</dd>
-              </div>
+        {listing.photo_ids.length > 0 ? (
+          // A swipe row on phones. On wide screens the first photo is large and the rest sit beside and below it.
+          <div className="mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto rounded-2xl lg:grid lg:auto-rows-[220px] lg:grid-cols-4 lg:overflow-visible" tabIndex={0} role="group" aria-label={`Photos of ${name}`}>
+            {listing.photo_ids.map((id, i) => (
+              // eslint-disable-next-line @next/next/no-img-element -- served by our own document store, already resized on upload
+              <img
+                key={id}
+                src={`/api/v1/documents/${id}`}
+                alt={`${name}, photo ${i + 1} of ${listing.photo_ids.length}`}
+                loading={i < 3 ? "eager" : "lazy"}
+                className={`aspect-[4/3] w-[88%] shrink-0 snap-start rounded-2xl bg-leaf object-cover sm:w-[62%] lg:aspect-auto lg:h-full lg:min-h-0 lg:w-full lg:rounded-xl ${span(i, listing.photo_ids.length)}`}
+              />
             ))}
-          </dl>
-          <h2 className="mt-10 text-2xl font-bold">About this flat</h2>
-          <p className="mt-3 max-w-[68ch] whitespace-pre-line text-lg">{listing.description}</p>
-          {amenities.length > 0 ? (
-            <>
-              <h2 className="mt-10 text-2xl font-bold">What it has</h2>
-              <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-lg sm:grid-cols-3">
-                {amenities.map((name) => <li key={name}>{name}</li>)}
-              </ul>
-            </>
-          ) : null}
-          <h2 className="mt-10 text-2xl font-bold">What you pay</h2>
-          <dl className="mt-3 max-w-[480px] text-lg">
-            <div className="flex justify-between border-b border-line py-3"><dt>Rent each month</dt><dd className="font-semibold">{rupees(listing.monthly_rent_paise)}</dd></div>
-            <div className="flex justify-between border-b border-line py-3"><dt>Deposit</dt><dd className="font-semibold">{rupees(listing.security_deposit_paise)}</dd></div>
-          </dl>
-          <p className="mt-4 max-w-[60ch] text-muted">
-            Both go straight to the owner by bank transfer. Ask us about society charges and anything else before you sign.
-          </p>
-        </div>
+          </div>
+        ) : (
+          <PhotoPlaceholder className="mt-3 aspect-[16/7] min-h-[220px] w-full rounded-2xl" />
+        )}
 
-        <aside className="lg:sticky lg:top-[112px]">
-          {aside}
-        </aside>
+        <div className="mt-12 grid items-start gap-16 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div>
+            <p className="font-figure text-2xl font-semibold">
+              {rupees(listing.monthly_rent_paise)} <span className="font-sans text-sm font-normal text-muted">a month, deposit {rupees(listing.security_deposit_paise)}</span>
+            </p>
+            <h1 className="mt-3 text-2xl font-semibold leading-[1.3] sm:text-3xl">{listing.headline}</h1>
+            <p className="mt-2 text-muted">{name}, {listing.locality}, {listing.city}. Visited by Ibhan.</p>
+            <dl className="mt-10 grid grid-cols-2 gap-6 border-y border-line py-6 sm:grid-cols-4">
+              {facts.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-sm text-muted">{label}</dt>
+                  <dd className="mt-1 font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <h2 className="mt-12 text-xl font-semibold">About this flat</h2>
+            <p className="mt-3 max-w-[68ch] whitespace-pre-line leading-relaxed">{listing.description}</p>
+            {amenities.length > 0 ? (
+              <>
+                <h2 className="mt-12 text-xl font-semibold">What it has</h2>
+                <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+                  {amenities.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </>
+            ) : null}
+            <p className="mt-12 max-w-[60ch] text-sm text-muted">
+              Rent and deposit go straight to the owner by bank transfer. Ask us about society charges and anything else before you sign.
+            </p>
+          </div>
+
+          <aside className="lg:sticky lg:top-[112px]">{aside}</aside>
+        </div>
+        {below}
       </div>
     </div>
   );

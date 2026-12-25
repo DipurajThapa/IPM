@@ -106,7 +106,7 @@ function Photos({ l, saved, uploading }: { l: FlatListing; saved: () => void; up
   );
 }
 
-function Moves({ l, saved, busy }: { l: FlatListing; saved: () => void; busy: boolean }) {
+function Moves({ l, saved, busy, ready }: { l: FlatListing; saved: () => void; busy: boolean; ready: boolean }) {
   const { act, post } = useDesk();
   const then = async (step: Promise<unknown>) => { await step; saved(); };
   const move = (m: string, done: string) => then(act("move_listing", { listingId: l.id, move: m }, done));
@@ -120,7 +120,8 @@ function Moves({ l, saved, busy }: { l: FlatListing; saved: () => void; busy: bo
       {s === "published" ? <Act label="Pause" sure="It leaves the site until you publish it again. Booked visits stay booked." run={() => move("pause", "Paused.")} /> : null}
       {["draft", "published", "paused"].includes(s) ? <Act label="Take off the site" sure="You can open it again later as a draft." run={() => move("withdraw", "Taken off the site.")} /> : null}
       {s === "withdrawn" ? <Act label="Open as a draft" run={() => move("reopen", "Opened as a draft.")} /> : null}
-      {s === "let" ? <Act look="main" label="List it again" run={() => move("reopen", "Opened as a draft with the same words and photos. Check them, then send it to the owner.")} /> : null}
+      {s === "let" && !ready ? <p className="self-center">To list it again, first record a visit that finds the flat ready.</p> : null}
+      {s === "let" && ready ? <Act look="main" label="List it again" run={() => move("reopen", "Opened as a draft with the same words and photos. Check them, then send it to the owner.")} /> : null}
     </div>
   );
 }
@@ -147,7 +148,7 @@ export function ListingPart({ flat }: { flat: FlatFile }) {
       {l.owner_decision === "declined" ? <div className="mb-4"><Notice kind="err">The owner said no.{l.owner_note ? ` They wrote: ${l.owner_note}` : ""}</Notice></div> : null}
       <Facts rows={[["Rent", `${rupees(l.monthly_rent_paise)} a month`], ["Deposit", rupees(l.security_deposit_paise)], ["Free from", day(l.available_from)], ["Visits", visits(l.visits_booked, l.visits_done)], ["Last checked", l.last_verified_at ? day(l.last_verified_at) : "Not published yet"], ["Photos", l.photo_ids.length || "None yet"]]} />
       {s === "published" ? <p className="mt-4"><Link href={`/rentals/${l.public_slug}`} target="_blank" className="font-semibold text-pine underline underline-offset-4">See it on the site</Link></p> : null}
-      <Moves l={l} saved={saved} busy={busy} />
+      <Moves l={l} saved={saved} busy={busy} ready={flat.readiness_status === "ready"} />
       {s === "draft" && l.sent_to_owner_at && !l.owner_decision ? <OwnerSaid target="listing" id={l.id} version={l.version} after={saved} /> : null}
       <div className="mt-6">
         {fixed ? null : <Fold title="Edit the listing"><Edit key={`${l.id}-${saves}`} flat={flat} l={l} saved={saved} /></Fold>}

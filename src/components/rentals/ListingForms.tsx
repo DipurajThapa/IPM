@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { VisitView } from "@/lib/visits";
-import { call, optional, paise, text } from "@/components/kit/api";
+import { call, files, optional, paise, readPaper, text } from "@/components/kit/api";
+import { OffersTick } from "@/components/forms/OffersTick";
 import { Field, RunForm } from "@/components/kit/ui";
 import { today } from "@/components/kit/words";
 import { BookedVisit } from "@/components/visits/BookedVisit";
@@ -30,7 +31,7 @@ function BookVisit({ listingId, slug, booked: done }: Props & { booked: (who: Wh
   if (booked) return <BookedVisit visit={booked.visit} token={booked.manageToken} />;
   const book = async (d: FormData) => {
     const who = { fullName: text(d, "fullName"), phone: text(d, "phone"), email: optional(d, "email") };
-    setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), ...who, consentGiven: d.get("consent") === "on" }));
+    setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), ...who, consentGiven: d.get("consent") === "on", offers: d.get("offers") === "on" }));
     done(who);
   };
   return (
@@ -39,15 +40,17 @@ function BookVisit({ listingId, slug, booked: done }: Props & { booked: (who: Wh
       <NameAndPhone />
       <Field label="Email, if you like" name="email" type="email" autoComplete="email" />
       <Consent>Visiting is free. Ibhan may store these details and contact me about this visit.</Consent>
+      <OffersTick />
     </RunForm>
   );
 }
 
 function Apply({ listingId, monthlyRentPaise, who }: Props & { who?: Who }) {
-  const send = (d: FormData) =>
+  const send = async (d: FormData) =>
     call("/api/v1/applications", {
       listingId, fullName: text(d, "fullName"), email: text(d, "email"), phone: text(d, "phone"),
       proposedRentPaise: paise(d, "rent"), proposedMoveIn: text(d, "moveIn"), consentGiven: d.get("consent") === "on",
+      offers: d.get("offers") === "on", papers: await Promise.all(files(d, "papers").map(readPaper)),
     });
   return (
     <RunForm button="Apply for this flat" run={send} done="We have your application. We check your papers, then ask the owner. We call you with the answer.">
@@ -55,7 +58,9 @@ function Apply({ listingId, monthlyRentPaise, who }: Props & { who?: Who }) {
       <Field label="Email" name="email" type="email" required autoComplete="email" defaultValue={who?.email} />
       <Field label="Rent you offer a month, ₹" name="rent" type="number" min={1} step="any" required defaultValue={monthlyRentPaise / 100} />
       <Field label="Move-in date" name="moveIn" type="date" required min={today()} suppressHydrationWarning />
+      <Field label="Your ID and pay slip, if you have them" name="papers" type="file" accept="image/jpeg,image/png,application/pdf" multiple hint="Up to three photos or PDFs. Only Ibhan staff can open them." />
       <Consent>Ibhan may check my ID and work papers for this application.</Consent>
+      <OffersTick />
     </RunForm>
   );
 }
@@ -63,9 +68,9 @@ function Apply({ listingId, monthlyRentPaise, who }: Props & { who?: Who }) {
 export function ListingForms(props: Props) {
   const [who, setWho] = useState<Who>();
   return (
-    <div className="rounded-b-lg border border-t-0 border-line">
+    <div>
       <section id="book-visit" className="scroll-mt-28 p-6 sm:p-8">
-        <h2 className="mb-4 text-2xl font-bold">Book a visit</h2>
+        <h2 className="mb-5 text-xl font-semibold">Book a visit</h2>
         <BookVisit {...props} booked={setWho} />
       </section>
       <details className="border-t border-line">

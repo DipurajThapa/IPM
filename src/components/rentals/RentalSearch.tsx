@@ -3,11 +3,11 @@ import { COMPLEXES } from "@/config/site";
 
 export type RentalQuery = { bhk?: string; maxRentInr?: string; furnishing?: string; complex?: string; freeBy?: string; sort?: string; has?: string | string[] };
 
-const SELECT_CLASS = "mt-1.5 block min-h-[50px] w-full rounded-md border-0 bg-white px-3.5 text-base font-normal text-ink";
+const SELECT_CLASS = "mt-1 block min-h-[46px] w-full rounded-md border border-line bg-white px-3.5 text-base font-normal text-ink";
 
 function Choice({ label, name, value = "", options }: { label: string; name: keyof RentalQuery; value?: string; options: [string | number, string][] }) {
   return (
-    <label className="block text-[15px] font-semibold">
+    <label className="block text-sm font-semibold">
       {label}
       <select name={name} defaultValue={value} className={SELECT_CLASS}>{options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select>
     </label>
@@ -15,7 +15,7 @@ function Choice({ label, name, value = "", options }: { label: string; name: key
 }
 
 /** A plain GET form, so every search has its own link that can be shared. */
-export function RentalSearch({ values = {}, full = false }: { values?: RentalQuery; full?: boolean }) {
+export function RentalSearch({ values = {}, full = false, quiet = false }: { values?: RentalQuery; full?: boolean; quiet?: boolean }) {
   const has = [values.has ?? []].flat();
   const more = Boolean(values.complex || values.freeBy || values.sort || has.length);
   return (
@@ -24,7 +24,7 @@ export function RentalSearch({ values = {}, full = false }: { values?: RentalQue
         <Choice label="Size" name="bhk" value={values.bhk} options={[["", "Any size"], ...[1, 2, 3, 4, 5].map((n): [number, string] => [n, `${n} BHK`])]} />
         <Choice label="Rent up to" name="maxRentInr" value={values.maxRentInr} options={[["", "Any rent"], ...[15000, 20000, 25000, 30000, 40000].map((n): [number, string] => [n, `₹${n.toLocaleString("en-IN")} a month`])]} />
         <Choice label="Furnishing" name="furnishing" value={values.furnishing} options={[["", "Any furnishing"], ["unfurnished", "Unfurnished"], ["semi_furnished", "Semi-furnished"], ["fully_furnished", "Fully furnished"]]} />
-        <button type="submit" className="min-h-[50px] rounded-md bg-brass px-8 text-base font-semibold text-ink hover:bg-brass-dark">See flats</button>
+        <button type="submit" className={`min-h-[46px] rounded-md px-8 text-base font-semibold ${quiet ? "border border-ink/30 hover:border-ink" : "bg-brass hover:bg-brass-dark"}`}>See flats</button>
       </div>
       {full ? (
         <details open={more} className="mt-4">

@@ -73,6 +73,9 @@ export function flatTodos(f: FlatFile, now = Date.now()): Todo[] {
     if (r.due_date < today && Number(r.paid_paise) < Number(r.amount_paise)) todos.push({ text: `Rent for ${r.period_key} is late. Call the tenant`, part: "tenant" });
   }
   if (f.tenancy && Number(f.tenancy.deposit_received_paise) < Number(f.tenancy.security_deposit_paise)) todos.push({ text: "Record the deposit once the owner has it", part: "tenant" });
+  for (const t of f.past) {
+    if (Number(t.deposit_to_return_paise) > 0 && !t.deposit_returned_on) todos.push({ text: `Record the deposit given back to ${t.tenant_name ?? "the last tenant"}`, part: "tenant" });
+  }
   if (f.renewal?.status === "waiting") todos.push({ text: "Waiting for the owner to answer on the renewal", part: "tenant", waiting: true });
   if (f.renewal?.status === "declined") todos.push({ text: "The owner said no to the renewal. Talk to them and the tenant", part: "tenant" });
   const gap = f.agreement?.status === "active" ? VISIT_GAP_DAYS[f.agreement.visit_frequency] : undefined;

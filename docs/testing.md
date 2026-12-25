@@ -11,6 +11,7 @@
 | `five-flats.test.ts` | Five flats across all roles, verification consent |
 | `operations.test.ts` | Keys, remediation, triage, preventive visits, exports, rules |
 | `money-and-tenancy-rules.test.ts` | Earlier tenants, payments and undo, renewal and notice, deposits |
+| `follow-up-and-consent.test.ts` | Permission for offers, stopping, follow-up calls, erasing a person |
 | `rules.test.ts` | Part-month rent, dates, unit numbers, owners with several flats |
 | `public-forms-safety.test.ts` | What a stranger can and cannot do through public forms |
 | `assistant.test.ts` | The assistant, with and without the AI service |

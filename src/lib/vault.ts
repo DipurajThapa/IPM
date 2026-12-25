@@ -190,7 +190,8 @@ export async function uploadPrivateDocument(
     originalFilename: string;
     mimeType: string;
     bytes: Buffer;
-    uploadedByAccountId: string;
+    /** Null for papers an applicant sends with their application. */
+    uploadedByAccountId: string | null;
     accessPolicy?: "private" | "public_approved";
     correlationId: string;
   }

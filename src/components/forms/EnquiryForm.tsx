@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OffersTick } from "@/components/forms/OffersTick";
 import { submitLead } from "@/components/forms/lead";
 import { optional, text } from "@/components/kit/api";
 import { Field, Pick, Words } from "@/components/kit/ui";
@@ -43,7 +44,7 @@ export function EnquiryForm({ source, intent, title, subtitle, showPropertySumma
     const result = await submitLead({
       idempotencyKey, source, intent, fullName: text(d, "fullName"), email: text(d, "email") || null, phone: text(d, "phone") || null,
       locality: text(d, "locality") || null, propertySummary: text(d, "propertySummary") || null, notes: text(d, "notes") || null,
-      needs: renter ? readNeeds(d) : undefined, consentGiven: d.get("consent") === "on",
+      needs: renter ? readNeeds(d) : undefined, offers: d.get("offers") === "on", consentGiven: d.get("consent") === "on",
     });
     setSending(false);
     if (result.ok) setSent(true);
@@ -74,6 +75,7 @@ export function EnquiryForm({ source, intent, title, subtitle, showPropertySumma
           <input id="consent" name="consent" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-roof" />
           Ibhan may store these details and contact me about this enquiry.
         </label>
+        {renter ? <OffersTick className="sm:col-span-2" /> : null}
       </div>
       {error ? <div role="alert" className="mt-5 rounded-md bg-[#F8ECEB] px-4 py-3 text-[#92352C]"><p className="font-bold">Submission Failed</p><p>{error}</p></div> : null}
       <button type="submit" disabled={sending} className="mt-6 min-h-[52px] w-full rounded-md bg-brass px-5 text-base font-semibold text-ink hover:bg-brass-dark disabled:opacity-60">

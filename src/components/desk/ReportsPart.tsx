@@ -6,6 +6,7 @@ import { Field, Fold, RunForm, Tag } from "@/components/kit/ui";
 import { text } from "@/components/kit/api";
 import { month, rupees, thisMonth } from "@/components/kit/words";
 
+const lastMonth = () => new Date(new Date(`${thisMonth()}-01T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 7);
 const owed = (r: Report) => Number(r.management_fee_paise) + Number(r.placement_fee_paise);
 
 export function ReportsPart({ flat }: { flat: FlatFile }) {
@@ -29,7 +30,8 @@ export function ReportsPart({ flat }: { flat: FlatFile }) {
       )}
       {flat.agreement?.status === "active" ? (
         <Fold title="Send this month's report">
-          <div className="max-w-sm"><RunForm button="Send the report" run={(d) => act("send_report", { propertyId: flat.id, periodKey: text(d, "month") }, "The report is on the owner's page.")}><Field label="Month" name="month" type="month" required defaultValue={thisMonth()} max={thisMonth()} hint="Record rent and bills first. Send months in order: a sent report does not change, and earlier months cannot follow it." /></RunForm></div>
+          <div className="max-w-sm"><RunForm button="Send the report" run={(d) => act("send_report", { propertyId: flat.id, periodKey: text(d, "month") }, "The report is on the owner's page.")}><Field label="Month" name="month" type="month" required defaultValue={lastMonth()} max={thisMonth()} hint="Send months in order. An earlier month cannot follow a later one." />
+            <label className="flex items-start gap-3 text-sm"><input type="checkbox" required className="mt-0.5 h-5 w-5 shrink-0 accent-roof" />All rent and bills for this month are recorded. A sent report cannot be changed.</label></RunForm></div>
         </Fold>
       ) : null}
     </>

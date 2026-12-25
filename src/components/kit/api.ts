@@ -69,6 +69,12 @@ const asBase64 = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+/** A paper to send with a form. Photos are redrawn smaller, which also drops the location stored in them. */
+export async function readPaper(file: File) {
+  const photo = file.type.startsWith("image/");
+  return { filename: file.name.slice(-200), mimeType: photo ? "image/jpeg" : file.type, contentBase64: photo ? await toWebPhoto(file) : await asBase64(file) };
+}
+
 type Kind = "public_listing_media" | "inspection_photo" | "agreement" | "verification_evidence";
 
 /** Saves files against a flat or a listing and returns their ids. */

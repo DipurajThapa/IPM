@@ -1,12 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
-import { GableHero } from "@/components/home/GableHero";
+import { RentalSearch } from "@/components/rentals/RentalSearch";
 import { FeaturedRentals } from "@/components/home/FeaturedRentals";
 import { OwnerContact } from "@/components/home/OwnerContact";
 import { SampleReport } from "@/components/home/SampleReport";
-import { RentalSearch } from "@/components/rentals/RentalSearch";
 import { FaqList } from "@/components/ui/FaqList";
-import { OWNER_MESSAGE, whatsappLink } from "@/config/site";
 import { OWNER_FAQS } from "@/content/faqs";
 
 // Listings come from the database, so the page is built on each visit.
@@ -72,11 +70,11 @@ const RENTER_STEPS = [
 function Steps({ title, steps }: { title: string; steps: string[][] }) {
   return (
     <div>
-      <h3 className="text-2xl font-bold">{title}</h3>
+      <h3 className="text-xl font-semibold">{title}</h3>
       <ol className="mt-6 space-y-6">
         {steps.map(([name, text], i) => (
           <li key={name} className="grid grid-cols-[44px_1fr] gap-4">
-            <span className="flex h-11 w-11 items-center justify-center rounded-md bg-leaf text-lg font-bold text-pine">{i + 1}</span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-md border border-line text-lg font-bold">{i + 1}</span>
             <div>
               <h4 className="text-lg font-semibold">{name}</h4>
               <p className="text-muted">{text}</p>
@@ -91,33 +89,27 @@ function Steps({ title, steps }: { title: string; steps: string[][] }) {
 export default function HomePage() {
   return (
     <>
-      <section className="overflow-hidden bg-leaf">
-        <div className="mx-auto grid max-w-[1240px] items-center gap-12 px-4 pb-14 pt-10 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:gap-20 lg:pb-16 lg:pt-14">
-          <div>
-            <h1 className="text-[44px] font-bold leading-[1.04] sm:text-6xl lg:text-[72px]">
-              Own a flat in Joka? Let Ibhan manage it.
-            </h1>
-            <p className="mt-6 max-w-[50ch] text-lg text-muted lg:text-xl lg:leading-relaxed">
-              We find the tenant, follow up the rent, visit the flat and get repairs done. You approve the tenant and every
-              bill. The rent goes straight to your bank account.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#manage-my-flat" className="inline-flex min-h-[54px] items-center rounded-md bg-brass px-7 text-lg font-semibold text-ink hover:bg-brass-dark">
-                Manage my flat
-              </a>
-              <a href={whatsappLink(OWNER_MESSAGE)} className="inline-flex min-h-[54px] items-center rounded-md border border-ink/30 bg-white px-7 text-lg font-semibold hover:border-ink">
-                WhatsApp us
-              </a>
-            </div>
-          </div>
-          <GableHero />
+      <section>
+        <div className="mx-auto max-w-[1240px] px-4 pb-16 pt-12 sm:px-6 lg:pt-20">
+          <h1 className="max-w-[20ch] text-3xl font-semibold leading-[1.2] sm:text-4xl">Flats in Joka that we have been inside.</h1>
+          <div className="mt-8"><RentalSearch /></div>
+          <p className="mt-6 text-muted">
+            Own a flat here?{" "}
+            <a href="#manage-my-flat" className="font-semibold text-ink underline underline-offset-4">Give us your flat</a>
+          </p>
+          <Image src="/images/living-room.jpg" alt="A bright living room with a sofa by the window" width={1600} height={1067} sizes="(max-width: 1240px) 100vw, 1190px" priority className="mt-12 h-[240px] w-full rounded-xl object-cover sm:h-[420px]" />
         </div>
       </section>
 
-      <section aria-labelledby="find-flat" className="bg-pine text-white">
-        <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-8 sm:px-6 lg:grid-cols-[280px_1fr] lg:items-end lg:gap-12">
-          <h2 id="find-flat" className="text-2xl font-bold leading-tight">Looking for a flat to rent in Joka?</h2>
-          <RentalSearch />
+      <section className="border-t border-line bg-linen">
+        <div className="mx-auto max-w-[1240px] px-4 py-12 sm:px-6 lg:py-16">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <h2 className="text-3xl font-semibold leading-[1.2]">Flats you can rent now</h2>
+            <Link href="/rentals" className="text-lg font-semibold underline underline-offset-[6px]">
+              See all flats
+            </Link>
+          </div>
+          <FeaturedRentals />
         </div>
       </section>
 
@@ -132,7 +124,7 @@ export default function HomePage() {
           />
         </div>
         <div>
-          <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">You live far away. The questions are always the same.</h2>
+          <h2 className="text-3xl font-semibold leading-[1.2]">You live far away. The questions are always the same.</h2>
           <dl className="mt-8 divide-y divide-line">
             {WORRIES.map((item) => (
               <div key={item.q} className="py-6 first:pt-0">
@@ -146,7 +138,7 @@ export default function HomePage() {
 
       <section className="border-t border-line">
         <div className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 lg:py-28">
-          <h2 className="max-w-[18ch] text-4xl font-bold leading-[1.1] lg:text-5xl">What Ibhan does for your flat</h2>
+          <h2 className="max-w-[18ch] text-3xl font-semibold leading-[1.2]">What Ibhan does for your flat</h2>
           <div className="mt-12 space-y-14 lg:space-y-20">
             {SERVICES.map((service, i) => (
               <article key={service.id} className="grid items-center gap-7 lg:grid-cols-12 lg:gap-16">
@@ -159,7 +151,7 @@ export default function HomePage() {
                   className={`aspect-[3/2] w-full rounded-lg object-cover lg:col-span-7 ${i % 2 ? "lg:order-2" : ""}`}
                 />
                 <div className="lg:col-span-5">
-                  <h3 className="text-3xl font-bold leading-tight">{service.title}</h3>
+                  <h3 className="text-2xl font-semibold leading-tight">{service.title}</h3>
                   <p className="mt-4 text-lg text-muted">{service.text}</p>
                   <Link href={`/property-management#${service.id}`} className="mt-5 inline-block text-lg font-semibold text-pine underline decoration-brass decoration-2 underline-offset-[6px] hover:decoration-pine">
                     See everything included
@@ -171,10 +163,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="bg-leaf">
+      <section className="border-t border-line bg-linen">
         <div className="mx-auto grid max-w-[1240px] items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:gap-20 lg:py-28">
           <div>
-            <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">One report a month. No chasing.</h2>
+            <h2 className="text-3xl font-semibold leading-[1.2]">One report a month. No chasing.</h2>
             <p className="mt-5 max-w-[44ch] text-lg text-muted">
               It lists the rent, the visit, the repairs and what needs your decision next. If something urgent happens, we ring
               you first.
@@ -184,19 +176,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 lg:py-28">
-        <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
-          <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">Flats you can rent now</h2>
-          <Link href="/rentals" className="text-lg font-semibold text-pine underline decoration-brass decoration-2 underline-offset-[6px]">
-            See all flats
-          </Link>
-        </div>
-        <FeaturedRentals />
-      </section>
-
       <section className="border-t border-line">
         <div className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 lg:py-28">
-          <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">How it works</h2>
+          <h2 className="text-3xl font-semibold leading-[1.2]">How it works</h2>
           <div className="mt-10 grid gap-14 lg:grid-cols-2 lg:gap-20">
             <Steps title="If you own the flat" steps={OWNER_STEPS} />
             <Steps title="If you want to rent" steps={RENTER_STEPS} />
@@ -206,7 +188,7 @@ export default function HomePage() {
 
       <section className="border-t border-line">
         <div className="mx-auto grid max-w-[1240px] gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.8fr] lg:gap-20 lg:py-28">
-          <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">Before you hand over the keys</h2>
+          <h2 className="text-3xl font-semibold leading-[1.2]">Before you hand over the keys</h2>
           <FaqList items={OWNER_FAQS} />
         </div>
       </section>

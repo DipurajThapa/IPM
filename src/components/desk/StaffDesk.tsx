@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { DeskProvider, useDesk } from "@/components/desk/context";
 import { Enquiries } from "@/components/desk/Enquiries";
 import { Flats } from "@/components/desk/Flats";
+import { People } from "@/components/desk/People";
 import { LinkToSend } from "@/components/desk/LinkToSend";
 import { RenterVisits } from "@/components/desk/RenterVisits";
 import { Settings } from "@/components/desk/Settings";
@@ -11,9 +12,9 @@ import { Today } from "@/components/desk/Today";
 import { LINK } from "@/components/kit/look";
 import { Notice } from "@/components/kit/ui";
 
-const TABS = ["Today", "Enquiries", "Flats", "Renter visits", "Settings"] as const;
+const TABS = ["Today", "Enquiries", "Flats", "Renter visits", "People", "Settings"] as const;
 type Tab = (typeof TABS)[number];
-const SCREENS: Record<Tab, () => React.ReactNode> = { Today, Enquiries, Flats, "Renter visits": RenterVisits, Settings };
+const SCREENS: Record<Tab, () => React.ReactNode> = { Today, Enquiries, Flats, "Renter visits": RenterVisits, People, Settings };
 
 function Screen({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const { desk, notice, stale, link, giveLink, openFlat } = useDesk();

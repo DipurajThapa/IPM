@@ -118,10 +118,16 @@ function Unconfirmed({ t }: { t: Tenancy }) {
 
 /** Rent can still arrive after someone has left, and the deposit has to go back. */
 function Past({ flat, t }: { flat: FlatFile; t: PastTenancy }) {
+  const { act } = useDesk();
   const owed = flat.rent.filter((r) => r.tenancy_id === t.id && leftOf(r) > 0);
   return (
     <li className="border-t border-line py-5 first:border-t-0 first:pt-0">
       <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Lived here", `${day(t.start_date)} to ${day(t.end_date)}`], ["Deposit the owner had", rupees(t.deposit_received_paise)], ["Taken off", rupees(t.deposit_deducted_paise)], ["For the owner to return", rupees(t.deposit_to_return_paise)]]} />
+      {t.deposit_returned_on ? <p className="mt-3">Deposit given back on {day(t.deposit_returned_on)}.</p> : Number(t.deposit_to_return_paise) > 0 ? (
+        <Fold title="The deposit was given back">
+          <div className="max-w-sm"><RunForm button="Record it" run={(d) => act("record_deposit_return", { tenancyId: t.id, reference: text(d, "reference") }, "Deposit marked as given back.")}><Field label="Bank reference" name="reference" required minLength={3} maxLength={80} /></RunForm></div>
+        </Fold>
+      ) : null}
       {owed.length ? <div className="mt-5"><h4 className="font-bold">Rent still owed</h4><RentRows rent={owed} /><div className="mt-4"><RecordRent tenancyId={t.id} rent={owed} /></div></div> : null}
     </li>
   );
