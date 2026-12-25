@@ -84,6 +84,9 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
     // Copies waiting to go to the CRM or a sender hold the name and phone, so they are emptied and closed.
     await tx.query(`UPDATE outbox_events SET payload_json = '{}'::jsonb, status = 'succeeded', processed_at = COALESCE(processed_at, NOW())
       WHERE entity_id = ANY($1::uuid[]) OR entity_id IN (SELECT id FROM communications WHERE lead_id = ANY($1::uuid[]) OR person_id = ANY($2::uuid[]))`, [leads, persons]);
+    // A message's duplicate-check key can spell out the email or phone it was written for.
+    await tx.query(`UPDATE outbox_events SET idempotency_key = 'erased:' || id WHERE entity_id IN (SELECT id FROM communications WHERE lead_id = ANY($1::uuid[]) OR person_id = ANY($2::uuid[]))`, [leads, persons]);
+    await tx.query(`UPDATE communications SET idempotency_key = 'erased:' || id WHERE lead_id = ANY($1::uuid[]) OR person_id = ANY($2::uuid[])`, [leads, persons]);
     await tx.query(`UPDATE applications SET contact_note = NULL, owner_summary = NULL WHERE applicant_person_id = ANY($1::uuid[])`, [persons]);
     await tx.query(`UPDATE documents SET deleted_at = NOW(), original_filename = 'erase-pending' WHERE owner_entity_type = 'application' AND owner_entity_id IN (SELECT id FROM applications WHERE applicant_person_id = ANY($1::uuid[]))`, [persons]);
     await tx.query(`UPDATE consent_records SET contact_key = 'erased', action = 'withdrawn', stop_token = NULL WHERE lead_id = ANY($1::uuid[])`, [leads]);
