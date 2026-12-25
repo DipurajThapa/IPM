@@ -41,6 +41,9 @@ describe("what a stranger can do through the public forms", () => {
     const ravi = await recordInterest(db, { ...who, fullName: "Ravi Sharma", idempotencyKey: "shared-1" });
     const meena = await recordInterest(db, { ...who, fullName: "Meena", idempotencyKey: "shared-2" });
     expect(meena.leadId).not.toBe(ravi.leadId);
+    // Nothing of hers goes to the CRM, which would write it over his record.
+    const queued = async (id: string) => (await db.query(`SELECT 1 FROM outbox_events WHERE entity_id = $1`, [id])).rows.length;
+    expect([await queued(ravi.leadId), await queued(meena.leadId)]).toEqual([1, 0]);
     expect(await recordInterest(db, { ...who, fullName: "ravi", idempotencyKey: "shared-3" })).toEqual({ leadId: ravi.leadId, joined: true });
     await expect(recordInterest(db, { ...who, fullName: "Ravi", consentGiven: false, idempotencyKey: "shared-4" })).rejects.toThrow("CONSENT_REQUIRED");
   });
