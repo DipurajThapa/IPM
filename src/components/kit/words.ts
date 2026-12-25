@@ -14,7 +14,7 @@ const WORDS: Record<string, string> = {
   fortnightly: "Every two weeks", monthly: "Every month", none: "No regular visits",
   occupied: "Rented", ready: "Ready", vacant_not_ready: "Empty, not ready", unverified: "New", reserved: "Held for a tenant",
   draft: "Draft", published: "On the site", paused: "Paused", withdrawn: "Taken off the site",
-  submitted: "New", under_review: "With the owner", accepted: "Accepted", rejected: "Turned down", validated: "Checked", qualified: "Ready to offer",
+  submitted: "New", under_review: "With the owner", accepted: "Accepted", moved_in: "Moved in", expired: "Closed", let: "Rented out", rejected: "Turned down", validated: "Checked", qualified: "Ready to offer",
   contact_scheduled: "Visit booked", converted: "Now a client", lost: "Not going ahead",
   scheduled: "Booked", attended: "Came", missed: "Did not come", cancelled: "Cancelled",
   assigned: "Waiting for a date", in_progress: "Being done", completed: "Finished", declined: "Cannot come", closed: "Done", triaged: "Checked", open: "New",
@@ -29,6 +29,8 @@ const WORDS: Record<string, string> = {
 export const say = (code: string | null | undefined) => (code ? WORDS[code] ?? code.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()) : "");
 
 export const fee = (a: { fee_type: string; fee_value: number }) => (a.fee_type === "percentage" ? `${Number(a.fee_value)}% of the rent each month` : `${rupees(a.fee_value)} each month`);
+
+export const visits = (booked: number, done: number) => `${booked} ${booked === 1 ? "visit" : "visits"} booked, ${done} done`;
 
 /** Opens WhatsApp to this person with the words filled in. Staff press send themselves. */
 export function whatsappTo(phone: string, message: string): string {

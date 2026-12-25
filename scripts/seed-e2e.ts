@@ -125,7 +125,7 @@ async function main() {
 
     const { inspectionId } = await createInspection(db, {
       propertyId,
-      inspectionType: "move_in",
+      inspectionType: "readiness",
       inspectorAccountId: adm.accountId,
       correlationId: "e2e-seed-12",
     });
@@ -135,7 +135,8 @@ async function main() {
       correlationId: "e2e-seed-13",
     });
 
-    // 4. Tenant + Tenancy + Charge
+    // 4. Tenant + Tenancy + Charge. This tenant lived here before Ibhan took over.
+    await db.query(`UPDATE management_agreements SET effective_from = '2027-01-02' WHERE id = $1`, [agreementId]);
     const tenPersonRes = await db.query<{ id: string }>(
       `INSERT INTO persons (full_name, email) VALUES ('E2E Tenant', 'e2e-tenant@ipm.local') RETURNING id`
     );

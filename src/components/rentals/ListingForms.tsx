@@ -9,19 +9,23 @@ import { BookedVisit } from "@/components/visits/BookedVisit";
 import { TimePicker } from "@/components/visits/TimePicker";
 
 interface Props { listingId: string; slug: string; monthlyRentPaise: number }
+interface Who { fullName: string; phone: string; email?: string }
 
-const NameAndPhone = () => (
+const NameAndPhone = ({ who }: { who?: Who }) => (
   <>
-    <Field label="Your name" name="fullName" required minLength={2} maxLength={120} autoComplete="name" />
-    <Field label="Phone or WhatsApp" name="phone" type="tel" required minLength={7} maxLength={20} autoComplete="tel" />
+    <Field label="Your name" name="fullName" required minLength={2} maxLength={120} autoComplete="name" defaultValue={who?.fullName} />
+    <Field label="Phone or WhatsApp" name="phone" type="tel" required minLength={7} maxLength={20} autoComplete="tel" defaultValue={who?.phone} />
   </>
 );
 
-function BookVisit({ listingId, slug }: Props) {
+function BookVisit({ listingId, slug, booked: done }: Props & { booked: (who: Who) => void }) {
   const [booked, setBooked] = useState<{ visit: VisitView; manageToken: string } | null>(null);
   if (booked) return <BookedVisit visit={booked.visit} token={booked.manageToken} />;
-  const book = async (d: FormData) =>
-    setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), fullName: text(d, "fullName"), phone: text(d, "phone"), email: optional(d, "email") }));
+  const book = async (d: FormData) => {
+    const who = { fullName: text(d, "fullName"), phone: text(d, "phone"), email: optional(d, "email") };
+    setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), ...who }));
+    done(who);
+  };
   return (
     <RunForm button="Book this visit" look="brass" run={book}>
       <TimePicker slug={slug} />
@@ -32,7 +36,7 @@ function BookVisit({ listingId, slug }: Props) {
   );
 }
 
-function Apply({ listingId, monthlyRentPaise }: Props) {
+function Apply({ listingId, monthlyRentPaise, who }: Props & { who?: Who }) {
   const send = (d: FormData) =>
     call("/api/v1/applications", {
       listingId, fullName: text(d, "fullName"), email: text(d, "email"), phone: text(d, "phone"),
@@ -40,8 +44,8 @@ function Apply({ listingId, monthlyRentPaise }: Props) {
     });
   return (
     <RunForm button="Apply for this flat" run={send} done="We have your application. We check your papers, then ask the owner. We call you with the answer.">
-      <NameAndPhone />
-      <Field label="Email" name="email" type="email" required autoComplete="email" />
+      <NameAndPhone who={who} />
+      <Field label="Email" name="email" type="email" required autoComplete="email" defaultValue={who?.email} />
       <Field label="Rent you offer a month, ₹" name="rent" type="number" min={1} step="any" required defaultValue={monthlyRentPaise / 100} />
       <Field label="Move-in date" name="moveIn" type="date" required min={today()} suppressHydrationWarning />
       <label className="flex items-start gap-3 text-sm text-muted">
@@ -53,15 +57,16 @@ function Apply({ listingId, monthlyRentPaise }: Props) {
 }
 
 export function ListingForms(props: Props) {
+  const [who, setWho] = useState<Who>();
   return (
     <div className="rounded-b-lg border border-t-0 border-line">
       <section id="book-visit" className="scroll-mt-28 p-6 sm:p-8">
         <h2 className="mb-4 text-2xl font-bold">Book a visit</h2>
-        <BookVisit {...props} />
+        <BookVisit {...props} booked={setWho} />
       </section>
       <details className="border-t border-line">
         <summary className="flex min-h-[60px] cursor-pointer items-center px-6 font-semibold sm:px-8">Already seen it? Apply for this flat</summary>
-        <div className="px-6 pb-8 sm:px-8"><Apply {...props} /></div>
+        <div className="px-6 pb-8 sm:px-8"><Apply key={who?.phone} {...props} who={who} /></div>
       </details>
     </div>
   );

@@ -261,6 +261,12 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
       })
     );
     const { listingId } = await listCreate.json();
+    const desk = (body: object) => postDesk(jsonReq("http://localhost/api/v1/admin/desk", "POST", body));
+    const ownerSaysYes = async (target: string, id: string) => {
+      expect((await desk({ action: "send_to_owner", target, id, summary: "Papers checked." })).status).toBe(200);
+      expect((await desk({ action: "owner_answer", target, id, decision: "approved", note: "By phone, test" })).status).toBe(200);
+    };
+    await ownerSaysYes("listing", listingId);
 
     await postAdminListings(
       jsonReq("http://localhost/api/v1/admin/listings", "POST", {
@@ -314,6 +320,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     );
     expect(appRes.status).toBe(201);
     const { applicationId, applicantPersonId } = await appRes.json();
+    await ownerSaysYes("application", applicationId);
 
     const decRes = await postApplications(
       jsonReq("http://localhost/api/v1/applications", "POST", {
@@ -324,13 +331,26 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     );
     expect(decRes.status).toBe(200);
 
+    // A paper with a Bengali name, which used to break the download
+    const rentPaper = await postDocuments(
+      jsonReq("http://localhost/api/v1/documents", "POST", {
+        classification: "agreement",
+        ownerEntityType: "property",
+        ownerEntityId: propertyId,
+        originalFilename: "ভাড়া চুক্তি.pdf",
+        mimeType: "application/pdf",
+        contentBase64: Buffer.from("Signed rent agreement").toString("base64"),
+      })
+    );
+    const { documentId: rentDocId } = await rentPaper.json();
+
     const tenRes = await postTenancies(
       jsonReq("http://localhost/api/v1/tenancies", "POST", {
         action: "activate",
         propertyId,
         applicationId,
         primaryTenantPersonId: applicantPersonId,
-        agreementDocumentId: pmaDocId,
+        agreementDocumentId: rentDocId,
         moveInInspectionId: inspectionId,
         startDate: "2027-01-15",
         endDate: "2027-12-14",
@@ -346,13 +366,11 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
       jsonReq("http://localhost/api/v1/tenancies", "POST", {
         action: "charge",
         tenancyId,
-        propertyId,
         periodKey: "2027-01",
-        dueDate: "2027-01-15",
-        amountPaise: 1800000,
       })
     );
     const { chargeId } = await chgRes.json();
+    const firstRent = Math.round((1800000 * 17) / 31); // 15 to 31 January
 
     await postTenancies(
       jsonReq("http://localhost/api/v1/tenancies", "POST", {
@@ -361,7 +379,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         propertyId,
         chargeId,
         providerTxnRef: `HTTP-UTR-${Date.now()}`,
-        amountPaise: 1800000,
+        amountPaise: firstRent,
       })
     );
 
@@ -394,7 +412,10 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
 
     // Tenant cannot access admin overview or other admin routes (403)
     expect((await getAdminOverview(jsonReq("http://localhost/api/v1/admin/overview", "GET"))).status).toBe(403);
-    // Tenant can read own tenancy and private agreement doc? No, pmaDocId is scoped to property, not tenancy -> 403!
+    // The tenant opens their own rent agreement, never the owner's agreement with Ibhan
+    const own = await getDocumentById(jsonReq(`http://localhost/api/v1/documents/${rentDocId}`, "GET"), { params: Promise.resolve({ id: rentDocId }) });
+    expect(own.status).toBe(200);
+    expect(own.headers.get("Content-Disposition")).toContain(`filename*=UTF-8''${encodeURIComponent("ভাড়া চুক্তি.pdf")}`);
     expect(
       (
         await getDocumentById(jsonReq(`http://localhost/api/v1/documents/${pmaDocId}`, "GET"), {
@@ -477,7 +498,6 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     );
     const { vendorId } = await venRes.json();
 
-    const desk = (body: object) => postDesk(jsonReq("http://localhost/api/v1/admin/desk", "POST", body));
     const woRes = await desk({ action: "price_repair", requestId, vendorId, amountPaise: 120000, scopeText: "Cartridge + labour" });
     expect(woRes.status).toBe(200);
     const { workOrderId } = await woRes.json();
@@ -531,7 +551,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     expect(stmtRes.status).toBe(201);
     const stmtData = await stmtRes.json();
     // 18,000 INR - 1,200 INR expense - 1,800 INR (10% fee) = 15,000 INR (1,500,000 paise)
-    expect(stmtData.netPayablePaise).toBe(1500000);
+    expect(stmtData.netPayablePaise).toBe(firstRent - 120000 - Math.round(firstRent / 10));
     expect((await getStatements(jsonReq("http://localhost/api/v1/statements", "GET"))).status).toBe(200);
 
     const ovRes = await getAdminOverview(jsonReq("http://localhost/api/v1/admin/overview", "GET"));

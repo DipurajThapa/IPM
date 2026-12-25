@@ -1,6 +1,8 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import type { StaffActor } from "@/lib/owner-onboarding";
+import { savePerson, type PersonDetails } from "@/lib/people";
+import { chargeRent } from "@/lib/rent";
 import { addInspectionItem, completeInspectionAndAssessReadiness, createInspection } from "@/lib/rentals";
 import {
   approveVendorInvoice,
@@ -11,7 +13,7 @@ import {
   submitCompletionAndQa,
   submitQuoteForOwner,
 } from "@/lib/service-ops";
-import { activateTenancy, generateRentCharge, processTenancyExit, recordAndReconcilePayment } from "@/lib/tenancy-finance";
+import { activateTenancy, processTenancyExit, recordAndReconcilePayment } from "@/lib/tenancy-finance";
 
 const by = (actor: StaffActor) => ({ actorAccountId: actor.accountId, correlationId: actor.correlationId });
 
@@ -163,7 +165,8 @@ export async function moveTenantIn(
   input: {
     propertyId: string;
     applicationId?: string;
-    tenant?: { fullName: string; email: string; phone?: string };
+    /** Only for someone who lived here before Ibhan took over. A new tenant comes from an accepted application. */
+    tenant?: PersonDetails;
     agreementDocumentId: string;
     notes: string;
     photoIds: string[];
@@ -182,14 +185,7 @@ export async function moveTenantIn(
       );
       personId = app.rows[0]?.applicant_person_id;
     } else if (input.tenant) {
-      const known = await tx.query<{ id: string }>(`SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`, [input.tenant.email]);
-      personId = known.rows[0]?.id ?? (
-        await tx.query<{ id: string }>(`INSERT INTO persons (full_name, email, phone) VALUES ($1, $2, $3) RETURNING id`, [
-          input.tenant.fullName,
-          input.tenant.email,
-          input.tenant.phone || null,
-        ])
-      ).rows[0].id;
+      personId = await savePerson(tx, actor, input.tenant);
     }
     if (!personId) throw new Error("TENANT_REQUIRED");
     const { inspectionId } = await recordVisit(tx, actor, {
@@ -224,26 +220,13 @@ export async function recordRent(
   input: { tenancyId: string; periodKey: string; amountPaise?: number; reference?: string; receivedOn?: string }
 ): Promise<{ chargeStatus: string }> {
   return db.transaction(async (tx) => {
-    const t = await tx.query<{ property_id: string; monthly_rent_paise: string; rent_due_day: number }>(
-      `SELECT property_id, monthly_rent_paise::text, rent_due_day FROM tenancies WHERE id = $1 AND status IN ('active', 'notice')`,
-      [input.tenancyId]
-    );
-    const tenancy = t.rows[0];
-    if (!tenancy) throw new Error("NOT_OPEN");
-    const { chargeId } = await generateRentCharge(tx, {
-      tenancyId: input.tenancyId,
-      propertyId: tenancy.property_id,
-      periodKey: input.periodKey,
-      dueDate: `${input.periodKey}-${String(tenancy.rent_due_day).padStart(2, "0")}`,
-      amountPaise: Number(tenancy.monthly_rent_paise),
-      ...by(actor),
-    });
+    const { chargeId, propertyId } = await chargeRent(tx, { tenancyId: input.tenancyId, periodKey: input.periodKey, ...by(actor) });
     if (input.receivedOn && input.receivedOn > new Date().toISOString().slice(0, 10)) throw new Error("DATE_IN_FUTURE");
     if (!input.amountPaise) return { chargeStatus: "due" };
     if (!input.reference) throw new Error("REFERENCE_REQUIRED");
     const paid = await recordAndReconcilePayment(tx, {
       tenancyId: input.tenancyId,
-      propertyId: tenancy.property_id,
+      propertyId,
       chargeId,
       providerTxnRef: input.reference,
       receivedOn: input.receivedOn,
@@ -264,6 +247,9 @@ export async function recordDeposit(db: DbClient, actor: StaffActor, input: { te
       [input.tenancyId, input.amountPaise]
     );
     if (!res.rows[0]) throw new Error("DEPOSIT_ABOVE_AGREED");
+    const used = await tx.query(`SELECT 1 FROM deposit_receipts WHERE LOWER(reference) = LOWER($1)`, [input.reference]);
+    if (used.rows[0]) throw new Error("PAYMENT_ALREADY_RECORDED");
+    await tx.query(`INSERT INTO deposit_receipts (tenancy_id, amount_paise, reference, recorded_by) VALUES ($1, $2, $3, $4)`, [input.tenancyId, input.amountPaise, input.reference, actor.accountId]);
     await recordAudit(tx, {
       ...by(actor), actorRole: "admin", scopeType: "tenancy", scopeId: input.tenancyId, entityType: "deposit",
       entityId: input.tenancyId, action: "deposit.received", metadata: { amountPaise: input.amountPaise, reference: input.reference },
@@ -271,21 +257,38 @@ export async function recordDeposit(db: DbClient, actor: StaffActor, input: { te
   });
 }
 
-/** The month's report, with the fee taken from the running agreement. */
+/** Tenants Ibhan found under this agreement whose finding fee has not been on a report yet. */
+async function newlyFoundTenants(tx: DbClient, input: { propertyId: string; periodKey: string }): Promise<string[]> {
+  const res = await tx.query<{ id: string }>(
+    `SELECT t.id FROM tenancies t JOIN management_agreements ma ON ma.property_id = t.property_id AND ma.status = 'active'
+     WHERE t.property_id = $1 AND t.application_id IS NOT NULL AND t.finding_fee_reported_at IS NULL AND t.status IN ('active', 'notice', 'ended')
+       AND t.created_at >= ma.effective_from AND TO_CHAR(t.start_date, 'YYYY-MM') <= $2 FOR UPDATE OF t`,
+    [input.propertyId, input.periodKey]
+  );
+  return res.rows.map((t) => t.id);
+}
+
+/** The month's report, with the fees taken from the running agreement. The fee for finding a tenant appears once. */
 export async function sendMonthlyReport(db: DbClient, actor: StaffActor, input: { propertyId: string; periodKey: string }): Promise<{ statementId: string }> {
   if (input.periodKey > new Date().toISOString().slice(0, 7)) throw new Error("DATE_IN_FUTURE");
-  const res = await db.query<{ owner_person_id: string; fee_type: string; fee_value: number }>(
-    `SELECT owner_person_id, fee_type, fee_value FROM management_agreements WHERE property_id = $1 AND status = 'active'`,
-    [input.propertyId]
-  );
-  const agreement = res.rows[0];
-  if (!agreement) throw new Error("NOT_MANAGED_YET");
-  return generateOwnerStatement(db, {
-    ...input,
-    ownerPersonId: agreement.owner_person_id,
-    managementFeePercent: agreement.fee_type === "percentage" ? agreement.fee_value : 0,
-    fixedFeePaise: agreement.fee_type === "fixed_paise" ? agreement.fee_value : undefined,
-    ...by(actor),
+  return db.transaction(async (tx) => {
+    const res = await tx.query<{ owner_person_id: string; fee_type: string; fee_value: number; placement: string }>(
+      `SELECT owner_person_id, fee_type, fee_value::float8 AS fee_value, placement_fee_paise::text AS placement FROM management_agreements WHERE property_id = $1 AND status = 'active'`,
+      [input.propertyId]
+    );
+    const agreement = res.rows[0];
+    if (!agreement) throw new Error("NOT_MANAGED_YET");
+    const found = await newlyFoundTenants(tx, input);
+    const { statementId } = await generateOwnerStatement(tx, {
+      ...input,
+      ownerPersonId: agreement.owner_person_id,
+      managementFeePercent: agreement.fee_type === "percentage" ? agreement.fee_value : 0,
+      fixedFeePaise: agreement.fee_type === "fixed_paise" ? agreement.fee_value : undefined,
+      placementFeePaise: Number(agreement.placement) * found.length,
+      ...by(actor),
+    });
+    await tx.query(`UPDATE tenancies SET finding_fee_reported_at = NOW() WHERE id = ANY($1::uuid[])`, [found]);
+    return { statementId };
   });
 }
 

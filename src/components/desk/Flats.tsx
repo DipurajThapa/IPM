@@ -7,14 +7,13 @@ import { FlatPanel } from "@/components/desk/FlatPanel";
 import { flatName } from "@/components/desk/names";
 import { FlatFields, OfferForm, readFlat } from "@/components/desk/OfferForm";
 import { Field, Fold, Notice, RunForm, Tag } from "@/components/kit/ui";
-import { call } from "@/components/kit/api";
 import { rupees, say } from "@/components/kit/words";
 
 function AddFlat() {
   const { post, openFlat } = useDesk();
   async function add(data: FormData) {
     const { newComplex, newComplexAddress, unit, ...flat } = readFlat(data);
-    const complexId = flat.complexId ?? (await call<{ complexId: string }>("/api/v1/complexes", { name: newComplex, locality: "Joka", addressLine: newComplexAddress })).complexId;
+    const complexId = flat.complexId ?? (await post<{ complexId: string }>("/api/v1/complexes", { name: newComplex, locality: "Joka", addressLine: newComplexAddress })).complexId;
     const { propertyId } = await post<{ propertyId: string }>("/api/v1/properties", { ...flat, complexId, privateUnitRef: unit }, "Flat added.");
     openFlat(propertyId);
   }

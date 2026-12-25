@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin, requireSession } from "@/lib/session-guard";
 import { hasScopedAccess } from "@/lib/auth";
+import { isVerifiedOwner } from "@/lib/owner-decisions";
 import { addPropertyAsset, listPropertyAssets, updateKeyCustody } from "@/lib/properties";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
@@ -31,11 +32,7 @@ export async function GET(
     const { id } = await context.params;
     const { db, session } = await requireSession();
     const isAdmin = await hasScopedAccess(db, session.accountId, ["admin"]);
-    const isOwner = await hasScopedAccess(db, session.accountId, ["owner", "owner_rep"], {
-      scopeType: "property",
-      scopeId: id,
-    });
-    if (!isAdmin && !isOwner) {
+    if (!isAdmin && !(await isVerifiedOwner(db, session, id))) {
       throw new ApiError(403, "FORBIDDEN", "Access denied to property inventory.");
     }
     const assets = await listPropertyAssets(db, id, isAdmin);

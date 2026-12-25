@@ -14,6 +14,8 @@ export async function createComplex(
   }
 ): Promise<{ complexId: string }> {
   return db.transaction(async (tx) => {
+    const saved = await tx.query(`SELECT 1 FROM complexes WHERE LOWER(name) = LOWER($1) AND LOWER(locality) = LOWER($2)`, [input.name.trim(), input.locality.trim()]);
+    if (saved.rows[0]) throw new Error("COMPLEX_ALREADY_SAVED");
     const res = await tx.query<{ id: string }>(
       `INSERT INTO complexes (name, locality, city, address_line, pincode)
        VALUES ($1, $2, $3, $4, $5)
@@ -40,6 +42,31 @@ export async function createComplex(
   });
 }
 
+const plain = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Tower C with 704, or C-704, or "c 704" is one flat however it is typed. */
+function flatKey(block: string | null | undefined, unit: string) {
+  const tower = plain(block).replace(/^(tower|block)(?=.)/, "");
+  const typed = plain(unit);
+  const number = /[a-z]/.test(tower) && typed.startsWith(tower) && typed !== tower ? typed.slice(tower.length) : typed;
+  return { tower, number, whole: tower + number };
+}
+
+async function requireNewUnit(tx: DbClient, input: { complexId: string; blockTower?: string | null; privateUnitRef?: string | null }): Promise<void> {
+  if (!input.privateUnitRef?.trim()) return;
+  // Two people adding flats to one complex wait for each other here.
+  await tx.query(`SELECT id FROM complexes WHERE id = $1 FOR UPDATE`, [input.complexId]);
+  const saved = await tx.query<{ block_tower: string | null; unit: string }>(
+    `SELECT block_tower, private_unit_ref AS unit FROM properties WHERE complex_id = $1 AND occupancy_status <> 'archived' AND private_unit_ref IS NOT NULL`,
+    [input.complexId]
+  );
+  const mine = flatKey(input.blockTower, input.privateUnitRef);
+  const others = saved.rows.map((f) => flatKey(f.block_tower, f.unit));
+  const oneTowerMissing = (o: typeof mine) => !o.tower !== !mine.tower;
+  if (others.some((o) => (o.tower === mine.tower && o.number === mine.number) || (oneTowerMissing(o) && o.whole === mine.whole))) throw new Error("DUPLICATE_UNIT_IN_COMPLEX");
+  if (!mine.tower && others.some((o) => o.tower && o.number === mine.number)) throw new Error("TOWER_NEEDED");
+}
+
 export async function createPropertyDraft(
   db: DbClient,
   input: {
@@ -55,42 +82,35 @@ export async function createPropertyDraft(
   }
 ): Promise<{ propertyId: string }> {
   return db.transaction(async (tx) => {
-    try {
-      const res = await tx.query<{ id: string }>(
-        `INSERT INTO properties (
-          complex_id, block_tower, private_unit_ref, floor_number, bhk, carpet_area_sqft, furnishing
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING id`,
-        [
-          input.complexId,
-          input.blockTower?.trim() || null,
-          input.privateUnitRef?.trim() || null,
-          input.floorNumber ?? null,
-          input.bhk,
-          input.carpetAreaSqft ?? null,
-          input.furnishing ?? "unfurnished",
-        ]
-      );
+    await requireNewUnit(tx, input);
+    const res = await tx.query<{ id: string }>(
+      `INSERT INTO properties (
+        complex_id, block_tower, private_unit_ref, floor_number, bhk, carpet_area_sqft, furnishing
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id`,
+      [
+        input.complexId,
+        input.blockTower?.trim() || null,
+        input.privateUnitRef?.trim() || null,
+        input.floorNumber ?? null,
+        input.bhk,
+        input.carpetAreaSqft ?? null,
+        input.furnishing ?? "unfurnished",
+      ]
+    );
 
-      await recordAudit(tx, {
-        actorAccountId: input.actorAccountId,
-        actorRole: "admin",
-        scopeType: "property",
-        scopeId: res.rows[0].id,
-        entityType: "property",
-        entityId: res.rows[0].id,
-        action: "property.created",
-        correlationId: input.correlationId,
-      });
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      actorRole: "admin",
+      scopeType: "property",
+      scopeId: res.rows[0].id,
+      entityType: "property",
+      entityId: res.rows[0].id,
+      action: "property.created",
+      correlationId: input.correlationId,
+    });
 
-      return { propertyId: res.rows[0].id };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("idx_properties_unique_unit") || msg.includes("duplicate key")) {
-        throw new Error("DUPLICATE_UNIT_IN_COMPLEX");
-      }
-      throw err;
-    }
+    return { propertyId: res.rows[0].id };
   });
 }
 
@@ -136,6 +156,19 @@ export async function addOwnershipRecord(
   });
 }
 
+/** The flat is not theirs: their login no longer opens it, and links already sent stop working. */
+async function closeAccess(tx: DbClient, o: { property_id: string; person_id: string }): Promise<void> {
+  await tx.query(
+    `UPDATE invitations SET expires_at = NOW() WHERE scope_type = 'property' AND scope_id = $1 AND person_id = $2 AND used_at IS NULL AND expires_at > NOW()`,
+    [o.property_id, o.person_id]
+  );
+  await tx.query(
+    `UPDATE role_grants rg SET revoked_at = NOW() FROM accounts a
+     WHERE rg.account_id = a.id AND a.person_id = $2 AND rg.scope_type = 'property' AND rg.scope_id = $1 AND rg.revoked_at IS NULL`,
+    [o.property_id, o.person_id]
+  );
+}
+
 export async function verifyOwnership(
   db: DbClient,
   input: {
@@ -146,7 +179,7 @@ export async function verifyOwnership(
   }
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const res = await tx.query<{ id: string; property_id: string }>(
+    const res = await tx.query<{ id: string; property_id: string; person_id: string }>(
       `UPDATE ownerships
        SET verification_status = $2,
            verified_by = $3,
@@ -154,10 +187,11 @@ export async function verifyOwnership(
            version = version + 1,
            updated_at = NOW()
        WHERE id = $1
-       RETURNING id, property_id`,
+       RETURNING id, property_id, person_id`,
       [input.ownershipId, input.decision, input.verifierAccountId]
     );
     if (!res.rows[0]) throw new Error("OWNERSHIP_NOT_FOUND");
+    if (input.decision === "rejected") await closeAccess(tx, res.rows[0]);
 
     await recordAudit(tx, {
       actorAccountId: input.verifierAccountId,

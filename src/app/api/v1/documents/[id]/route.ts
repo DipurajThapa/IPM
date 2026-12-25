@@ -5,6 +5,12 @@ import { resolveSession } from "@/lib/auth";
 import { createVaultAdapterFromEnv, retrieveAuthorizedDocument } from "@/lib/vault";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
+/** Headers only take plain letters, so a Bengali or Hindi name goes in the encoded part. */
+function contentDisposition(name: string): string {
+  const encoded = encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `inline; filename="${name.replace(/[^\x20-\x7e]|["\\%]/g, "_")}"; filename*=UTF-8''${encoded}`;
+}
+
 export async function GET(
   req: Request,
   context: { params: Promise<{ id: string }> }
@@ -28,7 +34,7 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": doc.mimeType,
-        "Content-Disposition": `inline; filename="${doc.filename}"`,
+        "Content-Disposition": contentDisposition(doc.filename),
         "Cache-Control": doc.isPublic ? "public, max-age=3600" : "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

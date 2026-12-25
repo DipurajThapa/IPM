@@ -3,26 +3,31 @@
 import type { FlatFile } from "@/lib/flats";
 import { call, messageOf, text } from "@/components/kit/api";
 import { BUTTON } from "@/components/kit/look";
-import { Facts, Field, Notice, RunForm, Words } from "@/components/kit/ui";
+import { Facts, Field, Notice, PhotoRow, RunForm, Words } from "@/components/kit/ui";
 import { day, fee, rupees, say } from "@/components/kit/words";
 import { useState } from "react";
 
-interface Ask { target: "quote" | "application" | "listing"; id: string; title: string; body: React.ReactNode; yes: string; no: string }
+interface Ask { target: "quote" | "application" | "listing" | "renewal"; id: string; version?: number; title: string; body: React.ReactNode; yes: string; no: string }
 
 function asks(f: FlatFile): Ask[] {
   const list: Ask[] = [];
   const l = f.listing;
   if (l?.sent_to_owner_at && !l.owner_decision && l.publication_state === "draft") {
-    list.push({ target: "listing", id: l.id, title: "Shall we list your flat like this?", yes: "Yes, list it", no: "No, change it",
-      body: <><p className="text-lg font-semibold">{l.headline}</p><p className="mt-1 whitespace-pre-line">{l.description}</p><p className="mt-3">Rent {rupees(l.monthly_rent_paise)} a month, deposit {rupees(l.security_deposit_paise)}, free from {day(l.available_from)}. The listing never shows your name or the unit number.</p></> });
+    list.push({ target: "listing", id: l.id, version: l.version, title: "Shall we list your flat like this?", yes: "Yes, list it", no: "No, change it",
+      body: <><p className="text-lg font-semibold">{l.headline}</p><p className="mt-1 whitespace-pre-line">{l.description}</p><p className="mt-3">Rent {rupees(l.monthly_rent_paise)} a month, deposit {rupees(l.security_deposit_paise)}, free from {day(l.available_from)}. The listing never shows your name or the unit number.</p>{l.photo_ids.length ? <><p className="mt-4 font-semibold">The photos</p><PhotoRow ids={l.photo_ids} of="Listing" /></> : <p className="mt-3">There are no photos yet. We ask you again when we add them.</p>}</> });
   }
   for (const a of f.applicants.filter((x) => !x.owner_decision && ["submitted", "under_review"].includes(x.status))) {
-    list.push({ target: "application", id: a.id, title: `Do you accept ${a.applicant_name} as your tenant?`, yes: "Yes, accept", no: "No",
+    list.push({ target: "application", id: a.id, version: a.version, title: `Do you accept ${a.applicant_name} as your tenant?`, yes: "Yes, accept", no: "No",
       body: <><p>{a.owner_summary}</p><p className="mt-3">They offer {rupees(a.proposed_rent_paise)} a month and want to move in on {day(a.proposed_move_in)}.</p></> });
   }
   for (const r of f.repairs.filter((x) => x.quote_status === "submitted")) {
     list.push({ target: "quote", id: r.quote_id!, title: `Repair for ${rupees(r.quote_paise)}. Shall we go ahead?`, yes: `Yes, spend ${rupees(r.quote_paise)}`, no: "No",
-      body: <><p><span className="font-semibold">The problem:</span> {r.description}</p><p className="mt-1"><span className="font-semibold">The work:</span> {r.quote_scope}{r.vendor_name ? `, by ${r.vendor_name}` : ""}</p></> });
+      body: <><p><span className="font-semibold">The problem:</span> {r.description}</p><p className="mt-1"><span className="font-semibold">The work:</span> {r.quote_scope?.replace(/[.\s]+$/, "")}{r.vendor_name ? `, by ${r.vendor_name}` : ""}.</p></> });
+  }
+  const n = f.renewal;
+  if (n?.status === "waiting") {
+    list.push({ target: "renewal", id: n.id, title: `Shall we renew with ${f.tenancy?.tenant_name ?? "your tenant"}?`, yes: "Yes, renew", no: "No",
+      body: <p>The agreement would run until {day(n.new_end_date)}. The rent would be {rupees(n.new_rent_paise)} a month from {day(n.starts_on)}. Until then it stays {rupees(f.tenancy?.monthly_rent_paise)}.</p> });
   }
   return list;
 }
@@ -36,7 +41,7 @@ function Question({ ask, reload }: { ask: Ask; reload: () => Promise<void> }) {
     setBusy(true);
     setError("");
     try {
-      await call("/api/v1/owner", { action: "decide", target: ask.target, id: ask.id, decision: pressed.value, note: text(new FormData(e.currentTarget), "note") || undefined });
+      await call("/api/v1/owner", { action: "decide", target: ask.target, id: ask.id, version: ask.version, decision: pressed.value, note: text(new FormData(e.currentTarget), "note") || undefined });
       await reload();
     } catch (err) {
       setError(messageOf(err));

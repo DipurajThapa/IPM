@@ -9,6 +9,23 @@ async function signIn(page: Page, email: string, password: string, opens?: strin
   if (opens) await page.waitForURL(`**${opens}`);
 }
 
+/** Papers, ownership and the running agreement, saved by staff through the same addresses the desk uses. */
+async function startManaging(page: Page, propertyId: string, run: string) {
+  const send = (url: string, body: object) =>
+    page.evaluate(async ([to, json]) => {
+      const res = await fetch(to, { method: "POST", headers: { "Content-Type": "application/json" }, body: json });
+      if (!res.ok) throw new Error(`${to} ${res.status} ${await res.text()}`);
+      return res.json();
+    }, [url, JSON.stringify(body)] as const);
+  const { personId } = await send("/api/v1/admin/invitations", { fullName: "Visit Test Owner", email: `owner-${run}@example.com`, role: "owner", scopeType: "property", scopeId: propertyId });
+  const flat = `/api/v1/properties/${propertyId}`;
+  const { ownershipId } = await send(`${flat}/ownerships`, { action: "add", personId, relationshipType: "owner" });
+  await send(`${flat}/ownerships`, { action: "verify", ownershipId, decision: "verified" });
+  const { documentId } = await send("/api/v1/documents", { classification: "agreement", ownerEntityType: "property", ownerEntityId: propertyId, originalFilename: "signed.pdf", mimeType: "application/pdf", contentBase64: Buffer.from("Signed").toString("base64") });
+  const { agreementId } = await send(`${flat}/agreements`, { action: "create", ownerPersonId: personId, serviceScope: "full_management", feeType: "percentage", feeValue: 8, signedDocumentId: documentId });
+  await send(`${flat}/agreements`, { action: "activate", agreementId });
+}
+
 test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Portals", () => {
   test("Public pages, responsive nav, Ibhan brand assets, and validation states", async ({ page }) => {
     const consoleErrors: string[] = [];
@@ -150,7 +167,11 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
     await add.getByLabel("Name of the complex").fill(complex);
     await add.getByLabel("Its address").fill("Joka, Kolkata");
     await add.getByLabel("Unit number").fill("Q-909");
-    await add.getByRole("button", { name: "Add the flat" }).click();
+    const [added] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/v1/properties") && r.request().method() === "POST"),
+      add.getByRole("button", { name: "Add the flat" }).click(),
+    ]);
+    await startManaging(page, (await added.json()).propertyId, run);
     await expect(page.getByRole("heading", { name: `Q-909, ${complex}` })).toBeVisible();
 
     await page.getByLabel("What you saw").fill("Clean and dry. All taps run.");
@@ -175,6 +196,11 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
     const [preview] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Preview" }).click()]);
     await expect(preview.getByText("Only staff can see this page.")).toBeVisible();
     await preview.close();
+    await expect(page.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Send to the owner" }).click();
+    await page.getByText("The owner answered by phone or WhatsApp").click();
+    await page.getByLabel("How and when").fill("By phone, test");
+    await page.getByRole("button", { name: "Write down the answer" }).click();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText("Published. Renters can see it now.")).toBeVisible();
 

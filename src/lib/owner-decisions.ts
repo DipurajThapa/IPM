@@ -1,6 +1,7 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { hasScopedAccess } from "@/lib/auth";
+import { applyRenewal } from "@/lib/rent";
 
 export interface OwnerActor {
   accountId: string;
@@ -10,7 +11,7 @@ export interface OwnerActor {
 }
 
 /** The owner must hold access to this flat and have proved that it is theirs. */
-async function requireVerifiedOwner(db: DbClient, actor: OwnerActor, propertyId: string): Promise<void> {
+export async function isVerifiedOwner(db: DbClient, actor: { accountId: string; personId: string }, propertyId: string): Promise<boolean> {
   const scoped = await hasScopedAccess(db, actor.accountId, ["owner", "owner_rep"], { scopeType: "property", scopeId: propertyId });
   const verified = await db.query(
     `SELECT 1 FROM ownerships
@@ -18,7 +19,7 @@ async function requireVerifiedOwner(db: DbClient, actor: OwnerActor, propertyId:
        AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
     [propertyId, actor.personId]
   );
-  if (!scoped || !verified.rows[0]) throw new Error("FORBIDDEN");
+  return scoped && verified.rows.length > 0;
 }
 
 async function audit(db: DbClient, actor: OwnerActor, propertyId: string, entityType: string, entityId: string, action: string, metadata = {}) {
@@ -51,19 +52,24 @@ export async function acceptOffer(db: DbClient, actor: OwnerActor, input: { agre
 
 const TARGETS = {
   quote: {
-    find: `SELECT wo.property_id FROM quotes q JOIN work_orders wo ON wo.id = q.work_order_id WHERE q.id = $1`,
+    find: `SELECT wo.property_id, NULL::int AS version FROM quotes q JOIN work_orders wo ON wo.id = q.work_order_id WHERE q.id = $1`,
     save: `UPDATE quotes SET status = CASE WHEN $2 = 'approved' THEN 'approved' ELSE 'rejected' END, owner_note = $3, decided_by = $4, decided_at = NOW()
            WHERE id = $1 AND status = 'submitted' RETURNING id`,
   },
   application: {
-    find: `SELECT property_id FROM applications WHERE id = $1`,
+    find: `SELECT property_id, version FROM applications WHERE id = $1 FOR UPDATE`,
     save: `UPDATE applications SET owner_decision = $2, owner_note = $3, decided_by = $4, owner_decided_at = NOW(), version = version + 1, updated_at = NOW()
            WHERE id = $1 AND sent_to_owner_at IS NOT NULL AND owner_decision IS NULL AND status IN ('submitted', 'under_review') RETURNING id`,
   },
   listing: {
-    find: `SELECT property_id FROM listings WHERE id = $1`,
+    find: `SELECT property_id, version FROM listings WHERE id = $1 FOR UPDATE`,
     save: `UPDATE listings SET owner_decision = $2, owner_note = $3, owner_decided_at = NOW(), version = version + 1, updated_at = NOW()
            WHERE id = $1 AND $4::uuid IS NOT NULL AND sent_to_owner_at IS NOT NULL AND owner_decision IS NULL AND publication_state = 'draft' RETURNING id`,
+  },
+  renewal: {
+    find: `SELECT t.property_id, NULL::int AS version FROM tenancy_renewals r JOIN tenancies t ON t.id = r.tenancy_id WHERE r.id = $1 FOR UPDATE OF t`,
+    save: `UPDATE tenancy_renewals r SET status = $2, owner_note = $3, decided_by = $4, decided_at = NOW() FROM tenancies t
+           WHERE r.id = $1 AND r.status = 'waiting' AND t.id = r.tenancy_id AND t.status IN ('active', 'notice') RETURNING r.id`,
   },
 } as const;
 
@@ -74,6 +80,8 @@ interface DecisionInput {
   id: string;
   decision: "approved" | "declined";
   note?: string;
+  /** What the person was looking at. A listing or applicant that changed since is refused. */
+  version?: number;
 }
 
 /** For an owner who answered by phone or WhatsApp. The note says how, and the record shows who wrote it down. */
@@ -88,12 +96,14 @@ export async function decideAsOwner(db: DbClient, actor: Omit<OwnerActor, "role"
 /** One yes or no. The WHERE clauses make a second click or a stale page harmless. */
 async function decide(db: DbClient, actor: OwnerActor, input: DecisionInput): Promise<void> {
   await db.transaction(async (tx) => {
-    const found = await tx.query<{ property_id: string }>(TARGETS[input.target].find, [input.id]);
+    const found = await tx.query<{ property_id: string; version: number | null }>(TARGETS[input.target].find, [input.id]);
     if (!found.rows[0]) throw new Error("FORBIDDEN");
-    const propertyId = found.rows[0].property_id;
-    if (actor.role !== "admin") await requireVerifiedOwner(tx, actor, propertyId);
+    const { property_id: propertyId, version } = found.rows[0];
+    if (actor.role !== "admin" && !(await isVerifiedOwner(tx, actor, propertyId))) throw new Error("FORBIDDEN");
+    if (version !== null && version !== input.version && (actor.role !== "admin" || input.version !== undefined)) throw new Error("VERSION_CONFLICT");
     const saved = await tx.query(TARGETS[input.target].save, [input.id, input.decision, input.note?.trim() || null, actor.accountId]);
     if (!saved.rows[0]) throw new Error("ALREADY_ANSWERED");
+    if (input.target === "renewal" && input.decision === "approved") await applyRenewal(tx, input.id, { actorAccountId: actor.accountId, correlationId: actor.correlationId });
     await audit(tx, actor, propertyId, input.target, input.id, `${input.target}.owner_${input.decision}`, { note: input.note ?? null });
   });
 }

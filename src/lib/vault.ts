@@ -1,3 +1,4 @@
+import { listingPhotosChanged } from "@/lib/listings";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -228,6 +229,8 @@ export async function uploadPrivateDocument(
       ]
     );
 
+    if (input.ownerEntityType === "listing") await listingPhotosChanged(tx, input.ownerEntityId);
+
     await recordAudit(tx, {
       actorAccountId: input.uploadedByAccountId,
       entityType: "document",
@@ -248,6 +251,19 @@ export async function uploadPrivateDocument(
   return { documentId: docRes, sha256, storageKey };
 }
 
+/** The signed rent agreement of a tenancy, never the owner's own agreement with Ibhan. */
+const RENT_AGREEMENT = `NOT EXISTS (SELECT 1 FROM management_agreements own WHERE own.signed_document_id = d.id)
+  AND EXISTS (SELECT 1 FROM tenancies t WHERE t.agreement_document_id = d.id AND t.property_id = d.owner_entity_id`;
+
+async function isTenantsAgreement(db: DbClient, accountId: string, documentId: string): Promise<boolean> {
+  const res = await db.query(
+    `SELECT 1 FROM documents d WHERE d.id = $2 AND ${RENT_AGREEMENT}
+       AND EXISTS (SELECT 1 FROM tenancy_parties tp JOIN accounts a ON a.person_id = tp.person_id WHERE tp.tenancy_id = t.id AND a.id = $1))`,
+    [accountId, documentId]
+  );
+  return res.rows.length > 0;
+}
+
 /** Papers on a flat an owner may open: their own uploads, their own signed agreement, and the flat's other papers once ownership is proved. */
 export async function ownerPaperIds(db: DbClient, accountId: string, propertyIds: string[]): Promise<Set<string>> {
   const res = await db.query<{ id: string }>(
@@ -255,7 +271,7 @@ export async function ownerPaperIds(db: DbClient, accountId: string, propertyIds
      WHERE d.owner_entity_type = 'property' AND d.owner_entity_id = ANY($2::uuid[]) AND d.deleted_at IS NULL
        AND (d.uploaded_by = a.id
          OR EXISTS (SELECT 1 FROM management_agreements m WHERE m.signed_document_id = d.id AND m.owner_person_id = a.person_id)
-         OR (d.classification NOT IN ('verification_evidence', 'agreement')
+         OR ((d.classification NOT IN ('verification_evidence', 'agreement') OR (d.classification = 'agreement' AND ${RENT_AGREEMENT})))
            AND EXISTS (SELECT 1 FROM ownerships o WHERE o.property_id = d.owner_entity_id AND o.person_id = a.person_id
              AND o.verification_status = 'verified' AND (o.valid_until IS NULL OR o.valid_until > NOW()))))`,
     [accountId, propertyIds]
@@ -305,7 +321,8 @@ export async function retrieveAuthorizedDocument(
       isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["owner", "owner_rep"], {
         scopeType: "property",
         scopeId: doc.owner_entity_id,
-      }) && (await ownerPaperIds(db, input.requestingAccountId, [doc.owner_entity_id])).has(doc.id);
+      }) && (await ownerPaperIds(db, input.requestingAccountId, [doc.owner_entity_id])).has(doc.id)
+        || (await isTenantsAgreement(db, input.requestingAccountId, doc.id));
     } else if (doc.owner_entity_type === "tenancy") {
       isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["tenant", "owner", "owner_rep"], {
         scopeType: "tenancy",

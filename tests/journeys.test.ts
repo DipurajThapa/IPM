@@ -5,10 +5,11 @@ import { DESK_ACTIONS, type DeskActionName } from "@/lib/desk-actions";
 import { loadDesk } from "@/lib/desk";
 import { flatTodos } from "@/lib/desk-todos";
 import { loadOwnerFlats } from "@/lib/flats";
-import { releaseExpiredReservations } from "@/lib/listings";
+import { listingPhotosChanged, releaseExpiredReservations } from "@/lib/listings";
 import { acceptOffer, decideAsOwner } from "@/lib/owner-decisions";
+import { rentForMonth } from "@/lib/rent";
 import { acceptApplicationAndReserve, createListingDraft, getPublicListings, publishListing, submitApplication } from "@/lib/rentals";
-import { answerJob, createServiceRequest } from "@/lib/service-ops";
+import { answerJob, createServiceRequest, reopenServiceRequest } from "@/lib/service-ops";
 import { retrieveAuthorizedDocument, type StorageAdapter } from "@/lib/vault";
 import { bookVisit, closeVisit, freeVisitTimes, getVisit, moveVisit } from "@/lib/visits";
 
@@ -38,6 +39,17 @@ async function paper(classification: string): Promise<string> {
   );
   return res.rows[0].id;
 }
+const firstRent = () => rentForMonth({ start: day(0), end: day(330), rentPaise: 2_500_000, dueDay: 5, changes: [] }, day(0).slice(0, 7)).amountPaise;
+async function approveListing() {
+  await decideAsOwner(db, owner, { target: "listing", id: listingId, decision: "approved", version: (await loadOwnerFlats(db, owner))[0].listing!.version });
+}
+async function accept(applicationId: string) {
+  await expect(acceptApplicationAndReserve(db, { applicationId, decidedByAccountId: staff.accountId, correlationId })).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
+  await desk("send_to_owner", { target: "application", id: applicationId, summary: "Works at a bank. Papers checked." });
+  const { version } = (await loadOwnerFlats(db, owner))[0].applicants.find((a) => a.id === applicationId)!;
+  await decideAsOwner(db, owner, { target: "application", id: applicationId, decision: "approved", version });
+  await acceptApplicationAndReserve(db, { applicationId, decidedByAccountId: staff.accountId, correlationId });
+}
 async function applicant(name: string): Promise<string> {
   const p = await db.query<{ id: string }>(`INSERT INTO persons (full_name, email) VALUES ($1, $2) RETURNING id`, [name, `${name.split(" ")[0].toLowerCase()}@example.test`]);
   return (await submitApplication(db, { listingId, applicantPersonId: p.rows[0].id, proposedRentPaise: 2_500_000, proposedMoveIn: day(10), consentGiven: true, correlationId })).applicationId;
@@ -55,12 +67,12 @@ describe("owner, renter and repairer journeys", () => {
   it("takes an owner from a written offer to a running agreement", async () => {
     const offer = await desk<{ propertyId: string; agreementId: string; inviteToken: string }>("prepare_offer", {
       fullName: "Rina Sen", email: "rina@example.test", serviceScope: "full_management", visitFrequency: "monthly",
-      feeType: "percentage", feeValue: 8, placementFeePaise: 0,
+      feeType: "percentage", feeValue: 7.5, placementFeePaise: 100_000,
       flat: { newComplex: "Test Towers", newComplexAddress: "Joka, Kolkata", unit: "C-704", bhk: 2, furnishing: "semi_furnished" },
     });
     propertyId = offer.propertyId;
     owner = { ...(await acceptInvitation(db, { rawToken: offer.inviteToken, password: PASSWORD, correlationId })), correlationId };
-    expect((await loadOwnerFlats(db, owner))[0].agreement?.fee_value).toBe(8);
+    expect((await loadOwnerFlats(db, owner))[0].agreement?.fee_value).toBe(7.5);
 
     await expect(acceptOffer(db, { ...owner, personId: staff.accountId }, { agreementId: offer.agreementId, fullName: "Someone Else" })).rejects.toThrow("ALREADY_ANSWERED");
     await acceptOffer(db, owner, { agreementId: offer.agreementId, fullName: "Rina Sen" });
@@ -109,7 +121,15 @@ describe("owner, renter and repairer journeys", () => {
     await expect(publish()).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
     await desk("send_to_owner", { target: "listing", id: listingId });
     expect(await todos()).toEqual(["Waiting for the owner to approve the listing"]);
-    await decideAsOwner(db, owner, { target: "listing", id: listingId, decision: "approved" });
+    const read = (await loadOwnerFlats(db, owner))[0].listing!.version;
+    // Staff lower the price while the owner still has the old one on screen.
+    const cheaper = (await flat()).listing!;
+    await desk("edit_listing", { listingId, headline: cheaper.headline, description: cheaper.description, monthlyRentPaise: 2_400_000, securityDepositPaise: 5_000_000, availableFrom: day(0), amenities: ["lift"], bhk: 2, furnishing: "semi_furnished", expectedVersion: cheaper.version });
+    await desk("send_to_owner", { target: "listing", id: listingId });
+    await expect(decideAsOwner(db, owner, { target: "listing", id: listingId, decision: "approved", version: read })).rejects.toThrow("VERSION_CONFLICT");
+    await desk("edit_listing", { listingId, headline: cheaper.headline, description: cheaper.description, monthlyRentPaise: 2_500_000, securityDepositPaise: 5_000_000, availableFrom: day(0), amenities: ["lift"], bhk: 2, furnishing: "semi_furnished", expectedVersion: (await flat()).listing!.version });
+    await desk("send_to_owner", { target: "listing", id: listingId });
+    await approveListing();
     expect(await todos()).toEqual(["Publish the listing"]);
     await publish();
     expect(await todos()).toEqual([]);
@@ -119,9 +139,23 @@ describe("owner, renter and repairer journeys", () => {
     expect(JSON.stringify(pub)).not.toMatch(/704|Rina/);
 
     const l = (await flat()).listing!;
-    const edit = { listingId, headline: l.headline, description: l.description, monthlyRentPaise: 2_500_000, securityDepositPaise: 5_000_000, availableFrom: day(0), amenities: ["lift", "gym"], bhk: 2, furnishing: "semi_furnished" };
+    const edit = { listingId, headline: l.headline, description: l.description, monthlyRentPaise: 2_500_000, securityDepositPaise: 5_000_000, availableFrom: day(1), amenities: ["lift"], bhk: 2, furnishing: "semi_furnished" };
     expect(await desk("edit_listing", { ...edit, expectedVersion: l.version })).toEqual({ needsOwner: false });
     await expect(desk("edit_listing", { ...edit, expectedVersion: l.version })).rejects.toThrow("VERSION_CONFLICT");
+    expect(await getPublicListings(db)).toHaveLength(1);
+    // New words leave the site until the owner has read them.
+    expect(await desk("edit_listing", { ...edit, headline: "Bright 2 BHK near the metro", expectedVersion: (await flat()).listing!.version })).toEqual({ needsOwner: true });
+    expect(await getPublicListings(db)).toHaveLength(0);
+    await expect(publish()).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
+    await desk("send_to_owner", { target: "listing", id: listingId });
+    await approveListing();
+    await publish();
+    // So do new photos.
+    await db.transaction((tx) => listingPhotosChanged(tx, listingId));
+    expect(await getPublicListings(db)).toHaveLength(0);
+    await desk("send_to_owner", { target: "listing", id: listingId });
+    await approveListing();
+    await publish();
     await desk("move_listing", { listingId, move: "pause" });
     expect(await getPublicListings(db)).toHaveLength(0);
     await expect(freeVisitTimes(db, slug)).rejects.toThrow("LISTING_NOT_AVAILABLE");
@@ -147,12 +181,6 @@ describe("owner, renter and repairer journeys", () => {
   });
 
   it("frees a flat when a hold runs out, then moves a tenant in", async () => {
-    const accept = async (applicationId: string) => {
-      await expect(acceptApplicationAndReserve(db, { applicationId, decidedByAccountId: staff.accountId, correlationId })).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
-      await desk("send_to_owner", { target: "application", id: applicationId, summary: "Works at a bank. Papers checked." });
-      await decideAsOwner(db, owner, { target: "application", id: applicationId, decision: "approved" });
-      await acceptApplicationAndReserve(db, { applicationId, decidedByAccountId: staff.accountId, correlationId });
-    };
     const late = await applicant("Late Person");
     const keen = await applicant("Keen Person");
     await accept(late);
@@ -168,10 +196,23 @@ describe("owner, renter and repairer journeys", () => {
 
   it("counts part-paid rent, and refunds the deposit that was really received", async () => {
     const month = day(0).slice(0, 7);
-    expect(await desk("record_rent", { tenancyId, periodKey: month, amountPaise: 1_000_000, reference: "UTR-1" })).toEqual({ chargeStatus: "partial" });
-    await expect(desk("record_rent", { tenancyId, periodKey: month, amountPaise: 1_000_000, reference: "UTR-1" })).rejects.toThrow("PAYMENT_ALREADY_RECORDED");
-    expect(await desk("record_rent", { tenancyId, periodKey: month, amountPaise: 1_500_000, reference: "UTR-2" })).toEqual({ chargeStatus: "paid" });
-    await desk("record_deposit", { tenancyId, amountPaise: 5_000_000, reference: "UTR-3" });
+    const first = firstRent();
+    const half = Math.floor(first / 2);
+    const pay = (amountPaise: number, reference: string, periodKey = month) => desk("record_rent", { tenancyId, periodKey, amountPaise, reference });
+    expect(await pay(half, "UTR-1")).toEqual({ chargeStatus: "partial" });
+    expect((await flat()).rent.map((r) => [Number(r.amount_paise), r.due_date])).toEqual([[first, day(0).endsWith("-01") ? `${month}-05` : day(0)]]);
+    await expect(pay(half, "UTR-1")).rejects.toThrow("PAYMENT_ALREADY_RECORDED");
+    await expect(pay(first, "UTR-2")).rejects.toThrow("PAYMENT_ABOVE_DUE");
+    await expect(pay(1000, "UTR-2", "2020-01")).rejects.toThrow("MONTH_OUTSIDE_TENANCY");
+    // A payment typed by mistake is undone, and its reference can be used again.
+    await desk("undo_payment", { paymentId: (await flat()).rent[0].payments[0].id, reason: "Typed by mistake" });
+    expect((await flat()).rent[0]).toMatchObject({ status: "due", payments: [] });
+    expect(await pay(half, "UTR-1")).toEqual({ chargeStatus: "partial" });
+    expect(await pay(first - half, "UTR-2")).toEqual({ chargeStatus: "paid" });
+    await desk("record_deposit", { tenancyId, amountPaise: 1_000_000, reference: "UTR-0" });
+    await expect(desk("record_deposit", { tenancyId, amountPaise: 1_000_000, reference: "utr-0" })).rejects.toThrow("PAYMENT_ALREADY_RECORDED");
+    expect(Number((await flat()).tenancy!.deposit_received_paise)).toBe(1_000_000);
+    await desk("record_deposit", { tenancyId, amountPaise: 4_000_000, reference: "UTR-3" });
     await expect(desk("record_deposit", { tenancyId, amountPaise: 1, reference: "UTR-4" })).rejects.toThrow("DEPOSIT_ABOVE_AGREED");
   });
 
@@ -196,11 +237,72 @@ describe("owner, renter and repairer journeys", () => {
   it("sends the report and closes the tenancy", async () => {
     await desk("send_report", { propertyId, periodKey: day(0).slice(0, 7) });
     const report = (await loadOwnerFlats(db, owner))[0].reports[0];
-    expect(Number(report.management_fee_paise)).toBe(200_000);
+    expect(Number(report.management_fee_paise)).toBe(Math.round(firstRent() * 0.075));
+    expect(Number(report.placement_fee_paise)).toBe(100_000);
+    expect(Number(report.net_payable_paise)).toBe(firstRent() - 90_000 - Math.round(firstRent() * 0.075) - 100_000);
     await db.query(`INSERT INTO owner_statements (property_id, owner_person_id, period_key) SELECT $1, person_id, '2020-01' FROM accounts WHERE id = $2`, [propertyId, staff.accountId]);
     expect((await loadOwnerFlats(db, owner))[0].reports.map((r) => r.id)).toEqual([report.id]);
     await desk("fee_paid", { statementId: report.id, reference: "UTR-9" });
+    expect((await loadOwnerFlats(db, owner))[0].reports[0].status).toBe("settled");
+    await expect(desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 5_000_001 })).rejects.toThrow("DEDUCTION_ABOVE_DEPOSIT");
     expect(await desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 300_000 })).toEqual({ refundBalancePaise: 4_700_000 });
     expect((await flat()).tenancy).toBeNull();
+  });
+
+  it("lets the flat again, with a new yes from the owner at every step", async () => {
+    expect((await loadOwnerFlats(db, owner))[0].past[0]).toMatchObject({ tenant_name: "Keen Person", deposit_deducted_paise: 300_000, deposit_to_return_paise: 4_700_000 });
+    const terms = { propertyId, agreementDocumentId: await paper("agreement"), notes: "Meter read, keys given.", startDate: day(0), endDate: day(330), monthlyRentPaise: 2_500_000, securityDepositPaise: 5_000_000 };
+    const stranger = { fullName: "New Stranger", email: "stranger@example.test" };
+    await expect(desk("move_tenant_in", { ...terms, tenant: stranger })).rejects.toThrow("NEW_TENANT_NEEDS_OWNER");
+
+    // Only a readiness visit without a defect makes the flat ready.
+    await desk("record_visit", { propertyId, inspectionType: "preventive", condition: "good", notes: "Looks fine." });
+    expect((await flat()).readiness_status).not.toBe("ready");
+    await desk("record_visit", { propertyId, inspectionType: "readiness", condition: "defect", notes: "Broken switch." });
+    expect((await flat()).readiness_status).toBe("remediation_required");
+    await desk("record_visit", { propertyId, inspectionType: "readiness", condition: "good", notes: "Switch fixed." });
+    expect((await flat()).readiness_status).toBe("ready");
+
+    await desk("move_listing", { listingId, move: "reopen" });
+    const publish = () => publishListing(db, { listingId, actorAccountId: staff.accountId, correlationId });
+    await expect(publish()).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
+    await desk("send_to_owner", { target: "listing", id: listingId });
+    await approveListing();
+    await publish();
+
+    const [other, second] = [await applicant("Passed Person"), await applicant("Second Tenant")];
+    const person = (await db.query<{ id: string }>(`SELECT id FROM persons WHERE full_name = 'Second Tenant'`)).rows[0].id;
+    await db.query(`INSERT INTO leads (source, intent, full_name, email, status, consent_given, idempotency_key) VALUES ('website_tenant', 'tenant_enquiry', 'Second Tenant', 'second@example.test', 'submitted', TRUE, 'second-1')`);
+    const login = await createPersonAndInvitation(db, { fullName: "Second Tenant", email: "second@example.test", role: "tenant", scopeType: "tenancy", scopeId: tenancyId, correlationId });
+    const tenant = await acceptInvitation(db, { rawToken: login.rawToken, password: PASSWORD, correlationId });
+    await accept(second);
+    await expect(desk("move_tenant_in", { ...terms, applicationId: second, monthlyRentPaise: 2_000_000 })).rejects.toThrow("RENT_NOT_APPROVED");
+    const { tenancyId: next } = await desk<{ tenancyId: string }>("move_tenant_in", { ...terms, applicationId: second });
+    await expect(desk("move_tenant_in", { ...terms, applicationId: second })).rejects.toThrow();
+
+    const status = Object.fromEntries((await flat()).applicants.map((a) => [a.id, a.status]));
+    expect([status[second], status[other]]).toEqual(["moved_in", "expired"]);
+    expect((await db.query<{ status: string }>(`SELECT status FROM leads WHERE converted_person_id = $1`, [person])).rows).toEqual([{ status: "converted" }]);
+    // Their login opens the new home at once. The last tenancy takes no more repair requests.
+    await createServiceRequest(db, { propertyId, tenancyId: next, requesterAccountId: tenant.accountId, category: "plumbing", description: "Tap drips", correlationId });
+    await expect(createServiceRequest(db, { propertyId, tenancyId, requesterAccountId: tenant.accountId, category: "plumbing", description: "Tap drips", correlationId })).rejects.toThrow("TENANCY_NOT_ACTIVE");
+
+    // The owner decides on a renewal, and the rent stays the same until the current agreement ends.
+    await expect(desk("propose_renewal", { tenancyId: next, newEndDate: day(330), newMonthlyRentPaise: 2_700_000 })).rejects.toThrow("RENEWAL_END_DATE_MUST_EXTEND_TERM");
+    await desk("propose_renewal", { tenancyId: next, newEndDate: day(700), newMonthlyRentPaise: 2_700_000 });
+    expect((await flat()).tenancy!.end_date).toBe(day(330));
+    await decideAsOwner(db, owner, { target: "renewal", id: (await loadOwnerFlats(db, owner))[0].renewal!.id, decision: "approved" });
+    expect((await flat()).tenancy).toMatchObject({ end_date: day(700), monthly_rent_paise: 2_500_000 });
+  });
+
+  it("offers a price again when a finished repair comes back, and keeps one row for it", async () => {
+    const { request_id: requestId } = (await flat()).repairs.find((r) => r.status === "closed")!;
+    await reopenServiceRequest(db, { requestId, reason: "It drips again", actorAccountId: staff.accountId, correlationId });
+    const rows = async () => (await flat()).repairs.filter((r) => r.request_id === requestId);
+    expect(await rows()).toMatchObject([{ work_order_id: null, quote_id: null }]);
+    const { workOrderId } = await desk<{ workOrderId: string }>("price_repair", { requestId, vendorId: (await loadDesk(db)).vendors[0].id, amountPaise: 50_000, scopeText: "New washer" });
+    await decideAsOwner(db, owner, { target: "quote", id: (await rows())[0].quote_id!, decision: "approved" });
+    await desk("finish_repair", { workOrderId, invoiceNumber: "B-2", amountPaise: 50_000, notes: "Dry after an hour." });
+    expect(await rows()).toMatchObject([{ status: "closed", work_order_id: workOrderId }]);
   });
 });
