@@ -10,11 +10,11 @@ import { business } from "@/lib/seo";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: {
-    default: "Apartment rentals and property management in Joka, Kolkata | Ibhan",
+    default: "Flats for rent and property management in Joka, Kolkata | Ibhan",
     template: "%s | Ibhan Property Management",
   },
   description:
-    "Ibhan rents out and manages flats in the gated communities of Joka, Kolkata: tenants, rent follow-up, visits and repairs. See flats and book a visit.",
+    "Flats for rent in Joka, Kolkata, and rental property management for local and NRI owners: tenants, rent follow-up, visits and repairs. Book a free visit.",
   icons: {
     icon: "/brand/Ibhan_Brand_Asset_Pack_v1.0/07-web/favicon.ico",
     apple: "/brand/Ibhan_Brand_Asset_Pack_v1.0/07-web/apple-touch-icon.png",
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     siteName: "Ibhan Property Management",
     title: "Ibhan Property Management | Joka, Kolkata",
     description:
-      "Own a flat in Joka? Let Ibhan manage it. Looking to rent? See the flats and book a visit.",
+      "Find a flat for rent in Joka, or have yours rented out and looked after.",
     images: ["/brand/Ibhan_Brand_Asset_Pack_v1.0/07-web/og_default_1200x630.png"],
   },
 };

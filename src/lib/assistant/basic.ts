@@ -37,11 +37,11 @@ export const TOPICS: [RegExp, string][] = [
   [/(which|what).*(paper|document)|id proof|police (form|verif)/i, "Which papers will I need?"],
   [/(who|where|how).*pay.*rent/i, "Who do I pay the rent to?"],
   [/stops? paying|not paying|evict|will not leave|won't leave/i, "What if a tenant stops paying or will not leave?"],
-  [/abroad|overseas|\bnri\b|another country/i, "I live abroad. Can I still do this?"],
+  [/abroad|overseas|\bnri\b|another country/i, "I am an NRI. Can you manage my flat while I am abroad?"],
   [/(choose|pick|select|approve).*tenant/i, "Who chooses the tenant?"],
   [/rent.*(through|via) (you|ibhan)|(you|ibhan).*(collect|hold|keep).*rent/i, "Does the rent pass through Ibhan?"],
-  [/(need|require).*(to start|from me)|how.*(start|begin)/i, "What do you need from me to start?"],
-  [/(your|ibhan|management|service).*(fee|charge|cost|commission)|(what|how much).*(fee|charge|commission|you cost)/i, "What does it cost?"],
+  [/(need|require).*(to start|from me)|how.*(start|begin)/i, "What do you need to start managing my flat?"],
+  [/(your|ibhan|management|service).*(fee|charge|cost|commission)|(what|how much).*(fee|charge|commission|you cost)/i, "How much does property management cost?"],
   [/(something|tap|fan|ac|pipe).*(break|broke|leak)|who.*(repair|fix)/i, "Who do I call when something breaks?"],
 ];
 

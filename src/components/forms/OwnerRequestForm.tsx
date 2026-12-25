@@ -44,12 +44,12 @@ export function OwnerRequestForm() {
   if (sent) {
     return (
       <div role="status" className="rounded-lg bg-white p-7 text-ink sm:p-9">
-        <h3 className="text-2xl font-bold">Ibhan has your request</h3>
+        <h3 className="text-2xl font-bold">Thank you. We will call you</h3>
         <p className="mt-3 text-muted">
           We will call you during office hours, {SITE.hours}.
         </p>
         <p className="mt-3 text-muted">Then we see the flat together and send you a written offer. You decide after you read it.</p>
-        <a href={whatsappLink(OWNER_MESSAGE)} className="mt-6 inline-flex min-h-[48px] items-center rounded-full bg-pine px-5 font-semibold text-white">
+        <a href={whatsappLink(OWNER_MESSAGE)} className="mt-6 inline-flex min-h-[48px] items-center rounded-lg bg-pine px-5 font-semibold text-white">
           Send photos of the flat on WhatsApp
         </a>
       </div>
@@ -77,13 +77,13 @@ export function OwnerRequestForm() {
       </div>
       <Chips legend="Where is the flat?" name="complex" options={[...COMPLEXES, "Somewhere else in Joka"]} value={COMPLEXES[0]} className="mt-5" />
       <FlatFacts className="mt-4" />
-      <Chips legend="What should Ibhan do?" name="need" options={NEEDS} value={NEEDS[0]} className="mt-4" />
+      <Chips legend="How can we help?" name="need" options={NEEDS} value={NEEDS[0]} className="mt-4" />
       <label className="mt-5 flex items-start gap-3 text-sm text-muted">
         <input name="consent" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-roof" />
         Ibhan may store these details and contact me about this flat.
       </label>
-      <button type="submit" disabled={sending} className="mt-6 min-h-[52px] w-full rounded-full bg-ink px-5 text-base font-semibold text-white hover:bg-black disabled:opacity-60">
-        {sending ? "Sending" : "Ask Ibhan to manage my flat"}
+      <button type="submit" disabled={sending} className="mt-6 min-h-[52px] w-full rounded-lg bg-pine px-5 text-base font-semibold text-white hover:bg-ink disabled:opacity-60">
+        {sending ? "Sending" : "Request my call back"}
       </button>
     </form>
   );

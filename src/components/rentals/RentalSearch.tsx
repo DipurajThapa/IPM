@@ -24,7 +24,7 @@ export function RentalSearch({ values = {}, full = false, quiet = false }: { val
         <Choice label="Size" name="bhk" value={values.bhk} options={[["", "Any size"], ...[1, 2, 3, 4, 5].map((n): [number, string] => [n, `${n} BHK`])]} />
         <Choice label="Rent up to" name="maxRentInr" value={values.maxRentInr} options={[["", "Any rent"], ...[15000, 20000, 25000, 30000, 40000].map((n): [number, string] => [n, `₹${n.toLocaleString("en-IN")} a month`])]} />
         <Choice label="Furnishing" name="furnishing" value={values.furnishing} options={[["", "Any furnishing"], ["unfurnished", "Unfurnished"], ["semi_furnished", "Semi-furnished"], ["fully_furnished", "Fully furnished"]]} />
-        <button type="submit" className={`min-h-[46px] rounded-full px-8 text-base font-semibold ${quiet ? "border border-ink/30 hover:border-ink" : "bg-ink text-white hover:bg-black"}`}>See flats</button>
+        <button type="submit" className={`min-h-[46px] rounded-lg px-8 text-base font-semibold ${quiet ? "border border-ink/30 hover:border-ink" : "bg-pine text-white hover:bg-ink"}`}>Find flats</button>
       </div>
       {full ? (
         <details open={more} className="mt-4">

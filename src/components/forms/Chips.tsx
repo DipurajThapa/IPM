@@ -1,3 +1,5 @@
+import { Check } from "lucide-react";
+
 /** One-tap answers: no menu to open and nothing to type. None is required unless the form says so. */
 export function Chips({ legend, name, options, value, many = false, className = "" }: {
   legend: string; name: string; options: readonly (string | readonly [string | number, string])[]; value?: string | string[]; many?: boolean; className?: string;
@@ -10,8 +12,9 @@ export function Chips({ legend, name, options, value, many = false, className = 
         {options.map((option) => {
           const [v, label] = typeof option === "string" ? [option, option] : option;
           return (
-            <label key={v} className="flex min-h-[44px] cursor-pointer items-center rounded-full border border-line bg-white px-4 text-sm has-[:checked]:border-ink has-[:checked]:bg-ink has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2">
-              <input type={many ? "checkbox" : "radio"} name={name} value={v} defaultChecked={chosen.includes(String(v))} className="sr-only" />
+            <label key={v} className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm has-[:checked]:border-pine has-[:checked]:bg-leaf has-[:checked]:font-semibold has-[:checked]:text-pine has-[:focus-visible]:outline has-[:focus-visible]:outline-2">
+              <input type={many ? "checkbox" : "radio"} name={name} value={v} defaultChecked={chosen.includes(String(v))} className="peer sr-only" />
+              <Check aria-hidden="true" className="hidden h-4 w-4 peer-checked:block" />
               {label}
             </label>
           );

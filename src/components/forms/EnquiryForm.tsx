@@ -71,14 +71,14 @@ export function EnquiryForm({ source, intent, title, subtitle, showPropertySumma
 
   if (sent) {
     return (
-      <div role="status" className="self-start rounded-lg border border-line bg-white p-6 sm:p-9">
+      <div role="status" className="card self-start p-6 sm:p-9">
         <h2 className="text-2xl font-bold">Enquiry Received</h2>
         <p className="mt-2">We will call you during office hours, {SITE.hours}.</p>
       </div>
     );
   }
   return (
-    <form onSubmit={send} noValidate className="self-start rounded-lg border border-line bg-white p-6 sm:p-9">
+    <form onSubmit={send} noValidate className="card self-start p-6 sm:p-9">
       <h2 className="text-2xl font-bold">{title}</h2>
       <p className="mt-2 text-muted">{subtitle}</p>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -96,7 +96,7 @@ export function EnquiryForm({ source, intent, title, subtitle, showPropertySumma
         {renter ? <OffersTick className="sm:col-span-2" /> : null}
       </div>
       {error ? <div role="alert" className="mt-5 rounded-md bg-[#F8ECEB] px-4 py-3 text-[#92352C]"><p className="font-bold">Submission Failed</p><p>{error}</p></div> : null}
-      <button type="submit" disabled={sending} className="mt-6 min-h-[52px] w-full rounded-full bg-ink px-5 text-base font-semibold text-white hover:bg-black disabled:opacity-60">
+      <button type="submit" disabled={sending} className="mt-6 min-h-[52px] w-full rounded-lg bg-pine px-5 text-base font-semibold text-white hover:bg-ink disabled:opacity-60">
         {sending ? "Sending" : "Send request"}
       </button>
     </form>

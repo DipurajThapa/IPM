@@ -4,8 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
-import { PILL, PILL_LIGHT, WRAP } from "@/components/kit/site";
+import { Menu, PhoneCall, X } from "lucide-react";
+import { BTN, BTN_LIGHT, WRAP } from "@/components/kit/site";
 
 const NAV_LINKS = [
   { href: "/property-management", label: "Property Management" },
@@ -31,12 +31,12 @@ export function SiteHeader() {
           <Image src={`${LOGO}ibhan_logo_${over ? "mono_white" : "light"}.svg`} alt="Ibhan Property Management" width={1237} height={567} priority className="h-11 w-auto lg:h-[52px]" />
         </Link>
 
-        <nav aria-label="Primary" className={`hidden items-center gap-1 rounded-full p-1.5 lg:flex ${over ? "bg-white/15 backdrop-blur" : "bg-linen"}`}>
+        <nav aria-label="Primary" className="hidden items-center gap-7 self-stretch lg:flex">
           {NAV_LINKS.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${active ? "bg-white text-ink shadow-card" : over ? "hover:bg-white/15" : "text-muted hover:text-ink"}`}>
+                className={`flex items-center whitespace-nowrap border-b-[3px] pt-[3px] text-sm font-medium ${active ? "border-brass" : "border-transparent hover:border-current"}`}>
                 {item.label}
               </Link>
             );
@@ -45,7 +45,7 @@ export function SiteHeader() {
 
         <div className="hidden items-center gap-5 lg:flex">
           <Link href="/account" className="text-sm font-medium hover:underline">Login</Link>
-          <Link href="/#manage-my-flat" className={`whitespace-nowrap ${over ? PILL_LIGHT : PILL}`}>Manage my flat</Link>
+          <Link href="/#manage-my-flat" className={`whitespace-nowrap ${over ? BTN_LIGHT : BTN}`}><PhoneCall aria-hidden="true" />Owner call back</Link>
         </div>
 
         <button type="button" aria-label={open ? "Close navigation menu" : "Open navigation menu"} aria-expanded={open}

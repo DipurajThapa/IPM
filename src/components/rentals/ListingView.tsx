@@ -23,7 +23,7 @@ export function ListingView({ listing, top, aside, below }: { listing: PublicLis
 
   return (
     <div className="bg-linen">
-      <div className="mx-auto max-w-[1240px] px-4 pb-20 pt-4 sm:px-6">
+      <div className="mx-auto max-w-[1180px] px-4 pb-20 pt-4 sm:px-6">
         {top}
 
         {listing.photo_ids.length > 0 ? (

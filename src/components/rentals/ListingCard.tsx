@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { BedDouble, Ruler, Sofa } from "lucide-react";
-import { PILL } from "@/components/kit/site";
+import { BedDouble, CalendarCheck, MessageCircle, Ruler, Sofa } from "lucide-react";
+import { BTN, BTN_LINE } from "@/components/kit/site";
 import { whatsappLink } from "@/config/site";
 import type { PublicListing } from "@/lib/rentals";
 
@@ -42,14 +42,14 @@ export function ListingCard({ listing, row = false }: { listing: PublicListing; 
   const [cover] = listing.photo_ids;
   const name = `${listing.bhk} BHK at ${listing.complex_name}`;
   const href = `/rentals/${listing.public_slug}`;
-  const photo = row ? "aspect-[4/3] w-full rounded-lg object-cover sm:absolute sm:inset-0 sm:h-full" : "aspect-[4/3] w-full rounded-lg object-cover";
+  const photo = row ? "aspect-[4/3] w-full object-cover sm:absolute sm:inset-0 sm:h-full" : "aspect-[4/3] w-full object-cover";
   const facts = [
     [BedDouble, `${listing.bhk} BHK`],
     ...(listing.carpet_area_sqft ? [[Ruler, `${listing.carpet_area_sqft} sq ft`]] : []),
     [Sofa, FURNISHING[listing.furnishing]],
   ] as [typeof Sofa, string][];
   return (
-    <article className={`group relative ${row ? "gap-6 sm:grid sm:grid-cols-[minmax(0,320px)_1fr]" : "flex flex-col"}`}>
+    <article className={`card card-hover reveal group relative overflow-hidden ${row ? "sm:grid sm:grid-cols-[minmax(0,320px)_1fr] sm:gap-2" : "flex flex-col"}`}>
       <div className={`relative ${row ? "sm:min-h-[230px]" : ""}`}>
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- served by our own document store, already resized on upload
@@ -57,9 +57,9 @@ export function ListingCard({ listing, row = false }: { listing: PublicListing; 
         ) : (
           <PhotoPlaceholder className={photo} />
         )}
-        {listing.photo_ids.length > 1 ? <span className="absolute bottom-2.5 right-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-xs text-white">{listing.photo_ids.length} photos</span> : null}
+        {listing.photo_ids.length > 1 ? <span className="absolute bottom-2.5 right-2.5 rounded-lg bg-ink/75 px-2.5 py-0.5 text-xs text-white">{listing.photo_ids.length} photos</span> : null}
       </div>
-      <div className="flex grow flex-col justify-center gap-3 py-4">
+      <div className="flex grow flex-col justify-center gap-3 p-5">
         <h3 className="text-base font-medium">
           <Link href={href} className="after:absolute after:inset-0 group-hover:underline">{name}</Link>
         </h3>
@@ -69,9 +69,9 @@ export function ListingCard({ listing, row = false }: { listing: PublicListing; 
         <p className="font-figure text-xl font-semibold">
           {rupees(listing.monthly_rent_paise)} <span className="font-sans text-sm font-normal text-muted">a month. Free: {availability(listing.available_from)}</span>
         </p>
-        <div className="mt-1 flex items-center gap-6">
-          <Link href={`${href}#book-visit`} className={`relative ${PILL}`}>Book visit</Link>
-          <a href={flatWhatsApp(listing)} className="relative inline-flex min-h-[44px] items-center text-[15px] font-semibold underline underline-offset-4">WhatsApp</a>
+        <div className="mt-1 flex items-stretch gap-2">
+          <Link href={`${href}#book-visit`} className={`relative grow !px-3 ${BTN}`}><CalendarCheck aria-hidden="true" />Book a free visit</Link>
+          <a href={flatWhatsApp(listing)} aria-label="Ask about this flat on WhatsApp" title="Ask on WhatsApp" className={`relative shrink-0 !px-3 ${BTN_LINE}`}><MessageCircle aria-hidden="true" /></a>
         </div>
       </div>
     </article>

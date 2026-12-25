@@ -47,20 +47,20 @@ test.describe("website and signed-in pages in a browser", () => {
     for (const label of ["Property Management", "Rentals", "Blog", "About Us", "Register", "Login"]) {
       await expect(page.getByRole("link", { name: label }).first()).toBeVisible();
     }
-    await expect(page.getByRole("heading", { name: "Let us manage your property" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "See flats" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Give us your flat" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Flats you can rent now" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Own a flat in Joka? Let’s talk" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Find flats" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "I own a flat: get a call back" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Flats for rent in Joka, ready to visit" })).toBeVisible();
     await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_logo_mono_white\.svg/);
 
     // Owner request: message when empty, reference when sent
-    await page.getByRole("button", { name: "Ask Ibhan to manage my flat" }).click();
+    await page.getByRole("button", { name: "Request my call back" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Enter your name" })).toBeVisible();
     await page.getByLabel("Your name").fill("Playwright Home Owner");
     await page.getByLabel("Phone or WhatsApp").fill("+91 90000 00001");
     await page.getByLabel(/Ibhan may store/).check();
-    await page.getByRole("button", { name: "Ask Ibhan to manage my flat" }).click();
-    await expect(page.getByRole("heading", { name: "Ibhan has your request" })).toBeVisible();
+    await page.getByRole("button", { name: "Request my call back" }).click();
+    await expect(page.getByRole("heading", { name: "Thank you. We will call you" })).toBeVisible();
 
     // Every logo and photo loads (scroll first, because lower photos load late)
     for (const img of await page.locator("img").all()) await img.scrollIntoViewIfNeeded();
@@ -104,13 +104,13 @@ test.describe("website and signed-in pages in a browser", () => {
 
     // /rentals (F14), /about, /blog, /register
     await page.goto("/rentals");
-    await expect(page.getByRole("heading", { name: /Available Rentals/i, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Flats for rent in Joka/i, level: 1 })).toBeVisible();
     await page.goto("/about");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Joka");
     await page.goto("/blog");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Joka");
     await page.goto("/register");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Choose your journey");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("How would you like to start");
 
     // Unauthenticated portal guards (/admin, /owner, /tenant, /vendor)
     for (const route of ["/admin", "/owner", "/tenant", "/vendor"]) {

@@ -1,106 +1,88 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Building2, KeyRound, Wrench } from "lucide-react";
-import { H2, PILL, SECTION } from "@/components/kit/site";
+import { BadgeIndianRupee, Building2, CameraIcon, KeyRound, UserCheck, Wrench } from "lucide-react";
+import { BTN_LINE } from "@/components/kit/site";
+import { GuideGrid } from "@/components/ui/GuideGrid";
+import { InfoCard, Section } from "@/components/ui/Section";
 import { GUIDES } from "@/content/guides";
 
 const SERVICES = [
-  { id: "renting", icon: KeyRound, title: "Rent out your flat", text: "We get it ready, photograph it, list it and show it. Then the tenant's papers, the agreement, the move-in record and monthly rent follow-up." },
-  { id: "vacant", icon: Building2, title: "Care for an empty flat", text: "We visit every two weeks or every month, air the rooms, run the taps, check for damp, read the meter and speak to the society office." },
-  { id: "repairs", icon: Wrench, title: "Repairs and upkeep", text: "Plumbing, electrical, carpentry, painting and appliances. One written price, your approval, and someone from Ibhan there until it is done." },
+  { id: "renting", icon: KeyRound, title: "Find a tenant and collect rent", text: "We photograph and list your flat, show it to renters, check their papers and follow up the rent every month.", more: "How renting out works" },
+  { id: "vacant", icon: Building2, title: "Care for your empty flat", text: "Regular visits to air the rooms, run the taps, check for damp and read the meter, with dated photos for you.", more: "What a visit covers" },
+  { id: "repairs", icon: Wrench, title: "Repairs without the running around", text: "See the fault and the price first. Once you approve, we stay in the flat until the work is finished.", more: "How repairs work" },
 ];
 
 const PATHS = [
   {
-    title: "If you own the flat", image: "/images/key-handover.webp", alt: "Flat owners receiving keys in a bright living room",
-    steps: ["Send us the flat's details by form, call or WhatsApp.", "We look at it together, in person or on a video call.", "You get the fee in writing, with what is included and what is not.", "We take the keys. Your first photos and note follow the first visit."],
+    title: "Renting out your flat", image: "/images/key-handover.webp", alt: "Flat owners receiving keys in a bright living room in Kolkata",
+    steps: ["Tell us about your flat by form, call or WhatsApp.", "See it with us, in person or on a video call.", "Get our fee and what it covers, in writing.", "Hand over the keys. Photos and a note follow our first visit."],
   },
   {
-    title: "If you want to rent", image: "/images/flat-viewing.webp", alt: "Couple being shown an empty flat with a balcony",
-    steps: ["Pick a flat. Every one shows its rent and deposit.", "Visit it with someone from Ibhan.", "Send ID and proof of work or study for each adult.", "Sign and move in. We photograph each room with you."],
+    title: "Renting a home", image: "/images/flat-viewing.webp", alt: "Couple viewing a flat for rent with a balcony in Joka",
+    steps: ["Choose a flat. Rent and deposit are shown up front.", "Book a free visit and see it with us.", "Share ID and proof of work or study for each adult.", "Sign and move in, with every room photographed."],
   },
 ];
 
 const WORRIES = [
-  ["Who actually goes to my flat?", "A named person from Ibhan. We record each key and who has it, and nobody else goes in without you knowing."],
-  ["How will I know what is going on?", "Dated photos and a short note after every visit, and one report a month on rent, repairs and what is coming up."],
-  ["What sort of tenant will I get?", "We meet them at the flat, collect ID and work papers and complete the police form. Then you say yes or no."],
-  ["Will I be overcharged for repairs?", "You see photos of the fault and a written price before work starts. Photos again when it is done."],
+  { icon: UserCheck, title: "Who goes into my flat?", text: "A named person from Ibhan. We record who holds each key, and nobody else goes in without you knowing." },
+  { icon: CameraIcon, title: "How will I know what is happening?", text: "Dated photos after every visit, and one monthly report on rent, repairs and what comes next." },
+  { icon: KeyRound, title: "Who will the tenant be?", text: "We meet them, collect ID and work papers and complete the police form. You say yes or no." },
+  { icon: BadgeIndianRupee, title: "What will repairs cost?", text: "You see photos of the fault and a written price before any work starts." },
 ];
 
 export function Services() {
   return (
-    <section className={SECTION}>
-      <h2 className={H2}>Property management for flats in gated communities</h2>
-      <div className="mt-12 grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
-        {SERVICES.map(({ id, icon: Icon, title, text }) => (
-          <article key={id} className="flex flex-col items-start py-8 md:px-8 md:py-2 md:first:pl-0 md:last:pr-0">
-            <Icon className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
-            <h3 className="mt-5 text-xl font-medium">{title}</h3>
-            <p className="mt-3 grow text-[15px] text-muted">{text}</p>
-            <Link href={`/property-management#${id}`} className={`mt-6 ${PILL}`} aria-label={`Learn more: ${title}`}>Learn more</Link>
-          </article>
+    <Section tint title="Property management services for flat owners" lead="Choose one or all three. Made for owners in Kolkata, elsewhere in India and abroad.">
+      <div className="grid gap-6 md:grid-cols-3">
+        {SERVICES.map(({ id, more, ...card }) => (
+          <InfoCard key={id} {...card} clickable>
+            <Link href={`/property-management#${id}`} className={`${BTN_LINE} w-full after:absolute after:inset-0`}>{more}</Link>
+          </InfoCard>
         ))}
       </div>
-    </section>
+    </Section>
   );
 }
 
 export function HowItWorks() {
   return (
-    <section className={SECTION}>
-      <h2 className={H2}>How renting and managing works</h2>
-      <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-8">
-        {PATHS.map((path, i) => (
-          <article key={path.title}>
-            <Image src={path.image} alt={path.alt} width={1600} height={900} sizes="(max-width: 1023px) 100vw, 570px" className="aspect-[5/2] w-full rounded-lg object-cover" />
-            <div className="mt-5 grid grid-cols-[48px_1fr] gap-4">
-              <span className="text-2xl font-medium" aria-hidden="true">0{i + 1}</span>
-              <div>
-                <h3 className="text-xl font-medium">{path.title}</h3>
-                <ol className="mt-3 list-decimal space-y-2 pl-5 text-[15px] text-muted">{path.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-              </div>
+    <Section title="How it works" lead="Four steps, whether you own a flat or want to rent one.">
+      <div className="grid gap-6 lg:grid-cols-2">
+        {PATHS.map((path) => (
+          <article key={path.title} className="card reveal overflow-hidden">
+            <Image src={path.image} alt={path.alt} width={1600} height={900} sizes="(max-width: 1023px) 100vw, 570px" className="aspect-[5/2] w-full object-cover" />
+            <div className="p-7">
+              <h3 className="text-center text-xl font-medium">{path.title}</h3>
+              <ol className="mt-5 divide-y divide-line">
+                {path.steps.map((step, i) => (
+                  <li key={step} className="flex items-center gap-4 py-3 text-[15px]">
+                    <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-leaf font-semibold text-pine">{i + 1}</span>
+                    <span className="text-muted">{step}</span>
+                  </li>
+                ))}
+              </ol>
             </div>
           </article>
         ))}
       </div>
-    </section>
+    </Section>
   );
 }
 
 export function Worries() {
   return (
-    <section className="bg-linen">
-      <div className={SECTION}>
-        <h2 className={H2}>Living away from your flat? What owners ask first</h2>
-        <dl className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {WORRIES.map(([q, a]) => (
-            <div key={q} className="rounded-xl border border-line bg-white p-6">
-              <dt className="text-lg font-medium">{q}</dt>
-              <dd className="mt-3 text-[15px] text-muted">{a}</dd>
-            </div>
-          ))}
-        </dl>
+    <Section tint title="NRI or living away from Kolkata?" lead="These are the four things owners ask us first.">
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {WORRIES.map((card) => <InfoCard key={card.title} {...card} />)}
       </div>
-    </section>
+    </Section>
   );
 }
 
 export function GuideCards() {
   return (
-    <section className={SECTION}>
-      <h2 className={H2}>Guides for flat owners and renters</h2>
-      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {GUIDES.slice(0, 4).map((guide) => (
-          <article key={guide.slug} className="group relative">
-            <Image src={guide.coverImage} alt={guide.coverAlt} width={600} height={720} sizes="(max-width: 639px) 100vw, 280px" className="aspect-[5/6] w-full rounded-lg object-cover" />
-            <h3 className="mt-4 text-base font-medium leading-snug">
-              <Link href={`/blog/${guide.slug}`} className="after:absolute after:inset-0 group-hover:underline">{guide.title}</Link>
-            </h3>
-            <p className="mt-2 line-clamp-2 text-sm text-muted">{guide.summary}</p>
-          </article>
-        ))}
-      </div>
-    </section>
+    <Section title="Guides for owners and renters in Joka">
+      <GuideGrid guides={GUIDES.slice(0, 3)} />
+    </Section>
   );
 }

@@ -42,7 +42,7 @@ export function SiteFooter() {
         {PAGE_GROUPS.map((group) => (
           <div key={group.title}>
             <h2 className="text-base font-semibold tracking-normal text-ink">{group.title}</h2>
-            <ul className="mt-3 space-y-2.5 text-[15px]">
+            <ul className="mt-2 text-[15px] [&_a]:inline-block [&_a]:py-1.5">
               {group.links.map(([href, label]) => (
                 <li key={label}>
                   <Link href={href} className="hover:text-ink hover:underline">{label}</Link>
@@ -64,7 +64,7 @@ export function SiteFooter() {
           </p>
         </div>
       </div>
-      <p aria-hidden="true" className="select-none overflow-hidden whitespace-nowrap text-center text-[34vw] font-semibold leading-[0.8] text-ink/[0.05]">ibhan</p>
+      <p aria-hidden="true" className="select-none overflow-hidden whitespace-nowrap text-center text-[22vw] font-semibold leading-[0.8] text-ink/[0.05]">ibhan</p>
     </footer>
   );
 }
