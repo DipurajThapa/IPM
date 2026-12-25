@@ -27,7 +27,7 @@ import { GET as getMe } from "@/app/api/v1/auth/me/route";
 import { GET as getLeads, POST as postLeads } from "@/app/api/v1/leads/route";
 import { POST as postLeadAction } from "@/app/api/v1/leads/[id]/route";
 import { POST as postComplexes } from "@/app/api/v1/complexes/route";
-import { POST as postProperties } from "@/app/api/v1/properties/route";
+import { GET as getProperties, POST as postProperties } from "@/app/api/v1/properties/route";
 import { POST as postDocuments } from "@/app/api/v1/documents/route";
 import { GET as getDocumentById } from "@/app/api/v1/documents/[id]/route";
 import { POST as postOwnerships } from "@/app/api/v1/properties/[id]/ownerships/route";
@@ -41,7 +41,7 @@ import { POST as postAppointments } from "@/app/api/v1/appointments/route";
 import { POST as postApplications } from "@/app/api/v1/applications/route";
 import { POST as postTenancies, GET as getTenancies } from "@/app/api/v1/tenancies/route";
 import { POST as postVendors } from "@/app/api/v1/vendors/route";
-import { POST as postRequests } from "@/app/api/v1/requests/route";
+import { GET as getRequests, POST as postRequests } from "@/app/api/v1/requests/route";
 import { POST as postWorkOrders, GET as getWorkOrders } from "@/app/api/v1/work-orders/route";
 import { POST as postInvoices } from "@/app/api/v1/invoices/route";
 import { POST as postStatements, GET as getStatements } from "@/app/api/v1/statements/route";
@@ -479,6 +479,21 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     );
     expect(srRes.status).toBe(201);
     const { requestId } = await srRes.json();
+
+    // The owner lists this flat's tenancy, rent and repairs only while their access is open
+    const { email: ownerEmail } = (await db.query<{ email: string }>(`SELECT email FROM persons WHERE id = $1`, [ownerPersonId])).rows[0];
+    const ownerInvite = await createPersonAndInvitation(db, { fullName: "Kalyani Sen", email: ownerEmail, role: "owner", scopeType: "property", scopeId: propertyId, correlationId: "http-owner" });
+    const ownerLogin = await acceptInvitation(db, { rawToken: ownerInvite.rawToken, password: "OwnerHttpPass!123", correlationId: "http-owner" });
+    await postLogin(jsonReq("http://localhost/api/v1/auth/login", "POST", { email: ownerEmail, password: "OwnerHttpPass!123" }));
+    const ownerLists = async () => {
+      const { tenancies, charges } = await (await getTenancies(jsonReq("http://localhost/api/v1/tenancies", "GET"))).json();
+      const { requests } = await (await getRequests(jsonReq("http://localhost/api/v1/requests", "GET"))).json();
+      const { properties } = await (await getProperties(jsonReq("http://localhost/api/v1/properties", "GET"))).json();
+      return [tenancies, charges, requests, properties].map((list) => list.length);
+    };
+    expect(await ownerLists()).toEqual([1, 1, 1, 1]);
+    await db.query(`UPDATE role_grants SET revoked_at = NOW() WHERE account_id = $1`, [ownerLogin.accountId]);
+    expect(await ownerLists()).toEqual([0, 0, 0, 0]);
 
     // Step 6 & 7: Admin logs back in, approves vendor, assigns work order, approves quote, passes QA, closes request
     await postLogin(

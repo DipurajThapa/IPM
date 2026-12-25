@@ -1,6 +1,5 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
-import { hasScopedAccess } from "@/lib/auth";
 import { applyRenewal } from "@/lib/rent";
 
 export interface OwnerActor {
@@ -10,16 +9,15 @@ export interface OwnerActor {
   role?: "admin";
 }
 
-/** The owner must hold access to this flat and have proved that it is theirs. */
+/** Flats a person can open as the owner today: access still open, and ownership proved. Needs the account as $1 and the person as $2. */
+export const OWNED_FLATS = `(SELECT own.property_id FROM ownerships own
+  JOIN role_grants rg ON rg.scope_type = 'property' AND rg.scope_id = own.property_id AND rg.account_id = $1 AND rg.role IN ('owner', 'owner_rep')
+  WHERE own.person_id = $2 AND own.verification_status = 'verified' AND (own.valid_until IS NULL OR own.valid_until > NOW())
+    AND rg.revoked_at IS NULL AND rg.effective_from <= NOW() AND (rg.effective_until IS NULL OR rg.effective_until > NOW()))`;
+
 export async function isVerifiedOwner(db: DbClient, actor: { accountId: string; personId: string }, propertyId: string): Promise<boolean> {
-  const scoped = await hasScopedAccess(db, actor.accountId, ["owner", "owner_rep"], { scopeType: "property", scopeId: propertyId });
-  const verified = await db.query(
-    `SELECT 1 FROM ownerships
-     WHERE property_id = $1 AND person_id = $2 AND verification_status = 'verified'
-       AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
-    [propertyId, actor.personId]
-  );
-  return scoped && verified.rows.length > 0;
+  const owned = await db.query(`SELECT 1 FROM properties WHERE id = $3 AND id IN ${OWNED_FLATS}`, [actor.accountId, actor.personId, propertyId]);
+  return owned.rows.length > 0;
 }
 
 async function audit(db: DbClient, actor: OwnerActor, propertyId: string, entityType: string, entityId: string, action: string, metadata = {}) {

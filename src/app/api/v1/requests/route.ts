@@ -8,6 +8,7 @@ import {
   reopenServiceRequest,
   triageServiceRequest,
 } from "@/lib/service-ops";
+import { OWNED_FLATS } from "@/lib/owner-decisions";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const schema = z.discriminatedUnion("action", [
@@ -59,9 +60,8 @@ export async function GET(req: Request) {
            FROM service_requests sr
            JOIN properties p ON p.id = sr.property_id
            JOIN complexes c ON c.id = p.complex_id
-           LEFT JOIN ownerships o ON o.property_id = sr.property_id AND o.verification_status = 'verified'
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = sr.tenancy_id
-           WHERE sr.requester_account_id = $1 OR o.person_id = $2 OR tp.person_id = $2
+           WHERE sr.requester_account_id = $1 OR sr.property_id IN ${OWNED_FLATS} OR tp.person_id = $2
            ORDER BY sr.created_at DESC`,
           [session.accountId, session.personId]
         );

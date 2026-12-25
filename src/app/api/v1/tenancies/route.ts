@@ -10,6 +10,7 @@ import {
   reversePayment,
 } from "@/lib/tenancy-finance";
 import { calendarDay } from "@/lib/dates";
+import { OWNED_FLATS } from "@/lib/owner-decisions";
 import { chargeRent, CURRENT_RENT, proposeRenewal } from "@/lib/rent";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
@@ -84,7 +85,7 @@ export async function GET(req: Request) {
       : await db.query(
           `SELECT DISTINCT t.id, t.property_id, t.start_date::text AS start_date, t.end_date::text AS end_date, ${CURRENT_RENT}::bigint AS monthly_rent_paise,
                   t.security_deposit_paise, t.status, c.name AS complex_name, c.locality, t.created_at, t.agreement_document_id,
-                  EXISTS (SELECT 1 FROM tenancy_parties me WHERE me.tenancy_id = t.id AND me.person_id = $1) AS lives_here,
+                  EXISTS (SELECT 1 FROM tenancy_parties me WHERE me.tenancy_id = t.id AND me.person_id = $2) AS lives_here,
                   COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise, COALESCE(dep.approved_deductions_paise, 0)::bigint AS deposit_deducted_paise,
                   COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise
            FROM tenancies t
@@ -92,10 +93,9 @@ export async function GET(req: Request) {
            JOIN complexes c ON c.id = p.complex_id
            LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
-           LEFT JOIN ownerships o ON o.property_id = t.property_id AND o.verification_status = 'verified'
-           WHERE tp.person_id = $1 OR o.person_id = $1
+           WHERE tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}
            ORDER BY t.created_at DESC`,
-          [session.personId]
+          [session.accountId, session.personId]
         );
 
     const charges = isAdmin
@@ -105,10 +105,9 @@ export async function GET(req: Request) {
            FROM charges ch
            JOIN tenancies t ON t.id = ch.tenancy_id
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
-           LEFT JOIN ownerships o ON o.property_id = t.property_id AND o.verification_status = 'verified'
-           WHERE tp.person_id = $1 OR o.person_id = $1
+           WHERE tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}
            ORDER BY due_date DESC`,
-          [session.personId]
+          [session.accountId, session.personId]
         );
 
     return NextResponse.json({
