@@ -1,21 +1,21 @@
 import type { Metadata } from "next";
+import { Wrench } from "lucide-react";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
+import { BTN } from "@/components/kit/site";
+import { PageHero } from "@/components/ui/PageHero";
+import { Section } from "@/components/ui/Section";
 
-export const metadata: Metadata = { title: "Work with Ibhan as a vendor" };
+export const metadata: Metadata = { title: "Repair and maintenance work in Joka for local tradespeople", description: "Plumbers, electricians, carpenters and painters in Joka, Kolkata: register to take repair jobs with Ibhan.", alternates: { canonical: "/vendor-registration" } };
 
 export default function VendorRegistrationPage() {
   return (
-    <section className="bg-leaf">
-      <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-20 lg:py-20">
-        <div>
-          <h1 className="text-[42px] font-bold leading-[1.05] lg:text-6xl">Do repair work with Ibhan in Joka</h1>
-          <p className="mt-5 max-w-[50ch] text-lg text-muted">
-            We need plumbers, electricians, carpenters, painters and appliance technicians. We check your papers first, then
-            send you jobs with a written scope.
-          </p>
-        </div>
+    <>
+      <PageHero title="Get repair and maintenance jobs in Joka" intro="Plumbers, electricians, carpenters, painters and appliance technicians: join us. We check your papers first, then send you jobs with the work written down." image="/images/sink-repair.webp" alt="Plumber repairing a kitchen sink">
+        <a href="#join" className={BTN}><Wrench aria-hidden="true" />Join as a tradesperson</a>
+      </PageHero>
+      <Section id="join">
         <EnquiryForm source="website_vendor" intent="vendor_empanelment" title="Tell us about your work" subtitle="Leave a phone number so we can call you." notesLabel="Your trade and experience" notesPlaceholder="Plumbing, 8 years, based near Thakurpukur" />
-      </div>
-    </section>
+      </Section>
+    </>
   );
 }

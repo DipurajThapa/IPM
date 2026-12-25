@@ -84,3 +84,45 @@ h1, h2 {
     padding-bottom: 68px;
   }
 }
+
+/* One card, one lift. Every boxed item on the public pages uses these. */
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-white shadow-card;
+  }
+  .card-hover {
+    @apply transition duration-300 ease-out hover:-translate-y-1 hover:shadow-raised;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 0.7s ease-out both;
+  }
+  details[open] > *:not(summary) {
+    animation: rise 0.25s ease-out both;
+  }
+  /* Scroll reveal in browsers that support it; elsewhere everything is simply there. */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+/* Ibhan's own shape: photographs under a gateway arch. */
+.arch {
+  border-radius: 50% 50% 12px 12px / 36% 36% 12px 12px;
+}
+.arch-wide {
+  border-radius: 50% 50% 12px 12px / 22% 22% 12px 12px;
+}

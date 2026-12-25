@@ -12,8 +12,9 @@ import { getDb } from "@/db/client";
 import { getPublicListings } from "@/lib/rentals";
 
 export const metadata: Metadata = {
-  title: "Flats for rent in Joka, Kolkata",
-  description: "See flats for rent in Joka with the rent and deposit shown. Visit with someone from Ibhan before you pay anything.",
+  alternates: { canonical: "/rentals" },
+  title: "Flats for rent in Joka, Kolkata: 1, 2 and 3 BHK",
+  description: "Furnished and semi-furnished flats for rent in Joka, Kolkata, in gated communities, with rent and deposit shown. Book a free visit.",
 };
 
 const FURNISHING_VALUES = ["unfurnished", "semi_furnished", "fully_furnished"];
@@ -68,29 +69,29 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <section id="filters" className="scroll-mt-24 border-b border-line bg-white">
-        <div className="mx-auto max-w-[1240px] px-4 py-4 sm:px-6">
+        <div className="mx-auto max-w-[1180px] px-4 py-4 sm:px-6">
           <RentalSearch values={search} full quiet />
         </div>
       </section>
 
       <section className="bg-linen">
-        <div className="mx-auto max-w-[1240px] px-4 py-10 sm:px-6 lg:py-14">
-          <h1 className="text-2xl font-semibold">Available rentals in Joka</h1>
+        <div className="mx-auto max-w-[1180px] px-4 py-10 sm:px-6 lg:py-14">
+          <h1 className="text-2xl font-semibold">Flats for rent in Joka, Kolkata</h1>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <p className="text-muted">{count}</p>
             <div className="flex flex-wrap items-center gap-2">
               {activeFilters(search).map(([label, href]) => (
-                <Link key={label} href={href} aria-label={`Remove ${label}`} className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink/30 bg-white px-4 font-semibold">
+                <Link key={label} href={href} aria-label={`Remove ${label}`} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-ink/30 bg-white px-4 font-semibold">
                   {label} <X className="h-4 w-4" aria-hidden="true" />
                 </Link>
               ))}
             </div>
           </div>
 
-          <div className="mt-8 max-w-[900px]">
+          <div className="mt-8">
             {listings.length > 0 ? (
-              <div className="grid gap-8">
-                {listings.map((listing) => <ListingCard key={listing.listing_id} listing={listing} row />)}
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                {listings.map((listing) => <ListingCard key={listing.listing_id} listing={listing} />)}
               </div>
             ) : (
               <div className="rounded-2xl bg-white p-6 shadow-card">
@@ -111,16 +112,17 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
       </section>
 
       <section id="tell-us" className="scroll-mt-20 border-t border-line bg-white">
-        <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:gap-20 lg:py-24">
+        <div className="mx-auto grid max-w-[1180px] gap-10 px-4 py-16 sm:px-6 lg:gap-16 lg:py-24">
           <div>
-            <h2 className="text-2xl font-semibold leading-[1.2]">Renting through Ibhan</h2>
+            <h2 className="text-2xl font-semibold leading-[1.2]">Renting with us</h2>
             <div className="mt-8"><FaqList items={RENTER_FAQS} /></div>
           </div>
           <EnquiryForm
             source="website_tenant"
             intent="tenant_enquiry"
+            chosen={search}
             title="Tell us what you need"
-            subtitle="We call you when a flat like this is free. It costs nothing to ask."
+            subtitle="Tap your choices and we call you when a matching flat is free. It costs nothing to ask."
             notesLabel="Anything else"
             notesPlaceholder="For a family of three, with a balcony and a parking space"
           />

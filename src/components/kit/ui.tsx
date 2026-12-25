@@ -162,7 +162,7 @@ export function PhotoRow({ ids, of }: { ids: string[]; of: string }) {
 
 export function PageState({ error, retry }: { error: string; retry: () => void }) {
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6">
+    <div className="mx-auto max-w-[1180px] px-4 py-16 sm:px-6">
       {error ? (
         <div className="max-w-xl space-y-4">
           <Notice kind="err">{error}</Notice>

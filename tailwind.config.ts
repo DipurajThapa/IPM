@@ -19,7 +19,7 @@ const config: Config = {
         // The quiet page tint behind white cards.
         linen: "#F7F7F5",
       },
-      boxShadow: { card: "0 1px 2px rgba(38,41,36,.08)" },
+      boxShadow: { card: "0 1px 3px rgba(38,41,36,.08), 0 1px 2px rgba(38,41,36,.06)", raised: "0 14px 34px rgba(38,41,36,.14)" },
       fontFamily: { figure: ["Inter", "Plus Jakarta Sans", "sans-serif"] },
     },
   },

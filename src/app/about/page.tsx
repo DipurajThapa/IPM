@@ -1,50 +1,35 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import Link from "next/link";
+import { Building2, FileText, KeyRound, Lock, PhoneCall, Wallet } from "lucide-react";
 import { OwnerContact } from "@/components/home/OwnerContact";
+import { BTN, BTN_LINE } from "@/components/kit/site";
+import { PageHero } from "@/components/ui/PageHero";
+import { InfoCard, Section } from "@/components/ui/Section";
 import { SITE } from "@/config/site";
 
 export const metadata: Metadata = {
-  title: "About Ibhan",
-  description: "Ibhan looks after flats in Joka, Kolkata for owners who live elsewhere, and rents them to people who want to live there.",
+  alternates: { canonical: "/about" },
+  title: "About Ibhan: local property managers in Joka, Kolkata",
+  description: "Ibhan is a local property management and flat rental service in Joka, Kolkata, for owners who live elsewhere and people looking for a home.",
 };
 
 const RULES = [
-  ["The rent is yours", "It goes from the tenant to your bank account. Ibhan never holds it."],
-  ["You approve spending", "No paid work starts until you have seen the fault and the price."],
-  ["Your flat stays private", "A listing never shows your unit number, your name or your phone number."],
-  ["Everything is written down", "The fee, the keys, the visits, the meter and the condition of each room."],
+  { icon: Wallet, title: "The rent is yours", text: "It goes from the tenant to your bank account. Ibhan never holds it." },
+  { icon: KeyRound, title: "You approve spending", text: "No paid work starts until you have seen the fault and the price." },
+  { icon: Lock, title: "Your flat stays private", text: "A listing never shows your unit number, name or phone number." },
+  { icon: FileText, title: "Everything is written down", text: "The fee, keys, visits, meter readings and the condition of each room." },
 ];
 
 export default function AboutPage() {
   return (
     <>
-      <section className="bg-leaf">
-        <div className="mx-auto grid max-w-[1240px] items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-20 lg:py-20">
-          <div>
-            <h1 className="text-[42px] font-bold leading-[1.05] lg:text-6xl">We look after flats in Joka, and only in Joka</h1>
-            <p className="mt-6 max-w-[52ch] text-lg text-muted lg:text-xl">
-              Many flats here belong to people who work in other cities or live abroad. The flat still needs someone to open
-              the windows, meet the plumber and answer the society office. That is our job.
-            </p>
-            <p className="mt-4 max-w-[52ch] text-lg text-muted lg:text-xl">
-              Our office is at {SITE.address}. Keeping to one area
-              means the person who looks after your flat already knows the society, the gate staff and the plumber.
-            </p>
-          </div>
-          <Image src="/images/society-gate.webp" alt="Woman holding flat keys talking with the security guard at a housing society gate" width={1600} height={1067} priority sizes="(max-width: 1023px) 100vw, 580px" className="aspect-[4/3] w-full rounded-lg object-cover object-right" />
-        </div>
-      </section>
-      <section className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 lg:py-24">
-        <h2 className="text-4xl font-bold leading-[1.1] lg:text-5xl">Four rules we work by</h2>
-        <dl className="mt-10 grid gap-x-20 gap-y-10 md:grid-cols-2">
-          {RULES.map(([title, text]) => (
-            <div key={title} className="border-t-2 border-roof pt-4">
-              <dt className="text-2xl font-semibold">{title}</dt>
-              <dd className="mt-2 text-lg text-muted">{text}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <PageHero title="Local property managers in Joka, Kolkata" intro={`Many flats here belong to people who work in other cities or live abroad. We are the person on the ground: based at ${SITE.address}, close to the societies we look after.`} image="/images/society-gate.webp" alt="Flat owner holding keys and talking with the guard at a society gate">
+        <a href="#manage-my-flat" className={BTN}><PhoneCall aria-hidden="true" />Get a call back</a>
+        <Link href="/rentals" className={BTN_LINE}><Building2 aria-hidden="true" />See flats for rent</Link>
+      </PageHero>
+      <Section title="Four promises we work by">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{RULES.map((card) => <InfoCard key={card.title} {...card} />)}</div>
+      </Section>
       <OwnerContact />
     </>
   );

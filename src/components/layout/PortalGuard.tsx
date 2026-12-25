@@ -8,7 +8,7 @@ import { hasAnyActiveRole, resolveSession, type Role } from "@/lib/auth";
 
 function Stop({ title, text, link }: { title: string; text: string; link: string }) {
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-20 sm:px-6">
+    <div className="mx-auto max-w-[1180px] px-4 py-20 sm:px-6">
       <h1 className="text-4xl font-bold">{title}</h1>
       <p className="mt-3 max-w-[60ch] text-lg text-muted">{text}</p>
       <Link href="/account" className={`mt-6 ${BUTTON.main}`}>{link}</Link>
@@ -26,7 +26,7 @@ export async function PortalGuard({ allowedRoles, portalTitle, children }: { all
   }
   return (
     <>
-      <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-end gap-x-4 px-4 pt-3 text-sm sm:px-6">
+      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-end gap-x-4 px-4 pt-3 text-sm sm:px-6">
         <span className="text-muted">{session.fullName}</span><SignOut />
       </div>
       {children}

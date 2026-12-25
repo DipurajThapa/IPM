@@ -1,39 +1,36 @@
 import type { Metadata } from "next";
+import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
+import { LINK } from "@/components/kit/look";
+import { PageHero } from "@/components/ui/PageHero";
+import { InfoCard, Section } from "@/components/ui/Section";
 import { SITE, whatsappLink } from "@/config/site";
 
 export const metadata: Metadata = {
-  title: "Contact Ibhan",
+  alternates: { canonical: "/contact" },
+  title: "Contact Ibhan property management in Joka",
   description: `Call or WhatsApp ${SITE.phoneDisplay}, or send a message. Office at ${SITE.address}.`,
 };
 
+const WAYS = [
+  { icon: Phone, title: "Call us", value: SITE.phoneDisplay, href: SITE.phoneHref },
+  { icon: MessageCircle, title: "WhatsApp", value: "Start a chat", href: whatsappLink("Hello Ibhan, ") },
+  { icon: Mail, title: "Email", value: SITE.email, href: `mailto:${SITE.email}` },
+  { icon: MapPin, title: "Visit us", value: `${SITE.address}. ${SITE.hours}` },
+];
+
 export default function ContactPage() {
   return (
-    <section className="bg-leaf">
-      <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-20 lg:py-20">
-        <div>
-          <h1 className="text-[42px] font-bold leading-[1.05] lg:text-6xl">Contact Ibhan</h1>
-          <dl className="mt-9 space-y-7 text-lg">
-            <div>
-              <dt className="text-muted">Call</dt>
-              <dd><a href={SITE.phoneHref} className="text-3xl font-bold tracking-tight hover:underline">{SITE.phoneDisplay}</a></dd>
-            </div>
-            <div>
-              <dt className="text-muted">WhatsApp</dt>
-              <dd><a href={whatsappLink("Hello Ibhan, ")} className="font-semibold underline underline-offset-4">Start a chat on the same number</a></dd>
-            </div>
-            <div>
-              <dt className="text-muted">Email</dt>
-              <dd><a href={`mailto:${SITE.email}`} className="font-semibold underline underline-offset-4">{SITE.email}</a></dd>
-            </div>
-            <div>
-              <dt className="text-muted">Office</dt>
-              <dd className="font-semibold">{SITE.address}<br />{SITE.hours}</dd>
-            </div>
-          </dl>
+    <>
+      <PageHero title="Talk to us about your flat or your next home" intro="Call, chat or write. We reply during office hours." image="/images/inspector.webp" alt="Ibhan team member checking a flat" />
+      <Section>
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {WAYS.map(({ icon, title, value, href }) => (
+            <InfoCard key={title} icon={icon} title={title} clickable={Boolean(href)} text={href ? <a href={href} className={`${LINK} break-all after:absolute after:inset-0`}>{value}</a> : value} />
+          ))}
         </div>
-        <EnquiryForm source="website_contact" intent="general" title="Send a message" subtitle="Leave a phone number or an email and we will reply during office hours." notesLabel="Your message" />
-      </div>
-    </section>
+        <div className="mt-6"><EnquiryForm source="website_contact" intent="general" title="Send us a message" subtitle="Leave a phone number or an email so we can reply." notesLabel="Your message" /></div>
+      </Section>
+    </>
   );
 }
