@@ -69,8 +69,9 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
   let db: DbClient;
 
   beforeAll(async () => {
-    // Ensure clean local .pglite & .vault for HTTP integration
+    // A throwaway database: rate limits and records must not carry over between runs.
     process.env.DATABASE_URL = "";
+    Object.assign(globalThis, { ipmDb: createDbClient({ dataDir: "memory://" }) });
     db = await getDb();
     await runMigrations(db);
 
