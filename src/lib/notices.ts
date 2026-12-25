@@ -35,8 +35,8 @@ const MATCHES = `
 export async function queueMatches(db: DbClient): Promise<void> {
   await withdraw(db, `c.template_key = 'flat_match' AND (
     NOT EXISTS (SELECT 1 FROM listing_public_view v WHERE v.listing_id::text = SPLIT_PART(c.idempotency_key, ':', 2))
-    OR COALESCE((SELECT r.action FROM consent_records r JOIN leads l ON l.id = c.lead_id
-        WHERE r.contact_key = COALESCE(LOWER(l.email), RIGHT(REGEXP_REPLACE(l.phone, '\\D', '', 'g'), 10)) ORDER BY r.seq DESC LIMIT 1), 'withdrawn') <> 'given')`);
+    OR COALESCE((SELECT r.action FROM consent_records r
+        WHERE r.contact_key = SPLIT_PART(c.idempotency_key, ':', 4) ORDER BY r.seq DESC LIMIT 1), 'withdrawn') <> 'given')`);
   for (const m of (await db.query<Match>(MATCHES)).rows) {
     await queueNotification(db, {
       leadId: m.lead_id, channel: m.email ? "email" : "whatsapp", purpose: "offer", templateKey: "flat_match",

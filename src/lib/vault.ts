@@ -29,6 +29,7 @@ export type DocumentClassification =
 export interface StorageAdapter {
   put(storageKey: string, data: Buffer): Promise<void>;
   get(storageKey: string): Promise<Buffer>;
+  delete(storageKey: string): Promise<void>;
 }
 
 export class LocalVaultAdapter implements StorageAdapter {
@@ -56,6 +57,10 @@ export class LocalVaultAdapter implements StorageAdapter {
     const target = this.resolveSafePath(storageKey);
     return fs.readFileSync(target);
   }
+
+  async delete(storageKey: string): Promise<void> {
+    fs.rmSync(this.resolveSafePath(storageKey), { force: true });
+  }
 }
 
 /**
@@ -73,7 +78,7 @@ export class S3StorageAdapter implements StorageAdapter {
     }
   ) {}
 
-  private signRequest(method: "GET" | "PUT", storageKey: string, payloadHash: string) {
+  private signRequest(method: "GET" | "PUT" | "DELETE", storageKey: string, payloadHash: string) {
     const cleanKey = storageKey.replace(/^\/+/, "");
     if (cleanKey.includes("..")) {
       throw new Error("INVALID_STORAGE_KEY");
@@ -135,6 +140,12 @@ export class S3StorageAdapter implements StorageAdapter {
     if (!res.ok) {
       throw new Error(`S3_PUT_FAILED: HTTP ${res.status}`);
     }
+  }
+
+  async delete(storageKey: string): Promise<void> {
+    const signed = this.signRequest("DELETE", storageKey, crypto.createHash("sha256").update("").digest("hex"));
+    const res = await fetch(signed.url, { method: "DELETE", headers: signed.headers });
+    if (!res.ok && res.status !== 404) throw new Error(`S3_DELETE_FAILED: HTTP ${res.status}`);
   }
 
   async get(storageKey: string): Promise<Buffer> {

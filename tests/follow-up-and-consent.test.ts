@@ -1,11 +1,16 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
 import { acceptInvitation, createPersonAndInvitation } from "@/lib/auth";
-import { askForOffers, stopOffers } from "@/lib/consent";
+import { askForOffers, setOffersByStaff, stopOffers } from "@/lib/consent";
 import { closeFollowUp, dueFollowUps, queueFollowUps } from "@/lib/follow-up";
 import { waitingMessages } from "@/lib/messages";
 import { queueMatches, queueTurnNotices } from "@/lib/notices";
-import { eraseContact, searchContacts } from "@/lib/people-records";
+import { eraseContact, purgeErasedFiles, searchContacts } from "@/lib/people-records";
+import { submitEnquiry } from "@/lib/leads";
+import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
 
 const correlationId = "follow-up";
 let db: DbClient;
@@ -60,4 +65,29 @@ it("erases one person from every record and leaves the other on the same phone",
   expect((await searchContacts(db, "9000000001")).map((r) => r.full_name)).toEqual(["Meena Rao"]);
   const staffRecord = (await searchContacts(db, "Staff One"))[0];
   await expect(eraseContact(db, staff, { kind: "person", recordId: staffRecord.id })).rejects.toThrow("PERSON_STILL_ACTIVE");
+});
+
+it("stops messages to an email given on a form when staff stop the enquiry that holds only a phone", async () => {
+  const { leadId } = await submitEnquiry(db, { idempotencyKey: "phone-only-1", source: "manual", intent: "tenant_enquiry", fullName: "Ravi Sen", phone: "9000000007", consentGiven: true, correlationId });
+  await askForOffers(db, { fullName: "Ravi Sen", phone: "9000000007", email: "ravi@example.test", source: "website_tenant", correlationId });
+  await queueMatches(db);
+  expect((await waitingMessages(db)).some((m) => m.body.includes("Hello Ravi Sen"))).toBe(true);
+  await setOffersByStaff(db, staff, { leadId, wanted: false });
+  await queueMatches(db);
+  expect((await waitingMessages(db)).some((m) => m.body.includes("Hello Ravi Sen"))).toBe(false);
+});
+
+it("leaves no copy of an erased person in the send queue or the file store", async () => {
+  const vault = new LocalVaultAdapter(mkdtempSync(join(tmpdir(), "ipm-erase-")));
+  const { leadId } = await submitEnquiry(db, { idempotencyKey: "erase-me-1", source: "manual", intent: "tenant_enquiry", fullName: "Tara Das", phone: "9000000008", consentGiven: true, correlationId });
+  const person = (await db.query<{ id: string }>(`INSERT INTO persons (full_name, phone) VALUES ('Tara Das', '9000000008') RETURNING id`)).rows[0].id;
+  const listing = (await db.query<{ id: string; property_id: string }>(`SELECT id, property_id FROM listings LIMIT 1`)).rows[0];
+  const application = (await db.query<{ id: string }>(`INSERT INTO applications (listing_id, property_id, applicant_person_id, status, proposed_rent_paise, proposed_move_in, consent_given)
+    VALUES ($1, $2, $3, 'rejected', 100, CURRENT_DATE, TRUE) RETURNING id`, [listing.id, listing.property_id, person])).rows[0].id;
+  const paper = await uploadPrivateDocument(db, vault, { classification: "verification_evidence", ownerEntityType: "application", ownerEntityId: application, originalFilename: "tara-id.pdf", mimeType: "application/pdf", bytes: Buffer.from("id"), uploadedByAccountId: null, correlationId });
+  await eraseContact(db, staff, { kind: "enquiry", recordId: leadId });
+  const queued = await db.query(`SELECT 1 FROM outbox_events WHERE payload_json::text LIKE '%9000000008%' OR payload_json::text LIKE '%Tara%'`);
+  expect(queued.rows).toEqual([]);
+  await purgeErasedFiles(db, vault);
+  await expect(vault.get(paper.storageKey)).rejects.toThrow();
 });

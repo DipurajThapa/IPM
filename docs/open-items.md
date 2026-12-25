@@ -6,7 +6,7 @@ As of 25 December 2026.
 
 - Nothing sends messages. Staff send each one by hand from "Messages to send".
 - No shortlist or map on the listing pages.
-- Erasing a person removes their details and hides their papers. The stored files stay, and any Zoho record is removed by hand.
+- Erasing a person removes their details and application papers. Any record already in Zoho is removed by hand.
 - A monthly report cannot be changed once sent.
 
 ## Decisions for the owner

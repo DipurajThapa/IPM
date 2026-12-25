@@ -166,6 +166,8 @@ export function createZohoAdapterFromEnv(): { adapter: ZohoCrmAdapter; mode: "li
 export function createZohoLeadSyncHandler(db: DbClient, adapter: ZohoCrmAdapter) {
   return async (event: OutboxRow): Promise<void> => {
     const p = event.payload_json as unknown as ZohoLeadPayload;
+    const erased = await db.query(`SELECT 1 FROM leads WHERE id = $1 AND full_name = 'Removed' AND status = 'withdrawn'`, [event.entity_id]);
+    if (erased.rows.length) return;
     const existingMap = await db.query<{ external_id: string; external_version: string | null }>(
       `SELECT external_id, external_version FROM external_mappings
        WHERE local_entity_type = 'lead' AND local_entity_id = $1 AND provider = 'zoho_crm' LIMIT 1`,

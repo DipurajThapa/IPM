@@ -2,6 +2,7 @@ import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { phoneKey, sameName } from "@/lib/leads";
 import type { StaffActor } from "@/lib/owner-onboarding";
+import { createVaultAdapterFromEnv, type StorageAdapter } from "@/lib/vault";
 
 export interface ContactRecord {
   kind: "enquiry" | "person"; id: string; full_name: string; email: string | null; phone: string | null;
@@ -80,8 +81,11 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
     await tx.query(`UPDATE accounts SET email = 'removed-' || id || '@invalid', status = 'revoked' WHERE person_id = ANY($1::uuid[])`, [persons]);
     await tx.query(`UPDATE communications SET body_preview = 'Removed' WHERE lead_id = ANY($1::uuid[]) OR person_id = ANY($2::uuid[])`, [leads, persons]);
     await tx.query(`UPDATE notification_deliveries SET status = 'suppressed' WHERE status = 'queued' AND communication_id IN (SELECT id FROM communications WHERE lead_id = ANY($1::uuid[]) OR person_id = ANY($2::uuid[]))`, [leads, persons]);
+    // Copies waiting to go to the CRM or a sender hold the name and phone, so they are emptied and closed.
+    await tx.query(`UPDATE outbox_events SET payload_json = '{}'::jsonb, status = 'succeeded', processed_at = COALESCE(processed_at, NOW())
+      WHERE entity_id = ANY($1::uuid[]) OR entity_id IN (SELECT id FROM communications WHERE lead_id = ANY($1::uuid[]) OR person_id = ANY($2::uuid[]))`, [leads, persons]);
     await tx.query(`UPDATE applications SET contact_note = NULL, owner_summary = NULL WHERE applicant_person_id = ANY($1::uuid[])`, [persons]);
-    await tx.query(`UPDATE documents SET deleted_at = NOW() WHERE owner_entity_type = 'application' AND owner_entity_id IN (SELECT id FROM applications WHERE applicant_person_id = ANY($1::uuid[]))`, [persons]);
+    await tx.query(`UPDATE documents SET deleted_at = NOW(), original_filename = 'erase-pending' WHERE owner_entity_type = 'application' AND owner_entity_id IN (SELECT id FROM applications WHERE applicant_person_id = ANY($1::uuid[]))`, [persons]);
     await tx.query(`UPDATE consent_records SET contact_key = 'erased', action = 'withdrawn', stop_token = NULL WHERE lead_id = ANY($1::uuid[])`, [leads]);
     await tx.query(`DELETE FROM follow_ups WHERE (LOWER(email) = $1 OR RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $2) AND full_name = $3`, [email, phone, one.full_name]);
     for (const id of [...leads, ...persons]) {
@@ -89,4 +93,19 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
     }
     return { erased: leads.length + persons.length };
   });
+}
+
+/** Removes the stored files of erased papers. One that cannot be removed stays marked and is tried on the next round. */
+export async function purgeErasedFiles(db: DbClient, vault?: StorageAdapter): Promise<void> {
+  const due = (await db.query<{ id: string; storage_key: string }>(`SELECT id, storage_key FROM documents WHERE original_filename = 'erase-pending' LIMIT 50`)).rows;
+  if (due.length === 0) return;
+  const store = vault ?? createVaultAdapterFromEnv();
+  for (const doc of due) {
+    try {
+      await store.delete(doc.storage_key);
+      await db.query(`UPDATE documents SET original_filename = 'erased' WHERE id = $1`, [doc.id]);
+    } catch {
+      console.error(JSON.stringify({ level: "error", service: "erasure", message: "A stored file could not be removed.", documentId: doc.id }));
+    }
+  }
 }
