@@ -40,15 +40,18 @@ const readListing = (d: FormData) => ({
   availableFrom: text(d, "from"), amenities: d.getAll("amenities").map(String),
 });
 
-function NewListing({ flat }: { flat: FlatFile }) {
+/** Marks photos as on their way, so the listing is not sent to the owner without them. */
+type Uploading = (work: () => Promise<void>) => Promise<void>;
+
+function NewListing({ flat, uploading }: { flat: FlatFile; uploading: Uploading }) {
   const { post, reload } = useDesk();
-  async function save(d: FormData) {
+  const save = (d: FormData) => uploading(async () => {
     const listing = readListing(d);
     const publicSlug = `${listing.headline.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80)}-${crypto.randomUUID().slice(0, 6)}`;
     const { listingId } = await post<{ listingId: string }>(LISTINGS, { action: "create", propertyId: flat.id, publicSlug, ...listing }, "Draft saved. Only staff can see it.");
     await saveFiles("public_listing_media", listingId, files(d, "photos"));
     await reload();
-  }
+  });
   return (
     <RunForm button="Save as a draft" run={save}>
       <ListingFields />
@@ -78,7 +81,7 @@ function Edit({ flat, l, saved }: { flat: FlatFile; l: FlatListing; saved: () =>
   );
 }
 
-function Photos({ l, saved }: { l: FlatListing; saved: () => void }) {
+function Photos({ l, saved, uploading }: { l: FlatListing; saved: () => void; uploading: Uploading }) {
   const { act, reload } = useDesk();
   const change = async (photoId: string, what: "remove" | "cover") => { await act("change_photo", { listingId: l.id, photoId, change: what }, what === "cover" ? "That photo now comes first." : "Photo removed."); saved(); };
   return (
@@ -96,14 +99,14 @@ function Photos({ l, saved }: { l: FlatListing; saved: () => void }) {
           </li>
         ))}
       </ul>
-      <RunForm button="Add photos" look="plain" done="Photos added." run={async (d) => { await saveFiles("public_listing_media", l.id, files(d, "photos")); await reload(); saved(); }}>
+      <RunForm button="Add photos" look="plain" done="Photos added." run={(d) => uploading(async () => { await saveFiles("public_listing_media", l.id, files(d, "photos")); await reload(); saved(); })}>
         <Field label="More photos" name="photos" type="file" accept="image/*" multiple required />
       </RunForm>
     </>
   );
 }
 
-function Moves({ l, saved }: { l: FlatListing; saved: () => void }) {
+function Moves({ l, saved, busy }: { l: FlatListing; saved: () => void; busy: boolean }) {
   const { act, post } = useDesk();
   const then = async (step: Promise<unknown>) => { await step; saved(); };
   const move = (m: string, done: string) => then(act("move_listing", { listingId: l.id, move: m }, done));
@@ -111,7 +114,7 @@ function Moves({ l, saved }: { l: FlatListing; saved: () => void }) {
   return (
     <div className="mt-6 flex flex-wrap items-start gap-2">
       <a href={`/admin/preview/${l.id}`} target="_blank" className={BUTTON.plain}>Preview</a>
-      {s === "draft" && !(l.sent_to_owner_at && !l.owner_decision) && l.owner_decision !== "approved" ? <Act look="main" label="Send to the owner" run={() => then(act("send_to_owner", { target: "listing", id: l.id }, "Sent to the owner."))} /> : null}
+      {s === "draft" && !(l.sent_to_owner_at && !l.owner_decision) && l.owner_decision !== "approved" ? (busy ? <p className="self-center">Photos are uploading. You can send it once they are in.</p> : <Act look="main" label="Send to the owner" run={() => then(act("send_to_owner", { target: "listing", id: l.id }, "Sent to the owner."))} />) : null}
       {(s === "draft" || s === "paused") && l.owner_decision === "approved" ? <Act look="brass" label="Publish" run={() => then(post(LISTINGS, { action: "publish", listingId: l.id }, "Published. Renters can see it now."))} /> : null}
       {s === "published" ? <Act look="main" label="Still free at this rent" run={() => then(act("confirm_listing", { listingId: l.id }, "Checked today."))} /> : null}
       {s === "published" ? <Act label="Pause" sure="It leaves the site until you publish it again. Booked visits stay booked." run={() => move("pause", "Paused.")} /> : null}
@@ -125,8 +128,17 @@ function Moves({ l, saved }: { l: FlatListing; saved: () => void }) {
 export function ListingPart({ flat }: { flat: FlatFile }) {
   const [saves, setSaves] = useState(0);
   const saved = () => setSaves((n) => n + 1);
+  const [busy, setBusy] = useState(false);
+  const uploading: Uploading = async (work) => {
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      setBusy(false);
+    }
+  };
   const l = flat.listing;
-  if (!l || (flat.tenancy && l.publication_state === "let")) return flat.tenancy ? <p className="text-muted">The flat is rented, so there is no listing.</p> : <Fold title="Write the listing" open={flat.readiness_status === "ready"}><NewListing flat={flat} /></Fold>;
+  if (!l || (flat.tenancy && l.publication_state === "let")) return flat.tenancy ? <p className="text-muted">The flat is rented, so there is no listing.</p> : <Fold title="Write the listing" open={flat.readiness_status === "ready"}><NewListing flat={flat} uploading={uploading} /></Fold>;
   const s = l.publication_state;
   const fixed = s === "reserved" || s === "let";
   return (
@@ -135,11 +147,11 @@ export function ListingPart({ flat }: { flat: FlatFile }) {
       {l.owner_decision === "declined" ? <div className="mb-4"><Notice kind="err">The owner said no.{l.owner_note ? ` They wrote: ${l.owner_note}` : ""}</Notice></div> : null}
       <Facts rows={[["Rent", `${rupees(l.monthly_rent_paise)} a month`], ["Deposit", rupees(l.security_deposit_paise)], ["Free from", day(l.available_from)], ["Visits", visits(l.visits_booked, l.visits_done)], ["Last checked", l.last_verified_at ? day(l.last_verified_at) : "Not published yet"], ["Photos", l.photo_ids.length || "None yet"]]} />
       {s === "published" ? <p className="mt-4"><Link href={`/rentals/${l.public_slug}`} target="_blank" className="font-semibold text-pine underline underline-offset-4">See it on the site</Link></p> : null}
-      <Moves l={l} saved={saved} />
+      <Moves l={l} saved={saved} busy={busy} />
       {s === "draft" && l.sent_to_owner_at && !l.owner_decision ? <OwnerSaid target="listing" id={l.id} version={l.version} after={saved} /> : null}
       <div className="mt-6">
         {fixed ? null : <Fold title="Edit the listing"><Edit key={`${l.id}-${saves}`} flat={flat} l={l} saved={saved} /></Fold>}
-        {fixed ? null : <Fold title={`Photos (${l.photo_ids.length})`} open={l.photo_ids.length === 0}><Photos l={l} saved={saved} /></Fold>}
+        {fixed ? null : <Fold title={`Photos (${l.photo_ids.length})`} open={l.photo_ids.length === 0}><Photos l={l} saved={saved} uploading={uploading} /></Fold>}
       </div>
     </>
   );
