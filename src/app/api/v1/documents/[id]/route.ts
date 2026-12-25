@@ -34,7 +34,8 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": doc.mimeType,
-        "Content-Disposition": contentDisposition(doc.filename),
+        // Anyone can fetch a public photo, so its name must not say who or which unit.
+        "Content-Disposition": contentDisposition(doc.isPublic ? `photo.${doc.mimeType.split("/")[1]}` : doc.filename),
         "Cache-Control": doc.isPublic ? "public, max-age=3600" : "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

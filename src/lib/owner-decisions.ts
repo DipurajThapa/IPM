@@ -1,6 +1,7 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { applyRenewal } from "@/lib/rent";
+import { confirmEarlierTenant } from "@/lib/tenancy-finance";
 
 export interface OwnerActor {
   accountId: string;
@@ -36,6 +37,9 @@ async function audit(db: DbClient, actor: OwnerActor, propertyId: string, entity
 
 export async function acceptOffer(db: DbClient, actor: OwnerActor, input: { agreementId: string; fullName: string }): Promise<void> {
   await db.transaction(async (tx) => {
+    const spelled = (s: string) => s.toLowerCase().replace(/[\s.]+/g, "");
+    const me = await tx.query<{ full_name: string }>(`SELECT full_name FROM persons WHERE id = $1`, [actor.personId]);
+    if (me.rows[0] && spelled(me.rows[0].full_name) !== spelled(input.fullName)) throw new Error("NAME_DOES_NOT_MATCH");
     const res = await tx.query<{ property_id: string }>(
       `UPDATE management_agreements
        SET accepted_at = NOW(), accepted_by = $2, accepted_name = $3, version = version + 1, updated_at = NOW()
@@ -67,7 +71,12 @@ const TARGETS = {
   renewal: {
     find: `SELECT t.property_id, NULL::int AS version FROM tenancy_renewals r JOIN tenancies t ON t.id = r.tenancy_id WHERE r.id = $1 FOR UPDATE OF t`,
     save: `UPDATE tenancy_renewals r SET status = $2, owner_note = $3, decided_by = $4, decided_at = NOW() FROM tenancies t
-           WHERE r.id = $1 AND r.status = 'waiting' AND t.id = r.tenancy_id AND t.status IN ('active', 'notice') RETURNING r.id`,
+           WHERE r.id = $1 AND r.status = 'waiting' AND t.id = r.tenancy_id AND t.status = 'active' RETURNING r.id`,
+  },
+  tenant: {
+    find: `SELECT property_id, NULL::int AS version FROM tenancies WHERE id = $1 FOR UPDATE`,
+    save: `UPDATE tenancies SET status = CASE WHEN $2 = 'approved' THEN 'active' ELSE 'voided' END, owner_note = $3, version = version + 1, updated_at = NOW()
+           WHERE id = $1 AND $4::uuid IS NOT NULL AND status = 'move_in_pending' RETURNING id`,
   },
 } as const;
 
@@ -102,6 +111,7 @@ async function decide(db: DbClient, actor: OwnerActor, input: DecisionInput): Pr
     const saved = await tx.query(TARGETS[input.target].save, [input.id, input.decision, input.note?.trim() || null, actor.accountId]);
     if (!saved.rows[0]) throw new Error("ALREADY_ANSWERED");
     if (input.target === "renewal" && input.decision === "approved") await applyRenewal(tx, input.id, { actorAccountId: actor.accountId, correlationId: actor.correlationId });
+    if (input.target === "tenant") await confirmEarlierTenant(tx, { tenancyId: input.id, decision: input.decision, correlationId: actor.correlationId });
     await audit(tx, actor, propertyId, input.target, input.id, `${input.target}.owner_${input.decision}`, { note: input.note ?? null });
   });
 }

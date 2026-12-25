@@ -1,16 +1,7 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { requireAdmin, requireSession } from "@/lib/session-guard";
+import { requireSession } from "@/lib/session-guard";
 import { hasScopedAccess } from "@/lib/auth";
-import { generateOwnerStatement } from "@/lib/service-ops";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
-
-const genSchema = z.object({
-  propertyId: z.string().uuid(),
-  ownerPersonId: z.string().uuid(),
-  periodKey: z.string().min(4),
-  managementFeePercent: z.number().min(0).max(50),
-});
+import { getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 export async function GET(req: Request) {
   const correlationId = getCorrelationId(req);
@@ -43,22 +34,3 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
-  const correlationId = getCorrelationId(req);
-  try {
-    const { db, session } = await requireAdmin();
-    const body = await req.json();
-    const parsed = genSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new ApiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid statement payload.");
-    }
-    const res = await generateOwnerStatement(db, {
-      ...parsed.data,
-      actorAccountId: session.accountId,
-      correlationId,
-    });
-    return NextResponse.json({ ...res, correlationId }, { status: 201 });
-  } catch (err) {
-    return jsonError(err, correlationId);
-  }
-}

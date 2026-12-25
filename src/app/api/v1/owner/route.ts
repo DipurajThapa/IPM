@@ -9,7 +9,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("accept_offer"), agreementId: z.string().uuid(), fullName: z.string().trim().min(2, "Type your full name to agree.").max(120) }),
   z.object({
     action: z.literal("decide"),
-    target: z.enum(["quote", "application", "listing", "renewal"]),
+    target: z.enum(["quote", "application", "listing", "renewal", "tenant"]),
     id: z.string().uuid(),
     decision: z.enum(["approved", "declined"]),
     note: z.string().max(500).optional(),

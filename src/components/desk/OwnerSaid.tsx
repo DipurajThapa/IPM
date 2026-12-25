@@ -4,7 +4,7 @@ import { useDesk } from "@/components/desk/context";
 import { Field, Fold, Pick, RunForm } from "@/components/kit/ui";
 import { text } from "@/components/kit/api";
 
-interface Props { target: "quote" | "application" | "listing" | "renewal"; id: string; version?: number; after?: () => void }
+interface Props { target: "quote" | "application" | "listing" | "renewal" | "tenant"; id: string; version?: number; after?: () => void }
 /** For owners who answer by phone or WhatsApp. The note says how they answered. */
 export function OwnerSaid({ target, id, version, after }: Props) {
   const { act } = useDesk();

@@ -29,7 +29,7 @@ export function ReportsPart({ flat }: { flat: FlatFile }) {
       )}
       {flat.agreement?.status === "active" ? (
         <Fold title="Send this month's report">
-          <div className="max-w-sm"><RunForm button="Send the report" run={(d) => act("send_report", { propertyId: flat.id, periodKey: text(d, "month") }, "The report is on the owner's page.")}><Field label="Month" name="month" type="month" required defaultValue={thisMonth()} max={thisMonth()} hint="Record rent and bills first. A sent report does not change." /></RunForm></div>
+          <div className="max-w-sm"><RunForm button="Send the report" run={(d) => act("send_report", { propertyId: flat.id, periodKey: text(d, "month") }, "The report is on the owner's page.")}><Field label="Month" name="month" type="month" required defaultValue={thisMonth()} max={thisMonth()} hint="Record rent and bills first. Send months in order: a sent report does not change, and earlier months cannot follow it." /></RunForm></div>
         </Fold>
       ) : null}
     </>

@@ -42,7 +42,9 @@ export async function createComplex(
   });
 }
 
-const plain = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** "Flat C-0704" and "c 704" come out the same. */
+const plain = (s: string | null | undefined) =>
+  (s ?? "").toLowerCase().replace(/^\s*(?:flat|unit|apartment|apt|door)\b\.?\s*(?:no\b\.?)?/, "").replace(/[^a-z0-9]/g, "").replace(/(?<!\d)0+(?=\d)/g, "");
 
 /** Tower C with 704, or C-704, or "c 704" is one flat however it is typed. */
 function flatKey(block: string | null | undefined, unit: string) {
@@ -156,8 +158,26 @@ export async function addOwnershipRecord(
   });
 }
 
-/** The flat is not theirs: their login no longer opens it, and links already sent stop working. */
+/** A decision put right: the owner's login opens the flat again. Without a login yet, staff send a new link. */
+async function openAccess(tx: DbClient, ownershipId: string): Promise<void> {
+  await tx.query(
+    `INSERT INTO role_grants (account_id, role, scope_type, scope_id)
+     SELECT a.id, CASE WHEN o.relationship_type = 'owner' THEN 'owner' ELSE 'owner_rep' END, 'property', o.property_id
+     FROM ownerships o JOIN accounts a ON a.person_id = o.person_id AND a.status = 'active'
+     WHERE o.id = $1 AND NOT EXISTS (SELECT 1 FROM role_grants rg WHERE rg.account_id = a.id AND rg.scope_type = 'property' AND rg.scope_id = o.property_id AND rg.revoked_at IS NULL)`,
+    [ownershipId]
+  );
+}
+
+/** The flat is not theirs: their login no longer opens it, and links already sent stop opening it. */
 async function closeAccess(tx: DbClient, o: { property_id: string; person_id: string }): Promise<void> {
+  // A link that also covers another flat of theirs keeps working for that one.
+  await tx.query(
+    `UPDATE invitations i SET scope_id = other.property_id
+     FROM (SELECT property_id FROM ownerships WHERE person_id = $2 AND property_id <> $1 AND verification_status <> 'rejected' LIMIT 1) other
+     WHERE i.scope_type = 'property' AND i.scope_id = $1 AND i.person_id = $2 AND i.used_at IS NULL AND i.expires_at > NOW()`,
+    [o.property_id, o.person_id]
+  );
   await tx.query(
     `UPDATE invitations SET expires_at = NOW() WHERE scope_type = 'property' AND scope_id = $1 AND person_id = $2 AND used_at IS NULL AND expires_at > NOW()`,
     [o.property_id, o.person_id]
@@ -192,6 +212,7 @@ export async function verifyOwnership(
     );
     if (!res.rows[0]) throw new Error("OWNERSHIP_NOT_FOUND");
     if (input.decision === "rejected") await closeAccess(tx, res.rows[0]);
+    else await openAccess(tx, res.rows[0].id);
 
     await recordAudit(tx, {
       actorAccountId: input.verifierAccountId,

@@ -44,7 +44,8 @@ import { POST as postVendors } from "@/app/api/v1/vendors/route";
 import { GET as getRequests, POST as postRequests } from "@/app/api/v1/requests/route";
 import { POST as postWorkOrders, GET as getWorkOrders } from "@/app/api/v1/work-orders/route";
 import { POST as postInvoices } from "@/app/api/v1/invoices/route";
-import { POST as postStatements, GET as getStatements } from "@/app/api/v1/statements/route";
+import { generateOwnerStatement } from "@/lib/service-ops";
+import { GET as getStatements } from "@/app/api/v1/statements/route";
 import { GET as getAdminOverview, POST as postOutboxReplay } from "@/app/api/v1/admin/overview/route";
 import { POST as postAdminInvite } from "@/app/api/v1/admin/invitations/route";
 import { POST as postAcceptInvite } from "@/app/api/v1/auth/accept-invite/route";
@@ -555,16 +556,8 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     expect(closeRes.status).toBe(200);
 
     // Step 8: Owner statement & KPIs updated
-    const stmtRes = await postStatements(
-      jsonReq("http://localhost/api/v1/statements", "POST", {
-        propertyId,
-        ownerPersonId,
-        periodKey: "2027-01",
-        managementFeePercent: 10,
-      })
-    );
-    expect(stmtRes.status).toBe(201);
-    const stmtData = await stmtRes.json();
+    const staffId = (await db.query<{ account_id: string }>(`SELECT account_id FROM role_grants WHERE role = 'admin' LIMIT 1`)).rows[0].account_id;
+    const stmtData = await generateOwnerStatement(db, { propertyId, ownerPersonId, periodKey: "2027-01", managementFeePercent: 10, actorAccountId: staffId, correlationId: "http-stmt" });
     // 18,000 INR - 1,200 INR expense - 1,800 INR (10% fee) = 15,000 INR (1,500,000 paise)
     expect(stmtData.netPayablePaise).toBe(firstRent - 120000 - Math.round(firstRent / 10));
     expect((await getStatements(jsonReq("http://localhost/api/v1/statements", "GET"))).status).toBe(200);

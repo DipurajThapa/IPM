@@ -213,6 +213,15 @@ export async function closeVisit(db: DbClient, key: VisitKey, outcome: VisitOutc
   });
 }
 
+/** The flat is rented, so visits still booked will not happen. Each renter is told. */
+export async function cancelVisitsForLetFlat(db: DbClient, propertyId: string, correlationId: string): Promise<void> {
+  const booked = await db.query<VisitRow>(`${VISIT_SQL} WHERE a.property_id = $1 AND a.appointment_type = 'viewing' AND a.status = 'scheduled'`, [propertyId]);
+  for (const visit of booked.rows) {
+    await db.query(`UPDATE appointments SET status = 'cancelled', version = version + 1, updated_at = NOW() WHERE id = $1`, [visit.id]);
+    await tellRenter(db, visit, { key: "cancelled", subject: "Your visit is cancelled", body: `The ${visit.title} has been rented, so your visit is cancelled. Call us and we will find you another flat.`, correlationId });
+  }
+}
+
 /** A new private link, for a renter who lost theirs. The old one stops working. */
 export async function newVisitLink(db: DbClient, id: string): Promise<{ manageToken: string }> {
   const manageToken = generateOpaqueToken();

@@ -12,6 +12,7 @@ import { SITE } from "@/config/site";
 
 function status(f: FlatFile): string {
   if (f.agreement?.status !== "active") return "Starting with Ibhan";
+  if (f.tenancy?.status === "move_in_pending") return "Waiting for you to confirm the tenant";
   if (f.tenancy) return `Rented to ${f.tenancy.tenant_name ?? "a tenant"} until ${day(f.tenancy.end_date)}`;
   if (f.listing?.publication_state === "published") return `Listed at ${rupees(f.listing.monthly_rent_paise)} a month. ${visits(f.listing.visits_booked, f.listing.visits_done)}`;
   if (f.listing?.publication_state === "reserved") return "Held for the tenant you approved";
@@ -113,7 +114,7 @@ function Flat({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
           <Part title="Rent">
             <Rent rent={f.rent} />
             {f.renewal?.status === "approved" ? <p className="mt-4">You agreed to renew until {day(f.renewal.new_end_date)}, at {rupees(f.renewal.new_rent_paise)} a month from {day(f.renewal.starts_on)}.</p> : null}
-            {f.tenancy ? <p className="mt-4 text-muted">Deposit with you: {rupees(f.tenancy.deposit_received_paise)} of {rupees(f.tenancy.security_deposit_paise)}.</p> : null}
+            {f.tenancy && f.tenancy.status !== "move_in_pending" ? <p className="mt-4 text-muted">Deposit with you: {rupees(f.tenancy.deposit_received_paise)} of {rupees(f.tenancy.security_deposit_paise)}.</p> : null}
             {f.past[0] && Number(f.past[0].deposit_received_paise) ? <div className="mt-6"><h3 className="mb-3 text-lg font-bold">Deposit of {f.past[0].tenant_name ?? "your last tenant"}, who has left</h3><DepositFacts t={f.past[0]} back="For you to return" /></div> : null}
           </Part>
           <Part title="Visits to your flat">

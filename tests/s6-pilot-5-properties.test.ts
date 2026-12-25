@@ -339,6 +339,7 @@ describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => 
       actorAccountId: adminAccountId,
       correlationId: "s6-ten-4",
     });
+    await recordOwnerAnswer(db, { accountId: adminAccountId, correlationId: "s6-ten-4-ok" }, { target: "tenant", id: ten4, decision: "approved", note: "By phone" });
 
     // Rent charge + partial payment (leaves arrears)
     const { chargeId: ch4 } = await generateRentCharge(db, {
@@ -455,6 +456,7 @@ describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => 
       actorAccountId: adminAccountId,
       correlationId: "s6-ten-5",
     });
+    await recordOwnerAnswer(db, { accountId: adminAccountId, correlationId: "s6-ten-5-ok" }, { target: "tenant", id: ten5, decision: "approved", note: "By phone" });
     await db.query(`UPDATE deposit_obligations SET received_paise = 3600000, status = 'held' WHERE tenancy_id = $1`, [
       ten5,
     ]);

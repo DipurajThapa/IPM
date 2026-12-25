@@ -11,6 +11,7 @@ import {
   verifyOwnership,
 } from "@/lib/properties";
 import { completeInspectionAndAssessReadiness, createInspection } from "@/lib/rentals";
+import { recordOwnerAnswer } from "@/lib/owner-decisions";
 import { activateTenancy, generateRentCharge } from "@/lib/tenancy-finance";
 import {
   createAndAssignWorkOrder,
@@ -153,6 +154,7 @@ async function main() {
       actorAccountId: adm.accountId,
       correlationId: "e2e-seed-14",
     });
+    await recordOwnerAnswer(db, { accountId: adm.accountId, correlationId: "e2e-seed-14-ok" }, { target: "tenant", id: tenancyId, decision: "approved", note: "By phone" });
     const tenInv = await createPersonAndInvitation(db, {
       fullName: "E2E Tenant",
       email: "e2e-tenant@ipm.local",
