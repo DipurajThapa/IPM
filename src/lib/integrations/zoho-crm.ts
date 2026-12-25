@@ -17,6 +17,8 @@ export interface ZohoLeadPayload {
 }
 
 const CRM_TIMEOUT_MS = 10_000;
+/** Marks a record made for one lead only. Older mappings came from matching on contact details and can be shared. */
+const OWN_RECORD = "v8-own";
 
 export interface ZohoCrmAdapter {
   upsertLead(payload: ZohoLeadPayload): Promise<{ externalId: string; externalVersion: string }>;
@@ -129,7 +131,7 @@ export class LiveZohoCrmAdapter implements ZohoCrmAdapter {
     if (!id) {
       throw new Error(`ZOHO_UPSERT_FAILED: ${body.data?.[0]?.code ?? "unknown"}`);
     }
-    return { externalId: id, externalVersion: "v8" };
+    return { externalId: id, externalVersion: OWN_RECORD };
   }
 }
 
@@ -162,8 +164,8 @@ export function createZohoAdapterFromEnv(): { adapter: ZohoCrmAdapter; mode: "li
 export function createZohoLeadSyncHandler(db: DbClient, adapter: ZohoCrmAdapter) {
   return async (event: OutboxRow): Promise<void> => {
     const p = event.payload_json as unknown as ZohoLeadPayload;
-    const existingMap = await db.query<{ external_id: string }>(
-      `SELECT external_id FROM external_mappings
+    const existingMap = await db.query<{ external_id: string; external_version: string | null }>(
+      `SELECT external_id, external_version FROM external_mappings
        WHERE local_entity_type = 'lead' AND local_entity_id = $1 AND provider = 'zoho_crm' LIMIT 1`,
       [event.entity_id]
     );
@@ -177,28 +179,20 @@ export function createZohoLeadSyncHandler(db: DbClient, adapter: ZohoCrmAdapter)
       source: p.source,
       locality: p.locality ?? null,
       needs: p.needs ?? null,
-      externalId: existingMap.rows[0]?.external_id,
+      externalId: existingMap.rows[0]?.external_version === OWN_RECORD ? existingMap.rows[0].external_id : undefined,
     }).catch(async (err: unknown) => {
       await db.query(`UPDATE leads SET crm_sync_status = 'failed', updated_at = NOW() WHERE id = $1`, [event.entity_id]);
       throw err;
     });
 
     await db.transaction(async (tx) => {
-      if (!existingMap.rows[0]) {
-        await tx.query(
-          `INSERT INTO external_mappings (local_entity_type, local_entity_id, provider, external_id, external_version)
-           VALUES ('lead', $1, 'zoho_crm', $2, $3)
-           ON CONFLICT (local_entity_type, local_entity_id, provider) DO UPDATE
-             SET external_version = EXCLUDED.external_version, last_synced_at = NOW()`,
-          [event.entity_id, result.externalId, result.externalVersion]
-        );
-      } else {
-        await tx.query(
-          `UPDATE external_mappings SET external_version = $2, last_synced_at = NOW()
-           WHERE local_entity_type = 'lead' AND local_entity_id = $1 AND provider = 'zoho_crm'`,
-          [event.entity_id, result.externalVersion]
-        );
-      }
+      await tx.query(
+        `INSERT INTO external_mappings (local_entity_type, local_entity_id, provider, external_id, external_version)
+         VALUES ('lead', $1, 'zoho_crm', $2, $3)
+         ON CONFLICT (local_entity_type, local_entity_id, provider) DO UPDATE
+           SET external_id = EXCLUDED.external_id, external_version = EXCLUDED.external_version, last_synced_at = NOW()`,
+        [event.entity_id, result.externalId, result.externalVersion]
+      );
 
       await tx.query(`UPDATE leads SET crm_sync_status = 'synced', updated_at = NOW() WHERE id = $1`, [
         event.entity_id,

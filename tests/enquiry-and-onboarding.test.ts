@@ -106,6 +106,14 @@ describe("enquiries, onboarding and restore", () => {
     );
     expect(mappingRes.rows.length).toBe(1);
     expect(zoho.syncedLeads.size).toBe(1);
+
+    // A record number from the old matching by phone or email may be someone else's, so it is never written to again.
+    await db.query(`UPDATE external_mappings SET external_id = 'shared', external_version = 'v8' WHERE local_entity_id = $1`, [first.leadId]);
+    await db.query(`UPDATE outbox_events SET status = 'queued', next_attempt_at = NOW()`);
+    await processOutboxBatch(db, { "lead.created": handler }, { maxAttempts: 3 });
+    expect(zoho.syncedLeads.get(first.leadId)?.externalId).not.toBe("shared");
+    const replaced = await db.query<{ external_id: string }>(`SELECT external_id FROM external_mappings WHERE local_entity_id = $1`, [first.leadId]);
+    expect(replaced.rows[0].external_id).not.toBe("shared");
   });
 
   it("flags a repeat contact, lets staff join the two and links the person", async () => {
