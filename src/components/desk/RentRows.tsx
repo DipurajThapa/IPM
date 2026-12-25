@@ -24,7 +24,7 @@ export function RentRows({ rent }: { rent: RentMonth[] }) {
             {r.payments.map((p) => (
               <div key={p.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 text-muted">
                 <span>{rupees(p.amount_paise)} on {day(p.received_at)}, reference {p.reference}</span>
-                <Act label="Undo this payment" sure="Use this for a payment typed by mistake. The rent shows as due again." run={() => act("undo_payment", { paymentId: p.id, reason: "Typed by mistake" }, "Payment undone. The rent shows as due again.")} />
+                <Act label="Undo this payment" sure="Use this for a payment typed by mistake. Everything it paid shows as due again." run={() => act("undo_payment", { paymentId: p.id, reason: "Typed by mistake" }, "Payment undone. The rent shows as due again.")} />
               </div>
             ))}
           </li>
@@ -42,14 +42,16 @@ function nextMonth(rent: RentMonth[]): string {
 }
 
 /** Starts with the oldest month still owed and exactly what is left on it. With nothing owed, the next month. */
-export function RecordRent({ tenancyId, rent, monthly }: { tenancyId: string; rent: RentMonth[]; monthly?: number }) {
+export function RecordRent({ tenancyId, rent, monthly, starts }: { tenancyId: string; rent: RentMonth[]; monthly?: number; starts?: string }) {
   const { act } = useDesk();
   const owed = rent.filter((r) => leftOf(r) > 0).at(-1);
-  const amount = owed ? leftOf(owed) : monthly;
+  // Before the first month is written down, the sum depends on the start day, so none is suggested.
+  const amount = owed ? leftOf(owed) : rent.length ? monthly : undefined;
+  const firstMonth = starts && starts.slice(0, 7) > thisMonth() ? starts.slice(0, 7) : nextMonth(rent);
   return (
     <RunForm key={`${owed?.id}-${amount}-${rent[0]?.id}`} button="Record the rent" run={(d) => act("record_rent", { tenancyId, periodKey: text(d, "month"), amountPaise: paise(d, "amount"), reference: text(d, "reference"), receivedOn: optional(d, "on") }, "Rent recorded.")}>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="For which month" name="month" type="month" required defaultValue={owed?.period_key ?? nextMonth(rent)} />
+        <Field label="For which month" name="month" type="month" required defaultValue={owed?.period_key ?? firstMonth} />
         <Field label="Amount, ₹" name="amount" type="number" min={1} step="any" required defaultValue={amount ? amount / 100 : undefined} />
         <Field label="Bank reference" name="reference" required minLength={3} maxLength={80} />
         <Field label="Date it arrived" name="on" type="date" max={today()} defaultValue={today()} />

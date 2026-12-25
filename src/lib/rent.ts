@@ -1,5 +1,6 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
+import { todayInIndia } from "@/lib/dates";
 import { generateRentCharge } from "@/lib/tenancy-finance";
 
 interface Actor { actorAccountId: string | null; correlationId: string }
@@ -18,7 +19,9 @@ export function rentForMonth(t: Terms, periodKey: string): { amountPaise: number
   const rentOn = (d: string) => t.changes.findLast((c) => c.from <= d)?.rentPaise ?? t.rentPaise;
   const total = days.reduce((sum, d) => sum + rentOn(d), 0);
   const startsPartWay = days[0] === t.start && !t.start.endsWith("-01");
-  return { amountPaise: Math.round(total / length), dueDate: startsPartWay ? t.start : `${periodKey}-${String(t.dueDay).padStart(2, "0")}` };
+  // A part month is asked for in whole rupees, so it can be paid exactly.
+  const amountPaise = days.length < length ? Math.round(total / length / 100) * 100 : Math.round(total / length);
+  return { amountPaise, dueDate: startsPartWay ? t.start : `${periodKey}-${String(t.dueDay).padStart(2, "0")}` };
 }
 
 async function loadTerms(tx: DbClient, tenancyId: string): Promise<Terms & { propertyId: string; status: string }> {
@@ -79,6 +82,54 @@ async function raiseCharge(tx: DbClient, input: Actor & { tenancyId: string }, c
   });
 }
 
+/** Writes down every month from the day Ibhan began looking after the tenancy up to today that is still missing. */
+export async function chargeMonthsOwed(db: DbClient, tenancyId?: string): Promise<void> {
+  const due = await db.query<{ id: string; month: string }>(
+    `SELECT t.id, TO_CHAR(m, 'YYYY-MM') AS month
+     FROM tenancies t
+     LEFT JOIN management_agreements ma ON ma.property_id = t.property_id AND ma.status = 'active'
+     CROSS JOIN LATERAL generate_series(
+       date_trunc('month', GREATEST(t.start_date, (ma.effective_from AT TIME ZONE 'Asia/Kolkata')::date)::timestamp),
+       LEAST(t.end_date, (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::timestamp, interval '1 month') AS m
+     WHERE t.status IN ('active', 'notice') AND t.start_date <= (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND ($1::uuid IS NULL OR t.id = $1::uuid)
+       AND NOT EXISTS (SELECT 1 FROM charges ch WHERE ch.tenancy_id = t.id AND ch.category = 'rent' AND ch.period_key = TO_CHAR(m, 'YYYY-MM'))
+     ORDER BY m`,
+    [tenancyId ?? null]
+  );
+  for (const t of due.rows) await chargeRent(db, { tenancyId: t.id, periodKey: t.month, actorAccountId: null, correlationId: `rent-due:${t.id}:${t.month}` });
+}
+
+/** The tenant has left: the month they left in is charged by the day, later months not at all. Money already paid stays. */
+export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyId: string; leftOn: string }): Promise<void> {
+  const terms = await loadTerms(tx, input.tenancyId);
+  const leftMonth = input.leftOn.slice(0, 7);
+  const later = await tx.query<{ id: string; period_key: string; amount: string; paid: string }>(
+    `SELECT ch.id, ch.period_key, ch.amount_paise::text AS amount,
+            COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)::text AS paid
+     FROM charges ch WHERE ch.tenancy_id = $1 AND ch.category = 'rent' AND ch.period_key >= $2 AND ch.status <> 'waived'`,
+    [input.tenancyId, leftMonth]
+  );
+  for (const c of later.rows) {
+    const [amount, paid] = [Number(c.amount), Number(c.paid)];
+    const owed = Math.max(c.period_key === leftMonth && terms.start <= todayInIndia() ? rentForMonth(terms, leftMonth).amountPaise : 0, paid);
+    if (owed >= amount) continue;
+    // A month nobody owes anything for is marked waived, because a charge cannot be zero.
+    await tx.query(
+      `UPDATE charges SET amount_paise = $2::bigint, status = $3, version = version + 1, updated_at = NOW() WHERE id = $1`,
+      [c.id, owed || amount, owed === 0 ? "waived" : paid >= owed ? "paid" : paid > 0 ? "partial" : "due"]
+    );
+    await tx.query(
+      `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
+       VALUES ('charge', $1, $2, $3, 'receivable_rent', 'credit', $4, $5)`,
+      [c.id, terms.propertyId, input.tenancyId, amount - owed, input.actorAccountId]
+    );
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId, scopeType: "tenancy", scopeId: input.tenancyId, entityType: "charge", entityId: c.id,
+      action: "charge.lowered_after_leaving", correlationId: input.correlationId, metadata: { from: amount, to: owed },
+    });
+  }
+}
+
 /** Asks the owner about a renewal. Nothing about the tenancy changes until they say yes. */
 export async function proposeRenewal(
   db: DbClient,
@@ -87,6 +138,7 @@ export async function proposeRenewal(
   return db.transaction(async (tx) => {
     const terms = await loadTerms(tx, input.tenancyId);
     if (terms.status === "ended") throw new Error("TENANCY_NOT_ACTIVE");
+    if (terms.status === "notice") throw new Error("TENANCY_ON_NOTICE");
     if (input.newEndDate <= terms.end) throw new Error("RENEWAL_END_DATE_MUST_EXTEND_TERM");
     await tx.query(`UPDATE tenancy_renewals SET status = 'replaced' WHERE tenancy_id = $1 AND status = 'waiting'`, [input.tenancyId]);
     const made = await tx.query<{ id: string }>(
@@ -107,7 +159,7 @@ export async function applyRenewal(tx: DbClient, renewalId: string, actor: Actor
   const res = await tx.query<{ id: string; month: string; charged: boolean }>(
     `UPDATE tenancies t SET end_date = r.new_end_date, status = 'active', version = t.version + 1, updated_at = NOW()
      FROM tenancy_renewals r
-     WHERE r.id = $1 AND t.id = r.tenancy_id AND t.status IN ('active', 'notice') AND t.end_date = r.starts_on - 1
+     WHERE r.id = $1 AND t.id = r.tenancy_id AND t.status = 'active' AND t.end_date = r.starts_on - 1
      RETURNING t.id, TO_CHAR(r.starts_on, 'YYYY-MM') AS month,
        EXISTS (SELECT 1 FROM charges ch WHERE ch.tenancy_id = t.id AND ch.category = 'rent' AND ch.period_key = TO_CHAR(r.starts_on, 'YYYY-MM')) AS charged`,
     [renewalId]
@@ -115,4 +167,6 @@ export async function applyRenewal(tx: DbClient, renewalId: string, actor: Actor
   const t = res.rows[0];
   if (!t) throw new Error("NOT_OPEN");
   if (t.charged) await chargeRent(tx, { ...actor, tenancyId: t.id, periodKey: t.month });
+  // A yes that comes late leaves months already lived in with no rent written down.
+  await chargeMonthsOwed(tx, t.id);
 }

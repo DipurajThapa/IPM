@@ -250,7 +250,9 @@ describe("owner, renter and repairer journeys", () => {
   });
 
   it("lets the flat again, with a new yes from the owner at every step", async () => {
-    expect((await loadOwnerFlats(db, owner))[0].past[0]).toMatchObject({ tenant_name: "Keen Person", deposit_deducted_paise: 300_000, deposit_to_return_paise: 4_700_000 });
+    const left = (await loadOwnerFlats(db, owner))[0].past[0];
+    // Postgres sends large numbers back as text.
+    expect([left.tenant_name, Number(left.deposit_deducted_paise), Number(left.deposit_to_return_paise)]).toEqual(["Keen Person", 300_000, 4_700_000]);
     const terms = { propertyId, agreementDocumentId: await paper("agreement"), notes: "Meter read, keys given.", startDate: day(0), endDate: day(330), monthlyRentPaise: 2_500_000, securityDepositPaise: 5_000_000 };
     const stranger = { fullName: "New Stranger", email: "stranger@example.test" };
     await expect(desk("move_tenant_in", { ...terms, tenant: stranger })).rejects.toThrow("NEW_TENANT_NEEDS_OWNER");
@@ -292,7 +294,8 @@ describe("owner, renter and repairer journeys", () => {
     await desk("propose_renewal", { tenancyId: next, newEndDate: day(700), newMonthlyRentPaise: 2_700_000 });
     expect((await flat()).tenancy!.end_date).toBe(day(330));
     await decideAsOwner(db, owner, { target: "renewal", id: (await loadOwnerFlats(db, owner))[0].renewal!.id, decision: "approved" });
-    expect((await flat()).tenancy).toMatchObject({ end_date: day(700), monthly_rent_paise: 2_500_000 });
+    const renewed = (await flat()).tenancy!;
+    expect([renewed.end_date, Number(renewed.monthly_rent_paise)]).toEqual([day(700), 2_500_000]);
   });
 
   it("offers a price again when a finished repair comes back, and keeps one row for it", async () => {

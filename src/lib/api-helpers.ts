@@ -40,6 +40,11 @@ export function jsonError(err: unknown, correlationId: string): NextResponse {
       { status: 401 }
     );
   }
+  // Postgres: two people saved the same thing at the same moment (deadlock, or the same unique value).
+  const pgCode = (err as { code?: unknown } | null)?.code;
+  if (pgCode === "40P01" || pgCode === "23505") {
+    return NextResponse.json({ error: { code: "SAVED_AT_THE_SAME_TIME", message: "Someone else saved this at the same moment. Refresh the page and check.", correlationId } }, { status: 409 });
+  }
   // Only here, so the page says nothing about the cause but staff can find it by its number.
   console.error(JSON.stringify({ level: "error", service: "api", timestamp: new Date().toISOString(), correlationId, message }));
   return NextResponse.json(

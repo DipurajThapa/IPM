@@ -1,6 +1,9 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
+import { todayInIndia } from "@/lib/dates";
 import { closeRenterEnquiries } from "@/lib/leads";
+import { chargeMonthsOwed, settleLeavingMonth } from "@/lib/rent";
+import { cancelVisitsForLetFlat } from "@/lib/visits";
 
 interface Letting {
   propertyId: string;
@@ -14,7 +17,7 @@ interface Letting {
 /** A new tenant must be the applicant the owner approved, at the rent and deposit the owner approved. */
 async function requireApprovedTenant(tx: DbClient, input: Letting): Promise<void> {
   const res = await tx.query<{ applicant_person_id: string; status: string; owner_decision: string | null; rent: string; deposit: string }>(
-    `SELECT a.applicant_person_id, a.status, a.owner_decision, a.proposed_rent_paise::text AS rent, l.security_deposit_paise::text AS deposit
+    `SELECT a.applicant_person_id, a.status, a.owner_decision, a.proposed_rent_paise::text AS rent, COALESCE(a.asked_deposit_paise, l.security_deposit_paise)::text AS deposit
      FROM applications a JOIN listings l ON l.id = a.listing_id WHERE a.id = $1 AND a.property_id = $2 FOR UPDATE OF a`,
     [input.applicationId, input.propertyId]
   );
@@ -24,18 +27,19 @@ async function requireApprovedTenant(tx: DbClient, input: Letting): Promise<void
   if (Number(app.rent) !== input.monthlyRentPaise || Number(app.deposit) !== input.securityDepositPaise) throw new Error("RENT_NOT_APPROVED");
 }
 
-/** Without an application, only someone who lived here before Ibhan started managing the flat. */
+/** Without an application, only someone who lived here before Ibhan started managing the flat. The owner then confirms them. */
 async function requireEarlierTenant(tx: DbClient, input: Letting): Promise<void> {
-  const res = await tx.query<{ earlier: boolean; held: boolean }>(
+  const res = await tx.query<{ earlier: boolean; held: boolean; left_before: boolean }>(
     `SELECT $2::date < (ma.effective_from AT TIME ZONE 'Asia/Kolkata')::date AS earlier,
-            EXISTS (SELECT 1 FROM applications a WHERE a.property_id = ma.property_id AND a.status = 'accepted') AS held
+            EXISTS (SELECT 1 FROM applications a WHERE a.property_id = ma.property_id AND a.status = 'accepted') AS held,
+            EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = ma.property_id AND t.status = 'ended') AS left_before
      FROM management_agreements ma WHERE ma.property_id = $1 AND ma.status = 'active'`,
     [input.propertyId, input.startDate]
   );
   const agreement = res.rows[0];
   if (!agreement) throw new Error("NOT_MANAGED_YET");
   if (agreement.held) throw new Error("RESERVATION_CONFLICT");
-  if (!agreement.earlier) throw new Error("NEW_TENANT_NEEDS_OWNER");
+  if (!agreement.earlier || agreement.left_before) throw new Error("NEW_TENANT_NEEDS_OWNER");
 }
 
 async function requireLettingAllowed(tx: DbClient, input: Letting): Promise<void> {
@@ -47,7 +51,9 @@ async function requireLettingAllowed(tx: DbClient, input: Letting): Promise<void
 }
 
 /** The flat is let: finish the application, close the others, the listing and the tenant's enquiry, and open their page if they have a login. */
-async function closeLetting(tx: DbClient, tenancyId: string, input: Letting & { correlationId: string }): Promise<void> {
+async function closeLetting(tx: DbClient, tenancyId: string, input: Pick<Letting, "propertyId" | "applicationId" | "primaryTenantPersonId"> & { correlationId: string }): Promise<void> {
+  await tx.query(`UPDATE properties SET occupancy_status = 'occupied', version = version + 1, updated_at = NOW() WHERE id = $1`, [input.propertyId]);
+  await cancelVisitsForLetFlat(tx, input.propertyId, input.correlationId);
   await tx.query(
     `UPDATE applications SET status = CASE WHEN id = $2::uuid THEN 'moved_in' ELSE 'expired' END, reservation_expires_at = NULL,
        decision_reason = CASE WHEN id = $2::uuid THEN decision_reason ELSE 'The flat was let' END, version = version + 1, updated_at = NOW()
@@ -92,7 +98,7 @@ export async function activateTenancy(
       `INSERT INTO tenancies (
         property_id, application_id, agreement_document_id, start_date, end_date,
         monthly_rent_paise, security_deposit_paise, status, move_in_inspection_id
-      ) VALUES ($1, $2, $3, $4::date, $5::date, $6, $7, 'active', $8)
+      ) VALUES ($1, $2, $3, $4::date, $5::date, $6, $7, $9, $8)
       RETURNING id`,
       [
         input.propertyId,
@@ -103,13 +109,14 @@ export async function activateTenancy(
         input.monthlyRentPaise,
         input.securityDepositPaise,
         input.moveInInspectionId,
+        // Someone Ibhan did not find waits for the owner to say they live there.
+        input.applicationId ? "active" : "move_in_pending",
       ]
     );
     const tenancyId = res.rows[0].id;
     await tx.query(`INSERT INTO tenancy_parties (tenancy_id, person_id, party_role) VALUES ($1, $2, 'primary_tenant')`, [tenancyId, input.primaryTenantPersonId]);
     await tx.query(`INSERT INTO deposit_obligations (tenancy_id, expected_paise, status) VALUES ($1, $2, 'pending')`, [tenancyId, input.securityDepositPaise]);
-    await tx.query(`UPDATE properties SET occupancy_status = 'occupied', version = version + 1, updated_at = NOW() WHERE id = $1`, [input.propertyId]);
-    await closeLetting(tx, tenancyId, input);
+    if (input.applicationId) await closeLetting(tx, tenancyId, input);
 
     await recordAudit(tx, {
       actorAccountId: input.actorAccountId,
@@ -123,6 +130,19 @@ export async function activateTenancy(
     });
     return { tenancyId };
   });
+}
+
+/** The owner's answer on someone staff say lived there before Ibhan. Only a yes lets the flat count them. */
+export async function confirmEarlierTenant(
+  tx: DbClient,
+  input: { tenancyId: string; decision: "approved" | "declined"; correlationId: string }
+): Promise<void> {
+  if (input.decision !== "approved") return;
+  const res = await tx.query<{ property_id: string; person_id: string }>(
+    `SELECT t.property_id, tp.person_id FROM tenancies t JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.party_role = 'primary_tenant' WHERE t.id = $1`,
+    [input.tenancyId]
+  );
+  await closeLetting(tx, input.tenancyId, { propertyId: res.rows[0].property_id, primaryTenantPersonId: res.rows[0].person_id, correlationId: input.correlationId });
 }
 
 export async function generateRentCharge(
@@ -194,7 +214,7 @@ export async function recordAndReconcilePayment(
 
   return db.transaction(async (tx) => {
     const existing = await tx.query<{ id: string }>(
-      `SELECT id FROM payments WHERE provider = $1 AND provider_txn_ref = $2 LIMIT 1`,
+      `SELECT id FROM payments WHERE provider = $1 AND LOWER(provider_txn_ref) = LOWER($2) LIMIT 1`,
       [provider, input.providerTxnRef]
     );
     if (existing.rows[0]) {
@@ -208,7 +228,7 @@ export async function recordAndReconcilePayment(
       };
     }
 
-    await requireAmountDue(tx, input);
+    const shares = await shareOverMonths(tx, input);
     const payRes = await tx.query<{ id: string }>(
       `INSERT INTO payments (
         tenancy_id, provider, provider_txn_ref, amount_paise,
@@ -218,13 +238,12 @@ export async function recordAndReconcilePayment(
     );
     const paymentId = payRes.rows[0].id;
 
-    await tx.query(
-      `INSERT INTO payment_allocations (payment_id, charge_id, allocated_paise)
-       VALUES ($1, $2, $3)`,
-      [paymentId, input.chargeId, input.amountPaise]
-    );
-
-    const chargeStatus = await recalculateChargeStatus(tx, input.chargeId);
+    let chargeStatus = "due";
+    for (const share of shares) {
+      await tx.query(`INSERT INTO payment_allocations (payment_id, charge_id, allocated_paise) VALUES ($1, $2, $3)`, [paymentId, share.chargeId, share.paise]);
+      const status = await recalculateChargeStatus(tx, share.chargeId);
+      if (share.chargeId === input.chargeId) chargeStatus = status;
+    }
 
     await tx.query(
       `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by, effective_date)
@@ -247,16 +266,26 @@ export async function recordAndReconcilePayment(
   });
 }
 
-/** Holds the month's charge while the payment is written, and refuses more than is still owed. */
-async function requireAmountDue(tx: DbClient, input: { chargeId: string; tenancyId: string; amountPaise: number }): Promise<void> {
-  await tx.query(`SELECT id FROM charges WHERE id = $1 FOR UPDATE`, [input.chargeId]);
-  const res = await tx.query<{ left: string }>(
-    `SELECT (ch.amount_paise - COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0))::text AS left
-     FROM charges ch WHERE ch.id = $1 AND ch.tenancy_id = $2`,
-    [input.chargeId, input.tenancyId]
+/** The month chosen first, then any other month still owed, oldest first. Refuses more than all of them together. */
+async function shareOverMonths(tx: DbClient, input: { chargeId: string; tenancyId: string; amountPaise: number }): Promise<{ chargeId: string; paise: number }[]> {
+  await tx.query(`SELECT id FROM charges WHERE tenancy_id = $1 FOR UPDATE`, [input.tenancyId]);
+  const res = await tx.query<{ id: string; left: string }>(
+    `SELECT ch.id, (ch.amount_paise - COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0))::text AS left
+     FROM charges ch WHERE ch.tenancy_id = $1 AND ch.status <> 'waived' AND (ch.id = $2 OR ch.category = 'rent')
+     ORDER BY (ch.id = $2) DESC, ch.period_key`,
+    [input.tenancyId, input.chargeId]
   );
-  if (!res.rows[0]) throw new Error("NOT_OPEN");
-  if (input.amountPaise > Number(res.rows[0].left)) throw new Error("PAYMENT_ABOVE_DUE");
+  if (res.rows[0]?.id !== input.chargeId) throw new Error("NOT_OPEN");
+  const shares: { chargeId: string; paise: number }[] = [];
+  let rest = input.amountPaise;
+  for (const row of res.rows) {
+    const take = Math.min(rest, Number(row.left));
+    if (take <= 0) continue;
+    shares.push({ chargeId: row.id, paise: take });
+    rest -= take;
+  }
+  if (rest > 0) throw new Error("PAYMENT_ABOVE_DUE");
+  return shares;
 }
 
 async function recalculateChargeStatus(tx: DbClient, chargeId: string): Promise<string> {
@@ -304,14 +333,14 @@ export async function reversePayment(
       await recalculateChargeStatus(tx, a.charge_id);
     }
 
-    const origLedger = await tx.query<{ id: string }>(
-      `SELECT id FROM ledger_entries WHERE source_type = 'payment' AND source_id = $1 LIMIT 1`,
+    const origLedger = await tx.query<{ id: string; day: string }>(
+      `SELECT id, effective_date::text AS day FROM ledger_entries WHERE source_type = 'payment' AND source_id = $1 LIMIT 1`,
       [pay.id]
     );
     await tx.query(
       `INSERT INTO ledger_entries (
-        source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, reversal_of_entry_id, created_by
-      ) VALUES ('payment_reversal', $1, $2, $3, 'rent_collected', 'debit', $4, $5, $6)`,
+        source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, reversal_of_entry_id, created_by, effective_date
+      ) VALUES ('payment_reversal', $1, $2, $3, 'rent_collected', 'debit', $4, $5, $6, COALESCE($7::date, CURRENT_DATE))`,
       [
         pay.id,
         pay.property_id,
@@ -319,6 +348,7 @@ export async function reversePayment(
         Number(pay.amount_paise),
         origLedger.rows[0]?.id ?? null,
         input.actorAccountId,
+        origLedger.rows[0]?.day ?? null,
       ]
     );
 
@@ -341,12 +371,25 @@ export async function processTenancyExit(
     keysReturned: boolean;
     approvedDeductionsPaise: number;
     disputedPaise?: number;
+    /** The last day the tenant lived there. Today when left out. */
+    leftOn?: string;
     actorAccountId: string;
     correlationId: string;
   }
 ): Promise<{ refundBalancePaise: number }> {
   if (!input.keysReturned) throw new Error("KEYS_RETURN_REQUIRED");
+  if (input.leftOn && input.leftOn > todayInIndia()) throw new Error("DATE_IN_FUTURE");
   return db.transaction(async (tx) => {
+    const lived = await tx.query<{ start: string; end: string }>(`SELECT start_date::text AS start, end_date::text AS end FROM tenancies WHERE id = $1 AND status IN ('active', 'notice') FOR UPDATE`, [input.tenancyId]);
+    if (!lived.rows[0]) throw new Error("TENANCY_NOT_ACTIVE");
+    const { start } = lived.rows[0];
+    if (input.leftOn && input.leftOn < start) throw new Error("LEFT_BEFORE_START");
+    // With no date given, a tenancy that has not started yet is being called off.
+    const leftOn = input.leftOn ?? (start > todayInIndia() ? start : todayInIndia());
+    // Rent is owed up to the day they left, whether that is before or after the agreement's last day.
+    await tx.query(`UPDATE tenancies SET end_date = $2::date WHERE id = $1`, [input.tenancyId, leftOn]);
+    await chargeMonthsOwed(tx, input.tenancyId);
+    await settleLeavingMonth(tx, { tenancyId: input.tenancyId, leftOn, actorAccountId: input.actorAccountId, correlationId: input.correlationId });
     const tRes = await tx.query<{ id: string; property_id: string }>(
       `UPDATE tenancies
        SET status = 'ended', move_out_inspection_id = $2, keys_returned = TRUE, version = version + 1, updated_at = NOW()
@@ -394,7 +437,7 @@ export async function processTenancyExit(
       entityId: t.id,
       action: "tenancy.ended",
       correlationId: input.correlationId,
-      metadata: { refundBalancePaise, disputedPaise: disputed },
+      metadata: { refundBalancePaise, disputedPaise: disputed, leftOn, agreementEnd: lived.rows[0].end },
     });
 
     return { refundBalancePaise };
@@ -415,6 +458,7 @@ export async function recordTenancyNotice(
       [input.tenancyId]
     );
     if (!res.rows[0]) throw new Error("TENANCY_NOT_ACTIVE");
+    await tx.query(`UPDATE tenancy_renewals SET status = 'replaced' WHERE tenancy_id = $1 AND status = 'waiting'`, [input.tenancyId]);
 
     await recordAudit(tx, {
       actorAccountId: input.actorAccountId,

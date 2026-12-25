@@ -258,7 +258,7 @@ const RENT_AGREEMENT = `NOT EXISTS (SELECT 1 FROM management_agreements own WHER
 async function isTenantsAgreement(db: DbClient, accountId: string, documentId: string): Promise<boolean> {
   const res = await db.query(
     `SELECT 1 FROM documents d WHERE d.id = $2 AND ${RENT_AGREEMENT}
-       AND EXISTS (SELECT 1 FROM tenancy_parties tp JOIN accounts a ON a.person_id = tp.person_id WHERE tp.tenancy_id = t.id AND a.id = $1))`,
+       AND EXISTS (SELECT 1 FROM tenancy_parties tp JOIN accounts a ON a.person_id = tp.person_id WHERE tp.tenancy_id = t.id AND a.id = $1 AND t.status NOT IN ('move_in_pending', 'voided')))`,
     [accountId, documentId]
   );
   return res.rows.length > 0;

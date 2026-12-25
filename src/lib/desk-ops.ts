@@ -1,5 +1,6 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
+import { todayInIndia } from "@/lib/dates";
 import type { StaffActor } from "@/lib/owner-onboarding";
 import { savePerson, type PersonDetails } from "@/lib/people";
 import { chargeRent } from "@/lib/rent";
@@ -29,7 +30,8 @@ export async function sendToOwner(
         [input.id]
       )
     : await db.query<{ property_id: string }>(
-        `UPDATE applications SET sent_to_owner_at = NOW(), owner_summary = $2, owner_decision = NULL, status = 'under_review', version = version + 1, updated_at = NOW()
+        `UPDATE applications SET sent_to_owner_at = NOW(), owner_summary = $2, owner_decision = NULL,
+           asked_deposit_paise = (SELECT l.security_deposit_paise FROM listings l WHERE l.id = applications.listing_id), status = 'under_review', version = version + 1, updated_at = NOW()
          WHERE id = $1 AND status IN ('submitted', 'under_review') RETURNING property_id`,
         [input.id, input.summary ?? null]
       );
@@ -176,6 +178,7 @@ export async function moveTenantIn(
     securityDepositPaise: number;
   }
 ): Promise<{ tenancyId: string }> {
+  if (!input.applicationId && input.endDate < todayInIndia()) throw new Error("AGREEMENT_ALREADY_OVER");
   return db.transaction(async (tx) => {
     let personId: string | undefined;
     if (input.applicationId) {
@@ -203,7 +206,7 @@ export async function moveTenantIn(
 export async function moveTenantOut(
   db: DbClient,
   actor: StaffActor,
-  input: { tenancyId: string; condition: "good" | "fair" | "defect" | "urgent_defect"; notes: string; photoIds: string[]; keysReturned: true; approvedDeductionsPaise: number }
+  input: { tenancyId: string; condition: "good" | "fair" | "defect" | "urgent_defect"; notes: string; photoIds: string[]; keysReturned: true; approvedDeductionsPaise: number; leftOn?: string }
 ): Promise<{ refundBalancePaise: number }> {
   return db.transaction(async (tx) => {
     const t = await tx.query<{ property_id: string }>(`SELECT property_id FROM tenancies WHERE id = $1 AND status IN ('active', 'notice')`, [input.tenancyId]);
@@ -221,7 +224,7 @@ export async function recordRent(
 ): Promise<{ chargeStatus: string }> {
   return db.transaction(async (tx) => {
     const { chargeId, propertyId } = await chargeRent(tx, { tenancyId: input.tenancyId, periodKey: input.periodKey, ...by(actor) });
-    if (input.receivedOn && input.receivedOn > new Date().toISOString().slice(0, 10)) throw new Error("DATE_IN_FUTURE");
+    if (input.receivedOn && input.receivedOn > todayInIndia()) throw new Error("DATE_IN_FUTURE");
     if (!input.amountPaise) return { chargeStatus: "due" };
     if (!input.reference) throw new Error("REFERENCE_REQUIRED");
     const paid = await recordAndReconcilePayment(tx, {
@@ -243,16 +246,40 @@ export async function recordDeposit(db: DbClient, actor: StaffActor, input: { te
   await db.transaction(async (tx) => {
     const res = await tx.query(
       `UPDATE deposit_obligations SET received_paise = received_paise + $2::bigint, status = 'held', version = version + 1, updated_at = NOW()
-       WHERE tenancy_id = $1 AND status IN ('pending', 'held') AND received_paise + $2::bigint <= expected_paise RETURNING id`,
+       WHERE tenancy_id = $1 AND status IN ('pending', 'held') AND received_paise + $2::bigint <= expected_paise
+         AND EXISTS (SELECT 1 FROM tenancies t WHERE t.id = $1 AND t.status IN ('active', 'notice')) RETURNING id`,
       [input.tenancyId, input.amountPaise]
     );
     if (!res.rows[0]) throw new Error("DEPOSIT_ABOVE_AGREED");
-    const used = await tx.query(`SELECT 1 FROM deposit_receipts WHERE LOWER(reference) = LOWER($1)`, [input.reference]);
+    const used = await tx.query(`SELECT 1 FROM deposit_receipts WHERE LOWER(reference) = LOWER($1) AND undone_at IS NULL`, [input.reference]);
     if (used.rows[0]) throw new Error("PAYMENT_ALREADY_RECORDED");
     await tx.query(`INSERT INTO deposit_receipts (tenancy_id, amount_paise, reference, recorded_by) VALUES ($1, $2, $3, $4)`, [input.tenancyId, input.amountPaise, input.reference, actor.accountId]);
     await recordAudit(tx, {
       ...by(actor), actorRole: "admin", scopeType: "tenancy", scopeId: input.tenancyId, entityType: "deposit",
       entityId: input.tenancyId, action: "deposit.received", metadata: { amountPaise: input.amountPaise, reference: input.reference },
+    });
+  });
+}
+
+/** Undoes a deposit typed by mistake, while the tenancy is still running. */
+export async function undoDeposit(db: DbClient, actor: StaffActor, input: { receiptId: string; reason: string }): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query<{ tenancy_id: string; amount: string }>(
+      `UPDATE deposit_receipts r SET undone_at = NOW() FROM tenancies t
+       WHERE r.id = $1 AND r.undone_at IS NULL AND t.id = r.tenancy_id AND t.status IN ('active', 'notice')
+       RETURNING r.tenancy_id, r.amount_paise::text AS amount`,
+      [input.receiptId]
+    );
+    const receipt = res.rows[0];
+    if (!receipt) throw new Error("NOT_OPEN");
+    await tx.query(
+      `UPDATE deposit_obligations SET received_paise = received_paise - $2::bigint, status = CASE WHEN received_paise - $2::bigint = 0 THEN 'pending' ELSE 'held' END,
+         version = version + 1, updated_at = NOW() WHERE tenancy_id = $1`,
+      [receipt.tenancy_id, receipt.amount]
+    );
+    await recordAudit(tx, {
+      ...by(actor), actorRole: "admin", scopeType: "tenancy", scopeId: receipt.tenancy_id, entityType: "deposit",
+      entityId: input.receiptId, action: "deposit.undone", metadata: { amountPaise: Number(receipt.amount), reason: input.reason },
     });
   });
 }
@@ -270,7 +297,7 @@ async function newlyFoundTenants(tx: DbClient, input: { propertyId: string; peri
 
 /** The month's report, with the fees taken from the running agreement. The fee for finding a tenant appears once. */
 export async function sendMonthlyReport(db: DbClient, actor: StaffActor, input: { propertyId: string; periodKey: string }): Promise<{ statementId: string }> {
-  if (input.periodKey > new Date().toISOString().slice(0, 7)) throw new Error("DATE_IN_FUTURE");
+  if (input.periodKey > todayInIndia().slice(0, 7)) throw new Error("DATE_IN_FUTURE");
   return db.transaction(async (tx) => {
     const res = await tx.query<{ owner_person_id: string; fee_type: string; fee_value: number; placement: string }>(
       `SELECT owner_person_id, fee_type, fee_value::float8 AS fee_value, placement_fee_paise::text AS placement FROM management_agreements WHERE property_id = $1 AND status = 'active'`,

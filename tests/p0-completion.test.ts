@@ -278,12 +278,7 @@ describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guar
       actorAccountId: adminAccountId,
       correlationId: "p0-ten-1",
     });
-    await recordTenancyNotice(db, {
-      tenancyId,
-      reason: "Considering renewal",
-      actorAccountId: adminAccountId,
-      correlationId: "p0-ten-2",
-    });
+    await recordOwnerAnswer(db, { accountId: adminAccountId, correlationId: "p0-ten-1-ok" }, { target: "tenant", id: tenancyId, decision: "approved", note: "By phone" });
     const { renewalId } = await proposeRenewal(db, {
       tenancyId,
       newEndDate: "2027-12-31",
@@ -293,9 +288,12 @@ describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guar
     });
     const tenancyNow = async () =>
       (await db.query<{ status: string; end: string; rent: string }>(`SELECT status, end_date::text AS end, monthly_rent_paise::text AS rent FROM tenancies WHERE id = $1`, [tenancyId])).rows[0];
-    expect(await tenancyNow()).toEqual({ status: "notice", end: "2026-12-31", rent: "1800000" });
+    expect(await tenancyNow()).toEqual({ status: "active", end: "2026-12-31", rent: "1800000" });
     await recordOwnerAnswer(db, { accountId: adminAccountId, correlationId: "p0-ten-4" }, { target: "renewal", id: renewalId, decision: "approved", note: "By phone" });
     expect(await tenancyNow()).toEqual({ status: "active", end: "2027-12-31", rent: "1800000" });
+    // Notice closes the door on renewing.
+    await recordTenancyNotice(db, { tenancyId, reason: "Leaving next year", actorAccountId: adminAccountId, correlationId: "p0-ten-2" });
+    await expect(proposeRenewal(db, { tenancyId, newEndDate: "2028-12-31", newMonthlyRentPaise: 2000000, actorAccountId: adminAccountId, correlationId: "p0-ten-5" })).rejects.toThrow("TENANCY_ON_NOTICE");
     const months = [];
     for (const periodKey of ["2026-12", "2027-01"]) {
       const { chargeId } = await chargeRent(db, { tenancyId, periodKey, actorAccountId: adminAccountId, correlationId: "p0-ten-5" });

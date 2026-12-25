@@ -20,7 +20,7 @@ function Proof({ flat }: { flat: FlatFile }) {
       <p className="mt-1 text-muted">{papers.length ? "Open the paper they sent, such as a sale deed or tax bill, and check the name and the unit." : "They have not sent a paper yet. They can add it on their page, or you can add it under Papers."}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Act look="main" label="Yes, it is theirs" run={() => check("verified", "Ownership checked.")} />
-        <Act label="No, turn it down" sure="They lose access to this flat's page." run={() => check("rejected", "Ownership turned down.")} />
+        <Act label="Turn it down" sure="They lose access to this flat's page." run={() => check("rejected", "Ownership turned down.")} />
       </div>
     </div>
   );

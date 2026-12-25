@@ -64,7 +64,11 @@ export function flatTodos(f: FlatFile, now = Date.now()): Todo[] {
   }
   todos.push(...applicantTodos(f), ...repairTodos(f));
 
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  if (f.tenancy?.status === "move_in_pending") return [...todos, { text: `Waiting for the owner to confirm ${f.tenancy.tenant_name ?? "the tenant"}`, part: "tenant", waiting: true }];
+  if (f.refused && !f.tenancy) todos.push({ text: "The owner did not confirm the tenant. Talk to the owner", part: "tenant" });
+  if (f.tenancy && f.tenancy.end_date < today) todos.push({ text: "The agreement has ended. Renew it or record the move-out", part: "tenant" });
+  else if (f.tenancy && f.tenancy.end_date <= new Date(now + 30 * DAY).toISOString().slice(0, 10) && !f.renewal) todos.push({ text: "The agreement ends within a month. Renew it or plan the move-out", part: "tenant" });
   for (const r of f.rent) {
     if (r.due_date < today && Number(r.paid_paise) < Number(r.amount_paise)) todos.push({ text: `Rent for ${r.period_key} is late. Call the tenant`, part: "tenant" });
   }

@@ -61,7 +61,7 @@ export const DESK_ACTIONS = {
   move_keys: action(z.object({ assetId: id, propertyId: id, custodyHolder: z.string().trim().min(2).max(80) }), (db, a, i) => updateKeyCustody(db, { ...i, ...by(a) })),
   send_to_owner: action(z.object({ target: z.enum(["listing", "application"]), id, summary: z.string().trim().max(1000).optional() }), desk.sendToOwner),
   owner_answer: action(
-    z.object({ target: z.enum(["quote", "application", "listing", "renewal"]), id, decision: z.enum(["approved", "declined"]), note, version: z.number().int().optional() }),
+    z.object({ target: z.enum(["quote", "application", "listing", "renewal", "tenant"]), id, decision: z.enum(["approved", "declined"]), note, version: z.number().int().optional() }),
     recordOwnerAnswer
   ),
   price_repair: action(
@@ -83,7 +83,7 @@ export const DESK_ACTIONS = {
   tenant_notice: action(z.object({ tenancyId: id, reason: note }), (db, a, i) => recordTenancyNotice(db, { ...i, ...by(a) })),
   propose_renewal: action(z.object({ tenancyId: id, newEndDate: day, newMonthlyRentPaise: price }), (db, a, i) => proposeRenewal(db, { ...i, ...by(a) })),
   move_tenant_out: action(
-    z.object({ tenancyId: id, condition: z.enum(["good", "fair", "defect", "urgent_defect"]), notes: note, photoIds, keysReturned: z.literal(true), approvedDeductionsPaise: paise }),
+    z.object({ tenancyId: id, condition: z.enum(["good", "fair", "defect", "urgent_defect"]), notes: note, photoIds, keysReturned: z.literal(true), approvedDeductionsPaise: paise, leftOn: day.optional() }),
     desk.moveTenantOut
   ),
   record_rent: action(
@@ -92,6 +92,7 @@ export const DESK_ACTIONS = {
   ),
   undo_payment: action(z.object({ paymentId: id, reason: note }), (db, a, i) => reversePayment(db, { ...i, ...by(a) })),
   record_deposit: action(z.object({ tenancyId: id, amountPaise: price, reference: z.string().trim().min(3, "Enter the bank reference.").max(80) }), desk.recordDeposit),
+  undo_deposit: action(z.object({ receiptId: id, reason: note }), desk.undoDeposit),
   send_report: action(z.object({ propertyId: id, periodKey: month }), desk.sendMonthlyReport),
   fee_paid: action(z.object({ statementId: id, reference: z.string().trim().min(3, "Enter the bank reference.").max(80) }), desk.markFeePaid),
   release_reservation: action(z.object({ applicationId: id }), releaseReservation),

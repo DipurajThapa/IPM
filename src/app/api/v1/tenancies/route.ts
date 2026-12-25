@@ -86,13 +86,15 @@ export async function GET(req: Request) {
           `SELECT DISTINCT t.id, t.property_id, t.start_date::text AS start_date, t.end_date::text AS end_date, ${CURRENT_RENT}::bigint AS monthly_rent_paise,
                   t.security_deposit_paise, t.status, c.name AS complex_name, c.locality, t.created_at, t.agreement_document_id,
                   EXISTS (SELECT 1 FROM tenancy_parties me WHERE me.tenancy_id = t.id AND me.person_id = $2) AS lives_here,
+                  (SELECT r.new_rent_paise FROM tenancy_renewals r WHERE r.tenancy_id = t.id AND r.status = 'approved' AND r.starts_on > (NOW() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY r.starts_on LIMIT 1) AS next_rent_paise,
+                  (SELECT r.starts_on::text FROM tenancy_renewals r WHERE r.tenancy_id = t.id AND r.status = 'approved' AND r.starts_on > (NOW() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY r.starts_on LIMIT 1) AS next_rent_from,
                   COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise, COALESCE(dep.approved_deductions_paise, 0)::bigint AS deposit_deducted_paise,
                   COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise
            FROM tenancies t
            JOIN properties p ON p.id = t.property_id
            JOIN complexes c ON c.id = p.complex_id
            LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
-           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
+           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND t.status NOT IN ('move_in_pending', 'voided')
            WHERE tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}
            ORDER BY t.created_at DESC`,
           [session.accountId, session.personId]
@@ -104,8 +106,8 @@ export async function GET(req: Request) {
           `SELECT DISTINCT ch.id, ch.tenancy_id, ch.category, ch.period_key, ch.amount_paise, ch.status, ch.due_date::text AS due_date, COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)::bigint AS paid_paise
            FROM charges ch
            JOIN tenancies t ON t.id = ch.tenancy_id
-           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
-           WHERE tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}
+           LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND t.status NOT IN ('move_in_pending', 'voided')
+           WHERE (tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}) AND ch.status <> 'waived'
            ORDER BY due_date DESC`,
           [session.accountId, session.personId]
         );

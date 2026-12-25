@@ -17,7 +17,9 @@ export interface Agreement {
 export interface Paper { id: string; property_id: string; classification: string; original_filename: string; created_at: When }
 export interface KeySet { id: string; property_id: string; label: string; custody_holder: string | null; updated_at: When }
 export interface FlatVisit { id: string; property_id: string; inspection_type: string; completed_at: When; summary_notes: string | null; inspector: string | null; photo_ids: string[] }
-export interface Tenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; monthly_rent_paise: number; security_deposit_paise: number; status: string; deposit_received_paise: number; tenant_has_login: boolean; tenant_phone: string | null; agreement_document_id: string | null }
+export interface Tenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; monthly_rent_paise: number; security_deposit_paise: number; status: string; deposit_received_paise: number; tenant_has_login: boolean; tenant_phone: string | null; agreement_document_id: string | null; deposit_receipts: { id: string; amount_paise: number; reference: string }[] }
+/** Someone staff entered as living there, whom the owner did not confirm. */
+export interface RefusedTenant { property_id: string; tenant_name: string | null; owner_note: string | null }
 /** A tenancy that has ended, and what became of its deposit. */
 export interface PastTenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; deposit_received_paise: number; deposit_deducted_paise: number; deposit_disputed_paise: number; deposit_to_return_paise: number; agreement_document_id: string | null }
 export interface Renewal { id: string; property_id: string; tenancy_id: string; starts_on: string; new_end_date: string; new_rent_paise: number; status: string; owner_note: string | null }
@@ -31,6 +33,7 @@ export interface Repair {
 export interface Applicant {
   id: string; property_id: string; applicant_name: string; phone: string | null; email: string | null; proposed_rent_paise: number; proposed_move_in: string; status: string;
   owner_summary: string | null; sent_to_owner_at: When | null; owner_decision: string | null; owner_note: string | null; reservation_expires_at: When | null; contact_note: string | null; version: number;
+  asked_deposit_paise: number | null;
 }
 export interface FlatListing {
   id: string; property_id: string; headline: string; description: string; public_slug: string; publication_state: string; monthly_rent_paise: number; security_deposit_paise: number;
@@ -49,6 +52,7 @@ export interface FlatFile extends Flat {
   keys: KeySet[];
   visits: FlatVisit[];
   tenancy: Tenancy | null;
+  refused: RefusedTenant | null;
   past: PastTenancy[];
   renewal: Renewal | null;
   rent: RentMonth[];
@@ -79,6 +83,8 @@ const QUERIES = {
            WHERE i.property_id = ${IN} AND i.status = 'completed' ORDER BY i.completed_at DESC`,
   tenancies: `SELECT t.id, t.property_id, per.full_name AS tenant_name, t.start_date::text, t.end_date::text, ${CURRENT_RENT}::bigint AS monthly_rent_paise, t.security_deposit_paise, t.status, t.agreement_document_id, per.phone AS tenant_phone,
                 COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise,
+                (SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT('id', dr.id, 'amount_paise', dr.amount_paise, 'reference', dr.reference) ORDER BY dr.created_at), '[]')
+                   FROM deposit_receipts dr WHERE dr.tenancy_id = t.id AND dr.undone_at IS NULL) AS deposit_receipts,
                 EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = per.id AND a.status = 'active') AS tenant_has_login
               FROM tenancies t LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.party_role = 'primary_tenant' LEFT JOIN persons per ON per.id = tp.person_id
               LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
@@ -89,6 +95,11 @@ const QUERIES = {
          FROM tenancies t LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.party_role = 'primary_tenant' LEFT JOIN persons per ON per.id = tp.person_id
          LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
          WHERE t.property_id = ${IN} AND t.status = 'ended' ORDER BY t.updated_at DESC`,
+  refused: `SELECT t.property_id, per.full_name AS tenant_name, t.owner_note
+            FROM tenancies t LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.party_role = 'primary_tenant' LEFT JOIN persons per ON per.id = tp.person_id
+            WHERE t.property_id = ${IN} AND t.status = 'voided'
+              AND NOT EXISTS (SELECT 1 FROM tenancies newer WHERE newer.property_id = t.property_id AND newer.created_at > t.created_at)
+            ORDER BY t.created_at DESC`,
   renewals: `SELECT r.id, t.property_id, r.tenancy_id, r.starts_on::text, r.new_end_date::text, r.new_rent_paise, r.status, r.owner_note
              FROM tenancy_renewals r JOIN tenancies t ON t.id = r.tenancy_id
              WHERE t.property_id = ${IN} AND t.status IN ('active', 'notice') AND r.status <> 'replaced'
@@ -99,7 +110,7 @@ const QUERIES = {
            COALESCE(JSON_AGG(JSON_BUILD_OBJECT('id', pay.id, 'reference', pay.provider_txn_ref, 'amount_paise', pa.allocated_paise, 'received_at', pay.received_at) ORDER BY pay.received_at)
              FILTER (WHERE pay.id IS NOT NULL AND NOT pa.is_reversed), '[]') AS payments
          FROM charges ch LEFT JOIN payment_allocations pa ON pa.charge_id = ch.id LEFT JOIN payments pay ON pay.id = pa.payment_id
-         WHERE ch.property_id = ${IN} AND ch.category = 'rent' GROUP BY ch.id ORDER BY ch.period_key DESC`,
+         WHERE ch.property_id = ${IN} AND ch.category = 'rent' AND ch.status <> 'waived' GROUP BY ch.id ORDER BY ch.period_key DESC`,
   repairs: `SELECT sr.id AS request_id, sr.property_id, sr.category, sr.description, sr.priority, sr.status, sr.created_at, sr.resolution_notes,
               wo.id AS work_order_id, wo.status AS work_status, wo.scheduled_start AS work_start, wo.cancel_reason AS work_note, org.display_name AS vendor_name,
               q.id AS quote_id, q.amount_paise AS quote_paise, q.scope_text AS quote_scope, q.status AS quote_status, q.owner_note
@@ -111,7 +122,7 @@ const QUERIES = {
             LEFT JOIN LATERAL (SELECT * FROM quotes WHERE work_order_id = wo.id ORDER BY revision DESC LIMIT 1) q ON TRUE
             WHERE sr.property_id = ${IN} ORDER BY sr.created_at DESC`,
   applicants: `SELECT a.id, a.property_id, per.full_name AS applicant_name, per.phone, per.email, a.proposed_rent_paise, a.proposed_move_in::text, a.status,
-                 a.owner_summary, a.sent_to_owner_at, a.owner_decision, a.owner_note, a.reservation_expires_at, a.contact_note, a.version
+                 a.owner_summary, a.sent_to_owner_at, a.owner_decision, a.owner_note, a.reservation_expires_at, a.contact_note, a.version, a.asked_deposit_paise
                FROM applications a JOIN persons per ON per.id = a.applicant_person_id WHERE a.property_id = ${IN} ORDER BY a.created_at DESC`,
   listings: `SELECT l.id, l.property_id, l.headline, l.description, l.public_slug, l.publication_state, l.monthly_rent_paise, l.security_deposit_paise, l.available_from::text,
                l.sent_to_owner_at, l.owner_decision, l.owner_note, l.amenities, l.version, l.last_verified_at,
@@ -137,6 +148,7 @@ export async function loadFlatFiles(db: DbClient, propertyIds: string[], ownerPe
   const tenancies = await run<Tenancy>(QUERIES.tenancies);
   const past = await run<PastTenancy>(QUERIES.past);
   const renewals = await run<Renewal>(QUERIES.renewals);
+  const refused = await run<RefusedTenant>(QUERIES.refused);
   const rent = await run<RentMonth>(QUERIES.rent);
   const repairs = await run<Repair>(QUERIES.repairs);
   const applicants = await run<Applicant>(QUERIES.applicants);
@@ -153,6 +165,7 @@ export async function loadFlatFiles(db: DbClient, propertyIds: string[], ownerPe
       keys: mine(keys),
       visits: mine(visits),
       tenancy: mine(tenancies)[0] ?? null,
+      refused: mine(refused)[0] ?? null,
       past: mine(past),
       renewal: mine(renewals)[0] ?? null,
       rent: mine(rent),
@@ -182,7 +195,7 @@ export async function loadOwnerFlats(db: DbClient, session: { accountId: string;
   return files.map((f) => {
     const papers = f.papers.filter((p) => allowed.has(p.id));
     if (!verified.has(f.id)) {
-      return { ...f, papers, keys: [], visits: [], tenancy: null, past: [], renewal: null, rent: [], repairs: [], applicants: [], listing: null, reports: [] };
+      return { ...f, papers, keys: [], visits: [], tenancy: null, refused: null, past: [], renewal: null, rent: [], repairs: [], applicants: [], listing: null, reports: [] };
     }
     // Applicants appear once staff have met them and written a summary. Their contact details stay with staff.
     return { ...f, papers, applicants: f.applicants.filter((a) => a.sent_to_owner_at).map((a) => ({ ...a, phone: null, email: null, contact_note: null })), tenancy: f.tenancy && { ...f.tenancy, tenant_phone: null } };

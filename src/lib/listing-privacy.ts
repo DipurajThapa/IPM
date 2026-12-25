@@ -4,14 +4,15 @@ interface Private { unit: string | null; complexName: string; ownerNames: string
 
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const PHONE = /(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/;
-const NAMED_UNIT = /\b(?:flat|unit|apartment|door)\s*(?:no\.?|number|#)\s*[a-z]?[\s-]?\d/i;
+const NAMED_UNIT = /\b(?:flat|unit|apartment|apt|house|door)\.?\s*(?:no\.?|number|#)\s*[a-z]?[\s-]?\d/i;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** "A-402" also matches "A 402" and "a402". Short plain numbers are left out, because "2" is in every "2 BHK". */
 function unitPattern(unit: string): RegExp | null {
   const parts = unit.match(/[a-z]+|\d+/gi) ?? [];
-  if (parts.join("").length < 3 || !/\d/.test(unit)) return null;
+  // "7B" is short but cannot be anything else; a short plain number could be.
+  if (!/\d/.test(unit) || parts.join("").length < (/[a-z]/i.test(unit) ? 2 : 3)) return null;
   return new RegExp(`(?<![a-z0-9])${parts.map(escape).join("[\\s/-]*")}(?![a-z0-9])`, "i");
 }
 
@@ -21,7 +22,7 @@ function namedAs(unit: string): RegExp | null {
   if (!parts) return null;
   const number = parts.map(escape).join("[\\s/-]*");
   // A unit that is only a letter must match its case, or "flat a short walk away" would be refused.
-  return new RegExp(`(?:\\b(?:[Ff]lat|FLAT|[Uu]nit|UNIT|[Aa]partment|[Dd]oor|[Nn]o\\.?|[Nn]umber)[\\s:.#-]*(?:(?:[Nn]o\\.?|[Nn]umber)[\\s:.#-]*)?|#\\s*)${number}(?![A-Za-z0-9])(?!\\s*(?:[Bb][Hh][Kk]|bed|bath|room|balcon))`, /\d/.test(unit) ? "i" : "");
+  return new RegExp(`(?:\\b(?:[Ff]lat|FLAT|[Uu]nit|UNIT|[Aa]partment|[Aa]pt|[Hh]ouse|[Dd]oor|[Nn]o\\.?|[Nn]umber)[\\s:.#-]*(?:(?:[Nn]o\\.?|[Nn]umber)[\\s:.#-]*)?|#\\s*)${number}(?![A-Za-z0-9])(?!\\s*(?:[Bb][Hh][Kk]|bed|bath|room|balcon|min|km|choice))`, /\d/.test(unit) ? "i" : "");
 }
 
 export function findPrivateDetail(text: string, about: Private): string | null {

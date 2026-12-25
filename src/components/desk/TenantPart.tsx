@@ -7,15 +7,15 @@ import { ExistingTenant, MoveInApproved } from "@/components/desk/MoveIn";
 import { OwnerSaid } from "@/components/desk/OwnerSaid";
 import { leftOf, RecordRent, RentRows } from "@/components/desk/RentRows";
 import { Act, Facts, Field, Fold, Pick, RunForm, Words } from "@/components/kit/ui";
-import { files, paise, saveFiles, text } from "@/components/kit/api";
-import { day, rupees } from "@/components/kit/words";
+import { files, optional, paise, saveFiles, text } from "@/components/kit/api";
+import { day, rupees, today } from "@/components/kit/words";
 
 function Leaving({ t }: { t: Tenancy }) {
   const { act } = useDesk();
   async function moveOut(d: FormData, propertyId: string) {
     const photoIds = await saveFiles("inspection_photo", propertyId, files(d, "photos"));
     await act<{ refundBalancePaise: number }>("move_tenant_out", {
-      tenancyId: t.id, condition: text(d, "condition"), notes: text(d, "notes"), photoIds, keysReturned: d.get("keys") === "on", approvedDeductionsPaise: paise(d, "deductions"),
+      tenancyId: t.id, leftOn: optional(d, "leftOn"), condition: text(d, "condition"), notes: text(d, "notes"), photoIds, keysReturned: d.get("keys") === "on", approvedDeductionsPaise: paise(d, "deductions"),
     }, (r) => `The tenancy is closed. The owner returns ${rupees(r.refundBalancePaise)} of the deposit to the tenant.`);
   }
   return (
@@ -23,7 +23,8 @@ function Leaving({ t }: { t: Tenancy }) {
       {t.status === "active" ? <Fold title="The tenant or owner gave notice"><RunForm button="Record the notice" look="plain" run={(d) => act("tenant_notice", { tenancyId: t.id, reason: text(d, "reason") }, "Notice recorded.")}><Words label="Who gave notice, and the last day" name="reason" required minLength={3} /></RunForm></Fold> : null}
       <Fold title="The tenant is moving out">
         <RunForm button="Close the tenancy" run={(d) => moveOut(d, t.property_id)}>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {t.start_date > today() ? <p className="text-muted">Not moved in yet, so closing this charges no rent.</p> : <Field label="Last day they lived here" name="leftOn" type="date" required min={t.start_date} max={today()} defaultValue={today()} hint="The last month is charged by the day up to this date" />}
             <Pick label="Condition" name="condition" options={CONDITIONS} />
             <Field label="Taken off the deposit, ₹" name="deductions" type="number" min={0} max={Number(t.deposit_received_paise) / 100} step="any" defaultValue={0} hint="Agree this with the owner and tenant first" />
           </div>
@@ -41,6 +42,7 @@ function RenewalPart({ flat, t }: { flat: FlatFile; t: Tenancy }) {
   const { act } = useDesk();
   const r = flat.renewal;
   const terms = r ? `until ${day(r.new_end_date)} at ${rupees(r.new_rent_paise)} a month from ${day(r.starts_on)}` : "";
+  if (t.status === "notice") return <p className="mt-5 border-t border-line py-4 text-muted">Notice has been given, so this agreement is not renewed.</p>;
   if (r?.status === "approved") return <p className="mt-5 border-t border-line py-4">The owner agreed to renew {terms}.</p>;
   return (
     <>
@@ -71,8 +73,9 @@ function Running({ flat, t }: { flat: FlatFile; t: Tenancy }) {
       <RentRows rent={rent} />
       <div className="mt-4">
         <Fold title="Rent reached the owner" open>
-          <RecordRent tenancyId={t.id} rent={rent} monthly={Number(t.monthly_rent_paise)} />
+          <RecordRent tenancyId={t.id} rent={rent} monthly={Number(t.monthly_rent_paise)} starts={t.start_date} />
         </Fold>
+        <Deposits t={t} />
         {depositLeft > 0 ? (
           <Fold title="The deposit reached the owner" open>
             <RunForm button="Record the deposit" run={(d) => act("record_deposit", { tenancyId: t.id, amountPaise: paise(d, "amount"), reference: text(d, "reference") }, "Deposit recorded.")}>
@@ -87,12 +90,38 @@ function Running({ flat, t }: { flat: FlatFile; t: Tenancy }) {
   );
 }
 
+function Deposits({ t }: { t: Tenancy }) {
+  const { act } = useDesk();
+  if (t.deposit_receipts.length === 0) return null;
+  return (
+    <ul className="my-4 divide-y divide-line">
+      {t.deposit_receipts.map((d) => (
+        <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-muted">
+          <span>Deposit {rupees(d.amount_paise)}, reference {d.reference}</span>
+          <Act label="Undo this deposit" sure="Use this for a deposit typed by mistake." run={() => act("undo_deposit", { receiptId: d.id, reason: "Typed by mistake" }, "Deposit undone.")} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Entered by staff as already living there. Nothing counts until the owner confirms. */
+function Unconfirmed({ t }: { t: Tenancy }) {
+  return (
+    <>
+      <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Agreement", `${day(t.start_date)} to ${day(t.end_date)}`], ["Rent", `${rupees(t.monthly_rent_paise)} a month`], ["Deposit", rupees(t.security_deposit_paise)]]} />
+      <p className="my-4">Waiting for the owner to confirm that this tenant lives here.</p>
+      <OwnerSaid target="tenant" id={t.id} />
+    </>
+  );
+}
+
 /** Rent can still arrive after someone has left, and the deposit has to go back. */
 function Past({ flat, t }: { flat: FlatFile; t: PastTenancy }) {
   const owed = flat.rent.filter((r) => r.tenancy_id === t.id && leftOf(r) > 0);
   return (
     <li className="border-t border-line py-5 first:border-t-0 first:pt-0">
-      <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Agreement", `${day(t.start_date)} to ${day(t.end_date)}`], ["Deposit the owner had", rupees(t.deposit_received_paise)], ["Taken off", rupees(t.deposit_deducted_paise)], ["For the owner to return", rupees(t.deposit_to_return_paise)]]} />
+      <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Lived here", `${day(t.start_date)} to ${day(t.end_date)}`], ["Deposit the owner had", rupees(t.deposit_received_paise)], ["Taken off", rupees(t.deposit_deducted_paise)], ["For the owner to return", rupees(t.deposit_to_return_paise)]]} />
       {owed.length ? <div className="mt-5"><h4 className="font-bold">Rent still owed</h4><RentRows rent={owed} /><div className="mt-4"><RecordRent tenancyId={t.id} rent={owed} /></div></div> : null}
     </li>
   );
@@ -103,7 +132,9 @@ export function TenantPart({ flat }: { flat: FlatFile }) {
   const owing = flat.past.some((t) => flat.rent.some((r) => r.tenancy_id === t.id && leftOf(r) > 0));
   return (
     <>
-      {flat.tenancy ? <Running flat={flat} t={flat.tenancy} /> : null}
+      {flat.tenancy?.status === "move_in_pending" ? <Unconfirmed t={flat.tenancy} /> : null}
+      {flat.tenancy && flat.tenancy.status !== "move_in_pending" ? <Running flat={flat} t={flat.tenancy} /> : null}
+      {!flat.tenancy && flat.refused ? <p className="mb-4">The owner did not confirm {flat.refused.tenant_name ?? "the tenant"}.{flat.refused.owner_note ? ` They wrote: ${flat.refused.owner_note}` : ""}</p> : null}
       {!flat.tenancy && accepted ? <MoveInApproved key={accepted.id} flat={flat} applicant={accepted} /> : null}
       {!flat.tenancy && !accepted ? (
         <>

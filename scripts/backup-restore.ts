@@ -48,6 +48,8 @@ const SNAPSHOT_TABLES = [
   "integration_inbox",
   "audit_events",
   "rule_configs",
+  "communications",
+  "notification_deliveries",
 ];
 
 export interface VaultFileBackup {
