@@ -164,7 +164,7 @@ describe("owner, renter and repairer journeys", () => {
 
   it("books, moves and cancels a visit without double booking", async () => {
     const [first, second] = await freeVisitTimes(db, slug);
-    const renter = { listingId, fullName: "Asha Roy", phone: "+91 90000 11111", source: "website_tenant" as const, correlationId };
+    const renter = { listingId, fullName: "Asha Roy", phone: "+91 90000 11111", source: "website_tenant" as const, consentGiven: true, correlationId };
     const { manageToken } = await bookVisit(db, { ...renter, startAt: first });
     await expect(bookVisit(db, { ...renter, startAt: second })).rejects.toThrow("VISIT_ALREADY_BOOKED");
     await expect(bookVisit(db, { ...renter, phone: "+91 90000 22222", startAt: first })).rejects.toThrow("APPOINTMENT_CONFLICT");

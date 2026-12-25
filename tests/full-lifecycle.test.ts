@@ -53,7 +53,7 @@ async function ownerSaysYes(db: DbClient, accountId: string, target: "listing" |
   await recordOwnerAnswer(db, actor, { target, id, decision: "approved", note: "By phone" });
 }
 
-describe("S2-S5 Pilot Fixture End-to-End (T04-T18, T20-T23)", () => {
+describe("one flat from readiness to move-out", () => {
   let db: DbClient;
   let vaultDir: string;
   let vault: LocalVaultAdapter;

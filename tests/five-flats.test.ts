@@ -59,7 +59,7 @@ async function ownerSaysYes(db: DbClient, accountId: string, target: "listing" |
   await recordOwnerAnswer(db, actor, { target, id, decision: "approved", note: "By phone" });
 }
 
-describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => {
+describe("five made-up flats across all roles", () => {
   let db: DbClient;
   let vaultDir: string;
   let vault: LocalVaultAdapter;
@@ -92,7 +92,7 @@ describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => 
     if (vaultDir) fs.rmSync(vaultDir, { recursive: true, force: true });
   });
 
-  it("T08: enforces verification consent, expiry, and restricted evidence access", async () => {
+  it("needs consent for checks, expires them and restricts the papers", async () => {
     const applicantPerson = (
       await db.query<{ id: string }>(
         `INSERT INTO persons (full_name, email) VALUES ('Verify Applicant', 'verify@example.com') RETURNING id`
@@ -139,7 +139,7 @@ describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => 
     expect(row.rows[0].status).toBe("expired");
   });
 
-  it("S6-01 + F43 + F45 + F47 + T24: executes full 5-property synthetic pilot across all roles", async () => {
+  it("runs five flats through offboarding, messages, exports and totals", async () => {
     const { complexId } = await createComplex(db, {
       name: "Joka Greens",
       locality: "Joka",

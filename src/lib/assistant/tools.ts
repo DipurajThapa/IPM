@@ -55,12 +55,12 @@ async function freeTimes(input: unknown, { db }: ToolContext) {
 }
 
 async function book(input: unknown, ctx: ToolContext) {
-  const i = z.object({ slug, date: day, time: z.string().regex(/^\d{2}:\d{2}$/), ...contact }).parse(input);
+  const i = z.object({ slug, date: day, time: z.string().regex(/^\d{2}:\d{2}$/), ...contact, agreed: z.literal(true) }).parse(input);
   if (ctx.outcome.visit) return { booked: false, reason: "One visit was already booked in this message." };
   const flat = await liveFlat(ctx.db, i.slug);
   const booked = await bookVisit(ctx.db, {
     listingId: flat.listing_id, startAt: new Date(`${i.date}T${i.time}:00+05:30`).toISOString(), fullName: i.full_name, phone: i.phone, email: i.email,
-    source: "website_assistant", correlationId: ctx.correlationId,
+    source: "website_assistant", consentGiven: i.agreed, correlationId: ctx.correlationId,
   });
   ctx.outcome.visit = { visit: booked.visit, manageToken: booked.manageToken };
   ctx.outcome.saved = true;
@@ -84,7 +84,7 @@ async function handToPerson(input: unknown, ctx: ToolContext) {
 interface Keep { intent: LeadIntent; fullName: string; phone?: string; email?: string; notes?: string; needs?: RenterNeeds }
 async function keep(ctx: ToolContext, i: Keep) {
   const key = `assistant:${hash([ctx.correlationId, i.phone, i.email, i.intent, i.notes].join("|"))}`;
-  await recordInterest(ctx.db, { ...i, idempotencyKey: key, source: "website_assistant", correlationId: ctx.correlationId });
+  await recordInterest(ctx.db, { ...i, consentGiven: true, idempotencyKey: key, source: "website_assistant", correlationId: ctx.correlationId });
   ctx.outcome.saved = true;
   return { saved: true, next: "A person from Ibhan will call during office hours." };
 }
@@ -122,7 +122,7 @@ export const TOOLS: Anthropic.Tool[] = [
   tool("search_flats", "Flats on the Ibhan site right now. Call it before you say anything about which flats are free, their rent or what they have.", { ...NEEDS, free_by: str("Date they need it by, YYYY-MM-DD") }),
   tool("flat_details", "Everything the site says about one flat.", { slug: str("The flat's slug from search_flats") }, ["slug"]),
   tool("free_visit_times", "Free visit hours for one flat in the next two weeks, by date.", { slug: str("The flat's slug") }, ["slug"]),
-  tool("book_visit", "Books a visit. Call it only after they chose the flat, day and hour and gave a name and a phone or email.", { slug: str("The flat's slug"), date: str("YYYY-MM-DD"), time: str("HH:MM, 24 hour, India"), ...WHO }, ["slug", "date", "time", "full_name"]),
+  tool("book_visit", "Books a visit. Call it only after they chose the flat, day and hour and gave a name and a phone or email.", { slug: str("The flat's slug"), date: str("YYYY-MM-DD"), time: str("HH:MM, 24 hour, India"), ...WHO, agreed: AGREED }, ["slug", "date", "time", "full_name", "agreed"]),
   tool("save_enquiry", "Saves what a renter needs so Ibhan can call when a flat comes up. Needs a name and a phone or email.", { ...WHO, ...NEEDS, notes: str("Anything else they said that helps"), agreed: AGREED }, ["full_name", "agreed"]),
   tool("hand_to_person", "Passes a question to the property manager. Use it for owners who want a flat managed, and for anything you cannot answer from the facts or tools.", { ...WHO, about: { type: "string", enum: ["renter", "owner", "other"] }, question: str("What they want to know or need"), agreed: AGREED }, ["full_name", "about", "question", "agreed"]),
 ];

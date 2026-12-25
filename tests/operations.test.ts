@@ -38,7 +38,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guard", () => {
+describe("day-to-day operations", () => {
   let db: DbClient;
   let adminAccountId: string;
   let vaultDir: string;
@@ -71,7 +71,7 @@ describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guar
     if (vaultDir) fs.rmSync(vaultDir, { recursive: true, force: true });
   });
 
-  it("F11, F12, F28, F30, F38, F39, F42, F50: verifies all remaining P0 workflows and dynamic rules", async () => {
+  it("handles keys, remediation, triage, vendors, reopening, preventive visits, notice and rules", async () => {
     // F50: Configure dynamic SLA rule and verify version increment
     const r1 = await upsertRuleConfig(db, {
       ruleKey: "sla_hours_by_priority",

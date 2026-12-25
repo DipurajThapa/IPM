@@ -16,6 +16,7 @@ const publicSchema = z.object({
   email: z.string().trim().email("Enter a full email address, such as name@example.com.").optional(),
   phone,
   startAt: z.string().datetime(),
+  consentGiven: z.literal(true, { errorMap: () => ({ message: "Tick the box so Ibhan may contact you." }) }),
 });
 const staffSchema = z.object({
   propertyId: z.string().uuid(),

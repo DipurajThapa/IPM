@@ -105,6 +105,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
             propertyId: crypto.randomUUID(),
             startAt: visitAt("10:00"),
             endAt: visitAt("11:00"),
+            consentGiven: true,
           })
         )
       ).status
@@ -285,6 +286,11 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
     expect(pubDetail.status).toBe(200);
 
     // Step 4: Tenant books viewing, applies, admin accepts & activates tenancy
+    const unticked = await postAppointments(
+      jsonReq("http://localhost/api/v1/appointments", "POST", { listingId, fullName: "No Tick", email: "no.tick@example.com", startAt: visitAt("10:00") })
+    );
+    expect(unticked.status).toBe(422);
+
     const appt1 = await postAppointments(
       jsonReq("http://localhost/api/v1/appointments", "POST", {
         listingId,
@@ -292,6 +298,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         email: `arjun.${Date.now()}@example.com`,
         startAt: visitAt("10:00"),
         endAt: visitAt("11:00"),
+        consentGiven: true,
       })
     );
     expect(appt1.status).toBe(201);
@@ -304,6 +311,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         email: "other@example.com",
         startAt: visitAt("10:30"),
         endAt: visitAt("11:30"),
+        consentGiven: true,
       })
     );
     expect(apptConflict.status).toBe(409);

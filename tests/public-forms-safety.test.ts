@@ -20,7 +20,7 @@ afterEach(() => { delete process.env.CLIENT_ADDRESS_HEADER; });
 
 describe("what a stranger can do through the public forms", () => {
   it("cannot replace anything on another person's enquiry", async () => {
-    const base = { source: "website_tenant" as const, fullName: "Real Renter", phone: "+91 90000 88888", correlationId };
+    const base = { source: "website_tenant" as const, fullName: "Real Renter", phone: "+91 90000 88888", consentGiven: true, correlationId };
     const first = await recordInterest(db, { ...base, idempotencyKey: "safety-1", notes: "Ground floor please", needs: { bhk: 2, maxRentInr: 20_000 } });
     const again = { ...base, idempotencyKey: "safety-2", email: "stranger@example.test", needs: { bhk: 3, moveIn: "March" } };
     for (let i = 0; i < 2; i++) expect(await recordInterest(db, again)).toEqual({ leadId: first.leadId, joined: true });
@@ -34,6 +34,15 @@ describe("what a stranger can do through the public forms", () => {
     const next = await recordInterest(db, { ...base, idempotencyKey: "safety-3", notes: "Please call me ".repeat(5) });
     expect(next.joined).toBe(false);
     expect((await held(first.leadId)).notes).toContain("Ground floor please");
+  });
+
+  it("keeps a second name on a shared phone, and records no permission nobody gave", async () => {
+    const who = { source: "website_tenant" as const, phone: "+91 90000 55555", consentGiven: true, correlationId };
+    const ravi = await recordInterest(db, { ...who, fullName: "Ravi Sharma", idempotencyKey: "shared-1" });
+    const meena = await recordInterest(db, { ...who, fullName: "Meena", idempotencyKey: "shared-2" });
+    expect(meena.leadId).not.toBe(ravi.leadId);
+    expect(await recordInterest(db, { ...who, fullName: "ravi", idempotencyKey: "shared-3" })).toEqual({ leadId: ravi.leadId, joined: true });
+    await expect(recordInterest(db, { ...who, fullName: "Ravi", consentGiven: false, idempotencyKey: "shared-4" })).rejects.toThrow("CONSENT_REQUIRED");
   });
 
   it("cannot lock the owner out from elsewhere, and is stopped even when guessing all at once", async () => {

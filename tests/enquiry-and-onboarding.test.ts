@@ -25,7 +25,7 @@ import {
 import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
 import { exportJsonSnapshot, restoreJsonSnapshot } from "../scripts/backup-restore";
 
-describe("S1 Acquisition, CRM Sync, Onboarding & Restore (T01-T04, T19, T25)", () => {
+describe("enquiries, onboarding and restore", () => {
   let db: DbClient;
   let adminAccountId: string;
   let vaultDir: string;
@@ -57,7 +57,7 @@ describe("S1 Acquisition, CRM Sync, Onboarding & Restore (T01-T04, T19, T25)", (
     if (vaultDir) fs.rmSync(vaultDir, { recursive: true, force: true });
   });
 
-  it("T01 & T19: deduplicates enquiry by idempotencyKey, survives CRM outage, retries and syncs without duplicates", async () => {
+  it("saves an enquiry once and reaches the CRM after an outage", async () => {
     const first = await submitEnquiry(db, {
       idempotencyKey: "req-idem-001",
       source: "website_owner",
@@ -108,7 +108,7 @@ describe("S1 Acquisition, CRM Sync, Onboarding & Restore (T01-T04, T19, T25)", (
     expect(zoho.syncedLeads.size).toBe(1);
   });
 
-  it("T02: flags duplicate contact, supports supervised merge, and links person on conversion", async () => {
+  it("flags a repeat contact, lets staff join the two and links the person", async () => {
     const l1 = await submitEnquiry(db, {
       idempotencyKey: "dup-1",
       source: "website_owner",
@@ -151,7 +151,7 @@ describe("S1 Acquisition, CRM Sync, Onboarding & Restore (T01-T04, T19, T25)", (
     expect(conv1.personId).toBe(conv2.personId);
   });
 
-  it("T03 & T04: blocks duplicate unit, blocks unverified/unsigned agreement activation, succeeds when verified", async () => {
+  it("refuses a repeated unit and starts an agreement only after checks", async () => {
     const { complexId } = await createComplex(db, {
       name: "Diamond Residency",
       locality: "Joka",
@@ -270,7 +270,7 @@ describe("S1 Acquisition, CRM Sync, Onboarding & Restore (T01-T04, T19, T25)", (
     expect(propState.rows[0].readiness_status).toBe("inspection_pending");
   });
 
-  it("T25 & D29: enforces audit_events immutability and verifies backup/restore snapshot", async () => {
+  it("cannot change the audit trail, and restores a backup", async () => {
     await expect(db.query(`UPDATE audit_events SET action = 'tampered'`)).rejects.toThrow(
       /append-only/
     );

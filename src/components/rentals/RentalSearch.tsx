@@ -20,7 +20,7 @@ export function RentalSearch({ values = {}, full = false }: { values?: RentalQue
   const more = Boolean(values.complex || values.freeBy || values.sort || has.length);
   return (
     <form action="/rentals">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
+      <div className="grid grid-cols-2 items-end gap-3 sm:gap-4 lg:grid-cols-[1fr_1fr_1fr_auto]">
         <Choice label="Size" name="bhk" value={values.bhk} options={[["", "Any size"], ...[1, 2, 3, 4, 5].map((n): [number, string] => [n, `${n} BHK`])]} />
         <Choice label="Rent up to" name="maxRentInr" value={values.maxRentInr} options={[["", "Any rent"], ...[15000, 20000, 25000, 30000, 40000].map((n): [number, string] => [n, `₹${n.toLocaleString("en-IN")} a month`])]} />
         <Choice label="Furnishing" name="furnishing" value={values.furnishing} options={[["", "Any furnishing"], ["unfurnished", "Unfurnished"], ["semi_furnished", "Semi-furnished"], ["fully_furnished", "Fully furnished"]]} />
