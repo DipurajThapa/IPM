@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
 import { askForOffers, setOffersByStaff, stopOffers } from "@/lib/consent";
 import { pageRoles } from "@/lib/auth";
+import { submitEnquiry } from "@/lib/leads";
+import { eraseContact } from "@/lib/people-records";
 import { queueTurnNotices } from "@/lib/notices";
 import { checkVisitTime } from "@/lib/visit-times";
 import { jsonError } from "@/lib/api-helpers";
@@ -31,6 +33,10 @@ describe("faults found by the workflow test", () => {
     const other = await db.query<{ id: string }>(`SELECT id FROM leads WHERE full_name = 'Someone Else'`);
     const staff = { accountId: crypto.randomUUID(), correlationId: "c" };
     await expect(setOffersByStaff(db, staff, { leadId: other.rows[0].id, wanted: true })).rejects.toThrow("STOPPED_ON_OTHER_ENQUIRY");
+    // Erasing through a record that holds only the phone also removes the call task, which holds only the email.
+    const { leadId } = await submitEnquiry(db, { idempotencyKey: "phone-only", source: "manual", intent: "tenant_enquiry", fullName: who.fullName, phone: who.phone, consentGiven: true, correlationId: "c" });
+    await eraseContact(db, staff, { kind: "enquiry", recordId: leadId });
+    expect((await db.query(`SELECT 1 FROM follow_ups WHERE reason = 'asked_again'`)).rows).toEqual([]);
   });
 
   it("builds every kind of turn message, and keeps the home page after a move-out", async () => {

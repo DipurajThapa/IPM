@@ -52,7 +52,7 @@ async function stoppedBy(db: DbClient, keys: (string | null | undefined)[]): Pro
 async function askAgain(db: DbClient, leadId: string): Promise<void> {
   await db.query(
     `INSERT INTO follow_ups (reason, ref_id, full_name, phone, email) SELECT 'asked_again', id, full_name, CASE WHEN email IS NULL THEN phone END, email FROM leads WHERE id = $1
-     ON CONFLICT (reason, ref_id) DO UPDATE SET done_at = NULL, outcome = NULL, due_on = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`,
+     ON CONFLICT (reason, ref_id) DO UPDATE SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone, email = EXCLUDED.email, done_at = NULL, outcome = NULL, due_on = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`,
     [leadId]
   );
 }

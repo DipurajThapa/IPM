@@ -90,7 +90,7 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
     await tx.query(`UPDATE applications SET contact_note = NULL, owner_summary = NULL WHERE applicant_person_id = ANY($1::uuid[])`, [persons]);
     await tx.query(`UPDATE documents SET deleted_at = NOW(), original_filename = 'erase-pending' WHERE owner_entity_type = 'application' AND owner_entity_id IN (SELECT id FROM applications WHERE applicant_person_id = ANY($1::uuid[]))`, [persons]);
     await tx.query(`UPDATE consent_records SET contact_key = 'erased', action = 'withdrawn', stop_token = NULL WHERE lead_id = ANY($1::uuid[])`, [leads]);
-    await tx.query(`DELETE FROM follow_ups WHERE (LOWER(email) = $1 OR RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $2) AND full_name = $3`, [email, phone, one.full_name]);
+    await tx.query(`DELETE FROM follow_ups WHERE ref_id = ANY($4::uuid[]) OR ((LOWER(email) = $1 OR RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $2) AND full_name = $3)`, [email, phone, one.full_name, leads]);
     for (const id of [...leads, ...persons]) {
       await recordAudit(tx, { actorAccountId: actor.accountId, actorRole: "admin", entityType: "contact", entityId: id, action: "contact.erased", correlationId: actor.correlationId });
     }
