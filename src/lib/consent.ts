@@ -17,6 +17,17 @@ async function record(db: DbClient, row: { key: string; leadId: string; action: 
   );
 }
 
+/**
+ * A no covers every phone and email this enquiry ever said yes with, and the ones on it now.
+ * A form can give an email while the enquiry holds only the phone, so one key is not enough.
+ */
+async function withdrawAll(db: DbClient, row: { leadId: string; wording: string; source: string }): Promise<void> {
+  const lead = (await db.query<{ email: string | null; phone: string | null }>(`SELECT email, phone FROM leads WHERE id = $1`, [row.leadId])).rows[0];
+  const given = await db.query<{ contact_key: string }>(`SELECT DISTINCT contact_key FROM consent_records WHERE lead_id = $1`, [row.leadId]);
+  const keys = new Set([lead?.email?.trim().toLowerCase(), phoneKey(lead?.phone), ...given.rows.map((r) => r.contact_key)]);
+  for (const key of keys) if (key) await record(db, { ...row, key, action: "withdrawn" });
+}
+
 /** Someone ticked the box on a form. Their enquiry is made or added to, and the yes is written down in the words they saw. */
 export async function askForOffers(
   db: DbClient,
@@ -33,15 +44,18 @@ export async function setOffersByStaff(db: DbClient, actor: StaffActor, input: {
   const lead = (await db.query<{ email: string | null; phone: string | null }>(`SELECT email, phone FROM leads WHERE id = $1`, [input.leadId])).rows[0];
   const key = lead && contactKey(lead.email, lead.phone);
   if (!key) throw new Error("NOT_OPEN");
-  await record(db, { key, leadId: input.leadId, action: input.wanted ? "given" : "withdrawn", wording: input.wanted ? "Asked staff to be told about other flats." : "Asked staff to stop.", source: "manual" });
+  if (input.wanted) await record(db, { key, leadId: input.leadId, action: "given", wording: "Asked staff to be told about other flats.", source: "manual" });
+  else await withdrawAll(db, { leadId: input.leadId, wording: "Asked staff to stop.", source: "manual" });
+  // Takes any unsent message off the staff list at once.
+  await queueMatches(db);
   await recordAudit(db, { actorAccountId: actor.accountId, actorRole: "admin", entityType: "lead", entityId: input.leadId, action: input.wanted ? "lead.offers_on" : "lead.offers_off", correlationId: actor.correlationId });
 }
 
-/** The private link in every message. Stops offers to that phone or email. Saying stop twice changes nothing. */
+/** The private link in every message. Stops offers to that enquiry's phone and email. Saying stop twice changes nothing. */
 export async function stopOffers(db: DbClient, token: string): Promise<void> {
-  const row = (await db.query<{ contact_key: string; lead_id: string }>(`SELECT contact_key, lead_id FROM consent_records WHERE stop_token = $1`, [token])).rows[0];
+  const row = (await db.query<{ lead_id: string }>(`SELECT lead_id FROM consent_records WHERE stop_token = $1`, [token])).rows[0];
   if (!row) throw new Error("STOP_LINK_UNKNOWN");
-  await record(db, { key: row.contact_key, leadId: row.lead_id, action: "withdrawn", wording: "Used the stop link.", source: "stop_link" });
+  await withdrawAll(db, { leadId: row.lead_id, wording: "Used the stop link.", source: "stop_link" });
   // Takes any unsent message off the staff list at once.
   await queueMatches(db);
 }
