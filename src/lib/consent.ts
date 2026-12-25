@@ -48,10 +48,10 @@ async function stoppedBy(db: DbClient, keys: (string | null | undefined)[]): Pro
   return res.rows[0]?.lead_id ?? null;
 }
 
-/** Puts them on the staff call list, so a person can hear the yes from them. */
+/** Puts them on the staff call list with only the contact messages go to, so the yes can only come from whoever holds it. */
 async function askAgain(db: DbClient, leadId: string): Promise<void> {
   await db.query(
-    `INSERT INTO follow_ups (reason, ref_id, full_name, phone, email) SELECT 'asked_again', id, full_name, phone, email FROM leads WHERE id = $1
+    `INSERT INTO follow_ups (reason, ref_id, full_name, phone, email) SELECT 'asked_again', id, full_name, CASE WHEN email IS NULL THEN phone END, email FROM leads WHERE id = $1
      ON CONFLICT (reason, ref_id) DO UPDATE SET done_at = NULL, outcome = NULL, due_on = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`,
     [leadId]
   );

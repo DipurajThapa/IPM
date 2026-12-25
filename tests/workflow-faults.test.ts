@@ -26,8 +26,8 @@ describe("faults found by the workflow test", () => {
     await askForOffers(db, { ...who, fullName: "Someone Else", phone: "9800000002" });
     await askForOffers(db, { ...who, fullName: "Someone Else", email: undefined, phone: "9800000002" });
     expect((await db.query(`SELECT 1 FROM consent_records WHERE contact_key = '9800000002'`)).rows).toHaveLength(0);
-    const calls = await db.query<{ phone: string }>(`SELECT phone FROM follow_ups WHERE reason = 'asked_again'`);
-    expect(calls.rows.map((r) => r.phone)).toEqual([who.phone]);
+    const calls = await db.query<{ phone: string | null; email: string }>(`SELECT phone, email FROM follow_ups WHERE reason = 'asked_again'`);
+    expect(calls.rows).toEqual([{ phone: null, email: who.email }]);
     const other = await db.query<{ id: string }>(`SELECT id FROM leads WHERE full_name = 'Someone Else'`);
     const staff = { accountId: crypto.randomUUID(), correlationId: "c" };
     await expect(setOffersByStaff(db, staff, { leadId: other.rows[0].id, wanted: true })).rejects.toThrow("STOPPED_ON_OTHER_ENQUIRY");
