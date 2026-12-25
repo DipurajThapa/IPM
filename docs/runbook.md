@@ -36,7 +36,7 @@ No hosted database has been set up or updated yet.
 
 ## Scheduled work
 
-Run `pnpm worker:outbox` every few minutes. It adds rent due, frees expired holds, queues visit reminders and copies enquiries to the CRM.
+Run `pnpm worker:outbox` every few minutes. It adds rent due, frees expired holds, queues visit reminders, follow-up calls and messages for staff to send, and copies enquiries to the CRM.
 
 ## Backup and restore
 

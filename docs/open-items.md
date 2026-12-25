@@ -1,29 +1,19 @@
 # Open items
 
-From an independent audit on 25 December 2026.
+As of 25 December 2026.
 
 ## Gaps
 
-- No permission for offers about other flats is asked for or stored, and there is no way to opt out.
-- Missed visits, refused or unsuccessful applicants and former tenants get no follow-up.
-- One person can end up as several records.
-- Owners, tenants and repairers are not told when it is their turn.
-- Staff cannot add a phone or walk-in enquiry.
-- Returning a deposit cannot be recorded.
-- A tenant who has moved out can still sign in.
-- "List it again" asks the owner before the visit that publishing requires.
-- The offer form preselects the first complex.
-- Applicants cannot upload papers.
-- Staff cannot correct or erase a person's details.
-- A monthly report can be sent early and cannot be changed.
-- The listing pages lack shortlist, alerts, similar flats and a map, and look plain. New page designs await approval.
+- Nothing sends messages. Staff send each one by hand from "Messages to send".
+- No shortlist or map on the listing pages.
+- Erasing a person removes their details and hides their papers. The stored files stay, and any Zoho record is removed by hand.
+- A monthly report cannot be changed once sent.
 
 ## Decisions for the owner
 
-1. Approve the proposed new look.
-2. Renters or owners first on the home page.
-3. Whether to send people other flats, by which channels, and how long to keep their details.
-4. Which service sends WhatsApp or email.
-5. Management fee, finding fee and tax treatment, confirmed with an accountant.
-6. Data protection wording and retention, confirmed with a lawyer.
-7. Hosting, database and file storage providers.
+1. Approve the new look, including renters first on the home page.
+2. How long to keep people's details.
+3. Which service sends WhatsApp or email.
+4. Management fee, finding fee and tax treatment, confirmed with an accountant.
+5. Data protection and consent wording, confirmed with a lawyer.
+6. Hosting, database and file storage providers.

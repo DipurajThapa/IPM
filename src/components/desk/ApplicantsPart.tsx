@@ -20,6 +20,7 @@ function Person({ a }: { a: Applicant }) {
         <Tag>{a.owner_decision === "approved" && open ? "Owner said yes" : a.owner_decision === "declined" && open ? "Owner said no" : say(a.status)}</Tag>
       </div>
       <p className="mt-1 text-muted">Offers {rupees(a.proposed_rent_paise)} a month from {day(a.proposed_move_in)}{a.status === "accepted" && a.reservation_expires_at ? `. The flat is held until ${moment(a.reservation_expires_at)}` : ""}</p>
+      {a.paper_ids.length ? <p className="mt-2">Their papers: {a.paper_ids.map((id, i) => <a key={id} href={`/api/v1/documents/${id}`} target="_blank" rel="noopener noreferrer" className="mr-3 font-semibold text-pine underline underline-offset-4">paper {i + 1}</a>)}</p> : null}
       {a.contact_note ? <p className="mt-2">{a.contact_note}</p> : null}
       {a.owner_note ? <p className="mt-2">Owner&apos;s note: {a.owner_note}</p> : null}
       {open && !a.sent_to_owner_at ? (

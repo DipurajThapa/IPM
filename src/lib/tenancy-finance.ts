@@ -421,6 +421,10 @@ export async function processTenancyExit(
       [t.id, input.approvedDeductionsPaise, disputed, refundBalancePaise]
     );
 
+    // Their sign-in for this flat ends here, along with any link not yet used.
+    await tx.query(`UPDATE role_grants SET revoked_at = NOW() WHERE role = 'tenant' AND scope_type = 'tenancy' AND scope_id = $1 AND revoked_at IS NULL`, [t.id]);
+    await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE scope_type = 'tenancy' AND scope_id = $1 AND used_at IS NULL AND expires_at > NOW()`, [t.id]);
+
     // T10: Property moves to vacant_not_ready; listing does NOT auto-publish
     await tx.query(
       `UPDATE properties

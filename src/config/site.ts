@@ -17,3 +17,6 @@ export function whatsappLink(message: string): string {
 
 const PRIVATE_PATHS = ["/admin", "/owner", "/tenant", "/vendor", "/account", "/accept-invite"];
 export const isPrivatePath = (path: string) => PRIVATE_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+
+/** The public address of the site, for links inside messages. */
+export const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";

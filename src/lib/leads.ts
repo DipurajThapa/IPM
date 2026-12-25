@@ -40,7 +40,7 @@ export function phoneKey(phone: string | null | undefined): string | null {
 }
 
 /** "Ravi" and "Ravi Sharma" are one person. "Meena" on Ravi's phone is another. */
-function sameName(a: string, b: string): boolean {
+export function sameName(a: string, b: string): boolean {
   const [short, long] = [a, b].map((n) => n.toLowerCase().split(/\s+/).filter(Boolean)).sort((x, y) => x.length - y.length);
   return short.every((word) => long.includes(word));
 }

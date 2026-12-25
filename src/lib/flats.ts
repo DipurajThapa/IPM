@@ -21,7 +21,7 @@ export interface Tenancy { id: string; property_id: string; tenant_name: string 
 /** Someone staff entered as living there, whom the owner did not confirm. */
 export interface RefusedTenant { property_id: string; tenant_name: string | null; owner_note: string | null }
 /** A tenancy that has ended, and what became of its deposit. */
-export interface PastTenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; deposit_received_paise: number; deposit_deducted_paise: number; deposit_disputed_paise: number; deposit_to_return_paise: number; agreement_document_id: string | null }
+export interface PastTenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; deposit_received_paise: number; deposit_deducted_paise: number; deposit_disputed_paise: number; deposit_to_return_paise: number; deposit_returned_on: string | null; agreement_document_id: string | null }
 export interface Renewal { id: string; property_id: string; tenancy_id: string; starts_on: string; new_end_date: string; new_rent_paise: number; status: string; owner_note: string | null }
 export interface Payment { id: string; reference: string; amount_paise: number; received_at: string }
 export interface RentMonth { id: string; property_id: string; tenancy_id: string; period_key: string; due_date: string; amount_paise: number; status: string; paid_paise: number; paid_at: When | null; payments: Payment[] }
@@ -34,6 +34,8 @@ export interface Applicant {
   id: string; property_id: string; applicant_name: string; phone: string | null; email: string | null; proposed_rent_paise: number; proposed_move_in: string; status: string;
   owner_summary: string | null; sent_to_owner_at: When | null; owner_decision: string | null; owner_note: string | null; reservation_expires_at: When | null; contact_note: string | null; version: number;
   asked_deposit_paise: number | null;
+  /** ID and pay papers sent with the application. Staff only. */
+  paper_ids: string[];
 }
 export interface FlatListing {
   id: string; property_id: string; headline: string; description: string; public_slug: string; publication_state: string; monthly_rent_paise: number; security_deposit_paise: number;
@@ -91,7 +93,8 @@ const QUERIES = {
               WHERE t.property_id = ${IN} AND t.status IN ('signed', 'move_in_pending', 'active', 'notice')`,
   past: `SELECT t.id, t.property_id, per.full_name AS tenant_name, t.start_date::text, t.end_date::text, t.agreement_document_id,
            COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise, COALESCE(dep.approved_deductions_paise, 0)::bigint AS deposit_deducted_paise,
-           COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise
+           COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise,
+           (dep.returned_at AT TIME ZONE 'Asia/Kolkata')::date::text AS deposit_returned_on
          FROM tenancies t LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.party_role = 'primary_tenant' LEFT JOIN persons per ON per.id = tp.person_id
          LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
          WHERE t.property_id = ${IN} AND t.status = 'ended' ORDER BY t.updated_at DESC`,
@@ -122,7 +125,8 @@ const QUERIES = {
             LEFT JOIN LATERAL (SELECT * FROM quotes WHERE work_order_id = wo.id ORDER BY revision DESC LIMIT 1) q ON TRUE
             WHERE sr.property_id = ${IN} ORDER BY sr.created_at DESC`,
   applicants: `SELECT a.id, a.property_id, per.full_name AS applicant_name, per.phone, per.email, a.proposed_rent_paise, a.proposed_move_in::text, a.status,
-                 a.owner_summary, a.sent_to_owner_at, a.owner_decision, a.owner_note, a.reservation_expires_at, a.contact_note, a.version, a.asked_deposit_paise
+                 a.owner_summary, a.sent_to_owner_at, a.owner_decision, a.owner_note, a.reservation_expires_at, a.contact_note, a.version, a.asked_deposit_paise,
+                 ARRAY(SELECT d.id::text FROM documents d WHERE d.owner_entity_type = 'application' AND d.owner_entity_id = a.id AND d.deleted_at IS NULL ORDER BY d.created_at) AS paper_ids
                FROM applications a JOIN persons per ON per.id = a.applicant_person_id WHERE a.property_id = ${IN} ORDER BY a.created_at DESC`,
   listings: `SELECT l.id, l.property_id, l.headline, l.description, l.public_slug, l.publication_state, l.monthly_rent_paise, l.security_deposit_paise, l.available_from::text,
                l.sent_to_owner_at, l.owner_decision, l.owner_note, l.amenities, l.version, l.last_verified_at,
@@ -198,6 +202,6 @@ export async function loadOwnerFlats(db: DbClient, session: { accountId: string;
       return { ...f, papers, keys: [], visits: [], tenancy: null, refused: null, past: [], renewal: null, rent: [], repairs: [], applicants: [], listing: null, reports: [] };
     }
     // Applicants appear once staff have met them and written a summary. Their contact details stay with staff.
-    return { ...f, papers, applicants: f.applicants.filter((a) => a.sent_to_owner_at).map((a) => ({ ...a, phone: null, email: null, contact_note: null })), tenancy: f.tenancy && { ...f.tenancy, tenant_phone: null } };
+    return { ...f, papers, applicants: f.applicants.filter((a) => a.sent_to_owner_at).map((a) => ({ ...a, phone: null, email: null, contact_note: null, paper_ids: [] })), tenancy: f.tenancy && { ...f.tenancy, tenant_phone: null } };
   });
 }

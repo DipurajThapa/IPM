@@ -189,7 +189,7 @@ export async function createTenantLink(db: DbClient, actor: StaffActor, tenancyI
     `SELECT per.full_name, COALESCE(a.email, per.email) AS email
      FROM tenancy_parties tp JOIN persons per ON per.id = tp.person_id LEFT JOIN accounts a ON a.person_id = per.id
      JOIN tenancies t ON t.id = tp.tenancy_id
-     WHERE tp.tenancy_id = $1 AND tp.party_role = 'primary_tenant' AND t.status NOT IN ('move_in_pending', 'voided') LIMIT 1`,
+     WHERE tp.tenancy_id = $1 AND tp.party_role = 'primary_tenant' AND t.status NOT IN ('move_in_pending', 'voided', 'ended') LIMIT 1`,
     [tenancyId]
   );
   const tenant = res.rows[0];

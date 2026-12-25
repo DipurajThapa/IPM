@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { requireAdmin } from "@/lib/session-guard";
+import { askForOffers } from "@/lib/consent";
 import { scheduleAppointment } from "@/lib/rentals";
 import { crmIsConnected } from "@/lib/integrations/zoho-crm";
 import { syncNewLeads } from "@/lib/outbox-handlers";
@@ -16,6 +17,7 @@ const publicSchema = z.object({
   email: z.string().trim().email("Enter a full email address, such as name@example.com.").optional(),
   phone,
   startAt: z.string().datetime(),
+  offers: z.boolean().optional(),
   consentGiven: z.literal(true, { errorMap: () => ({ message: "Tick the box so Ibhan may contact you." }) }),
 });
 const staffSchema = z.object({
@@ -56,6 +58,7 @@ export async function POST(req: Request) {
       throw new ApiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Check the form and try again.");
     }
     const booked = await bookVisit(db, { ...parsed.data, source: "website_tenant", correlationId });
+    if (parsed.data.offers) await askForOffers(db, { ...parsed.data, source: "website_tenant", correlationId });
     if (crmIsConnected()) after(() => syncNewLeads(db));
     return NextResponse.json({ ...booked, correlationId }, { status: 201 });
   } catch (err) {

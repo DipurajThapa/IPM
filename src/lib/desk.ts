@@ -1,4 +1,5 @@
 import type { DbClient } from "@/db/client";
+import { dueFollowUps, type FollowUp } from "@/lib/follow-up";
 import { loadFlatFiles, type FlatFile } from "@/lib/flats";
 import { crmIsConnected } from "@/lib/integrations/zoho-crm";
 import { waitingMessages, type WaitingMessage } from "@/lib/messages";
@@ -18,6 +19,7 @@ export interface DeskVendor { id: string; organisation_id: string; name: string;
 
 export interface Desk {
   flats: FlatFile[]; leads: DeskLead[]; visits: DeskVisit[]; messages: WaitingMessage[];
+  followUps: FollowUp[];
   complexes: { id: string; name: string }[]; vendors: DeskVendor[]; crmConnected: boolean;
 }
 
@@ -44,7 +46,7 @@ export async function loadDesk(db: DbClient): Promise<Desk> {
   );
   return {
     flats: await loadFlatFiles(db, ids.rows.map((r) => r.id)),
-    leads: leads.rows, visits: visits.rows, messages: await waitingMessages(db),
+    leads: leads.rows, visits: visits.rows, messages: await waitingMessages(db), followUps: await dueFollowUps(db),
     complexes: complexes.rows, vendors: vendors.rows, crmConnected: crmIsConnected(),
   };
 }

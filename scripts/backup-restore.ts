@@ -17,6 +17,8 @@ const SNAPSHOT_TABLES = [
   "ownerships",
   "management_agreements",
   "leads",
+  "consent_records",
+  "follow_ups",
   "external_mappings",
   "inspections",
   "inspection_items",

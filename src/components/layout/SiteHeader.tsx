@@ -4,11 +4,9 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Menu, Phone, X } from "lucide-react";
-import { SITE } from "@/config/site";
+import { Menu, X } from "lucide-react";
 
 const NAV_LINKS = [
-  { href: "/", label: "Home" },
   { href: "/property-management", label: "Property Management" },
   { href: "/rentals", label: "Rentals" },
   { href: "/blog", label: "Blog" },
@@ -37,7 +35,7 @@ export function SiteHeader() {
         <nav aria-label="Primary" className="hidden items-center gap-5 lg:flex xl:gap-7">
           {NAV_LINKS.map((item) => {
             const active =
-              item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
@@ -54,16 +52,12 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-4 lg:flex">
-          <a href={SITE.phoneHref} className="hidden items-center gap-2 whitespace-nowrap text-[15px] font-semibold xl:flex">
-            <Phone className="h-4 w-4 text-roof" aria-hidden="true" />
-            {SITE.phoneDisplay}
-          </a>
           <Link href="/account" className="text-[15px] font-medium text-muted hover:text-ink">
             Login
           </Link>
           <Link
             href="/#manage-my-flat"
-            className="inline-flex min-h-[46px] items-center whitespace-nowrap rounded-md bg-brass px-5 text-[15px] font-semibold text-ink hover:bg-brass-dark"
+            className="inline-flex min-h-[46px] items-center whitespace-nowrap rounded-md border border-ink/30 px-5 text-[15px] font-semibold hover:border-ink"
           >
             Manage my flat
           </Link>
@@ -82,7 +76,7 @@ export function SiteHeader() {
 
       {open ? (
         <nav aria-label="Mobile" className="flex flex-col border-t border-line bg-white px-4 py-3 lg:hidden">
-          {[...NAV_LINKS, { href: "/contact", label: "Contact" }, { href: "/register", label: "Register" }, { href: "/account", label: "Login" }].map(
+          {[{ href: "/", label: "Home" }, ...NAV_LINKS, { href: "/contact", label: "Contact" }, { href: "/register", label: "Register" }, { href: "/account", label: "Login" }].map(
             (item) => (
               <Link
                 key={item.href}

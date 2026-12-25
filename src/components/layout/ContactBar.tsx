@@ -22,7 +22,7 @@ export function ContactBar() {
       </a>
       <a
         href={whatsappLink(renting ? RENTER_MESSAGE : OWNER_MESSAGE)}
-        className="flex min-h-[48px] grow items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded-md bg-pine text-sm sm:text-[15px] font-semibold text-white"
+        className="flex min-h-[48px] grow items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded-md border border-ink/25 text-sm sm:text-[15px] font-semibold"
       >
         <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> WhatsApp
       </a>
@@ -34,7 +34,7 @@ export function ContactBar() {
       {renting ? null : (
         <Link
           href="/#manage-my-flat"
-          className="flex min-h-[48px] grow items-center justify-center whitespace-nowrap rounded-md bg-brass px-2 text-sm sm:text-[15px] font-semibold text-ink"
+          className="flex min-h-[48px] grow items-center justify-center whitespace-nowrap rounded-md border border-ink/25 px-2 text-sm sm:text-[15px] font-semibold"
         >
           Manage my flat
         </Link>

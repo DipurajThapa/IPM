@@ -3,6 +3,7 @@ import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { hasScopedAccess, resolveSession } from "@/lib/auth";
+import { askForOffers } from "@/lib/consent";
 import { recordInterest, submitEnquiry } from "@/lib/leads";
 import { crmIsConnected } from "@/lib/integrations/zoho-crm";
 import { syncNewLeads } from "@/lib/outbox-handlers";
@@ -21,6 +22,7 @@ const createLeadSchema = z.object({
   propertySummary: z.string().max(500).optional().nullable(),
   notes: z.string().max(1000).optional().nullable(),
   needs: needsSchema.optional(),
+  offers: z.boolean().optional(),
   consentGiven: z.literal(true, { errorMap: () => ({ message: "Tick the box so Ibhan may contact you." }) }),
 });
 
@@ -40,6 +42,7 @@ export async function POST(req: Request) {
     await limitVisitor(db, req, { name: "enquiry", max: 20, minutes: 10 });
     const input = { ...parsed.data, correlationId };
     await (input.intent === "tenant_enquiry" ? recordInterest(db, input) : submitEnquiry(db, input));
+    if (input.offers && input.intent === "tenant_enquiry") await askForOffers(db, input);
     if (crmIsConnected()) after(() => syncNewLeads(db));
 
     // The same answer for a new and a known contact, so nobody can use this form to find out who has written to Ibhan.

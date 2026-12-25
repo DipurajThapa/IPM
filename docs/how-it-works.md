@@ -21,7 +21,8 @@
 7. Staff record the move-in, then rent as it arrives.
 8. Repairs: the tenant reports, staff get a price, the owner approves, the repairer comes.
 9. Staff send a monthly report.
-10. Notice, move-out and deposit settlement. The flat can be listed again.
+10. Notice, move-out and deposit settlement. The tenant's sign-in to the flat ends. Staff record the deposit given back.
+11. After a visit finds the flat ready, it can be listed again.
 
 ## Business rules
 
@@ -39,11 +40,15 @@
 - Every public form needs the person's tick before their details are stored. The assistant asks first.
 - A person who writes again joins their open enquiry, matched by phone or email and by name. A different name on the same phone gets its own enquiry, flagged for staff to check. Each enquiry gets its own CRM record, so one person can never overwrite another there.
 - Nothing a stranger types replaces what is already recorded. New contacts and changed wishes go into the notes.
-- Consent covers the enquiry, visit or application in hand. It does not cover offers about other flats.
+- Consent for an enquiry, visit or application covers only that. Offers about other flats need a second tick, which is never ticked for the person.
+- Each yes and no is kept with its wording and date. Every offer message carries a link that stops them.
+- Missed visits, unsuccessful applicants, former tenants and quiet enquiries appear on Today for a call.
+- Staff can add a phone or walk-in enquiry, and correct or erase a person who has no running tenancy, ownership, open application or sign-in role.
+- Applicants may attach up to three papers. Only staff can open them.
 
 ## Messages
 
-The site writes visit messages (booked, moved, cancelled, follow-up). Staff send them by hand, because no sending service is connected.
+The site writes visit messages, offers of matching flats, and notes telling an owner, tenant or repairer that it is their turn. Staff send them by hand, because no sending service is connected.
 
 ## Assistant
 

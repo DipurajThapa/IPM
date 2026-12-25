@@ -71,6 +71,8 @@ export const DOMAIN_ERRORS: Record<string, [status: number, message: string]> = 
   TENANCY_NOT_ACTIVE: [409, "This tenancy has already ended."],
   TENANT_EMAIL_MISSING: [422, "There is no email for this tenant yet."],
   ZOHO_CREDENTIALS_MISSING_IN_PRODUCTION: [503, "The CRM is not connected yet. Every enquiry is still saved here."],
+  PERSON_STILL_ACTIVE: [409, "This person still owns, rents, applies or signs in. End that first, then erase them."],
+  STOP_LINK_UNKNOWN: [404, "This link is not complete. Call us and we will stop the messages."],
   INVALID_INVITATION: [400, "This link is not valid. Ask Ibhan for a new one."],
   INVITATION_ALREADY_USED: [400, "This link has been used. Sign in, or ask Ibhan for a new one."],
   INVITATION_EXPIRED: [400, "This link has run out. Ask Ibhan for a new one."],

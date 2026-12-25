@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { X } from "lucide-react";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
-import { ListingCard } from "@/components/rentals/ListingCard";
+import { FURNISHING, ListingCard, availability, rupees } from "@/components/rentals/ListingCard";
 import { RentalSearch, type RentalQuery } from "@/components/rentals/RentalSearch";
 import { FaqList } from "@/components/ui/FaqList";
 import { COMPLEXES, RENTER_MESSAGE, SITE, whatsappLink } from "@/config/site";
 import { RENTER_FAQS } from "@/content/faqs";
-import { AMENITY_KEYS } from "@/config/amenities";
+import { AMENITY_KEYS, amenityNames } from "@/config/amenities";
 import { getDb } from "@/db/client";
 import { getPublicListings } from "@/lib/rentals";
 
@@ -38,6 +39,24 @@ function readFilters(q: RentalQuery) {
   };
 }
 
+/** One removable chip for each choice made, linking to the same search without it. */
+function activeFilters(q: RentalQuery): [string, string][] {
+  const f = readFilters(q);
+  const without = (key: keyof RentalQuery) => {
+    const rest = Object.entries(q).filter(([k, v]) => k !== key && v).flatMap(([k, v]) => [v].flat().map((one) => [k, String(one)]));
+    return rest.length ? `/rentals?${new URLSearchParams(rest)}` : "/rentals";
+  };
+  const chips: [string | undefined, keyof RentalQuery][] = [
+    [f.locality, "complex"],
+    [f.bhk ? `${f.bhk} BHK` : undefined, "bhk"],
+    [f.maxRentPaise ? `Up to ${rupees(f.maxRentPaise)}` : undefined, "maxRentInr"],
+    [f.furnishing ? FURNISHING[f.furnishing as keyof typeof FURNISHING] : undefined, "furnishing"],
+    [f.freeBy ? `Free by ${availability(f.freeBy)}` : undefined, "freeBy"],
+    [f.amenities ? amenityNames(f.amenities).join(", ") : undefined, "has"],
+  ];
+  return chips.flatMap(([label, key]): [string, string][] => (label ? [[label, without(key)]] : []));
+}
+
 export default async function RentalsPage({ searchParams }: { searchParams: Promise<RentalQuery> }) {
   const search = await searchParams;
   const filters = readFilters(search);
@@ -48,45 +67,53 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <section className="bg-pine text-white">
-        <div className="mx-auto max-w-[1240px] px-4 pb-4 pt-5 sm:px-6 sm:pb-10 sm:pt-12 lg:pt-16">
-          <h1 className="text-3xl font-bold leading-[1.08] sm:text-4xl lg:text-6xl">Available rentals in Joka</h1>
-          <p className="mt-4 hidden max-w-[56ch] text-lg text-white/80 sm:block">
-            Ibhan has been inside every flat on this page. You see the rent and deposit now, and visit before you pay
-            anything.
-          </p>
-          <div className="mt-4 sm:mt-8"><RentalSearch values={search} full /></div>
+      <section id="filters" className="scroll-mt-24 border-b border-line bg-white">
+        <div className="mx-auto max-w-[1240px] px-4 py-4 sm:px-6">
+          <RentalSearch values={search} full quiet />
         </div>
       </section>
 
-      <section className="mx-auto max-w-[1240px] px-4 py-5 sm:px-6 sm:py-12 lg:py-16">
-        {listings.length > 0 ? (
-          <>
-            <div className="mb-4 flex sm:mb-8 flex-wrap items-baseline justify-between gap-3">
-              <h2 className="text-2xl font-bold">{count}</h2>
-              {filtered ? <Link href="/rentals" className="font-semibold text-pine underline underline-offset-4">Clear the search</Link> : null}
+      <section className="bg-linen">
+        <div className="mx-auto max-w-[1240px] px-4 py-10 sm:px-6 lg:py-14">
+          <h1 className="text-2xl font-semibold">Available rentals in Joka</h1>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-muted">{count}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeFilters(search).map(([label, href]) => (
+                <Link key={label} href={href} aria-label={`Remove ${label}`} className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink/30 bg-white px-4 font-semibold">
+                  {label} <X className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ))}
             </div>
-            <div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-              {listings.map((listing) => <ListingCard key={listing.listing_id} listing={listing} />)}
-            </div>
-          </>
-        ) : (
-          <div className="max-w-[60ch]">
-            <h2 className="text-3xl font-bold">{filtered ? "No flat matches that search" : "No flat is free this week"}</h2>
-            <p className="mt-3 text-lg text-muted">
-              Fill in the form below and we will call you when a flat like that comes to us. You can also{" "}
-              <a href={whatsappLink(RENTER_MESSAGE)} className="font-semibold text-pine underline underline-offset-4">send a WhatsApp</a>{" "}
-              or call <a href={SITE.phoneHref} className="font-semibold text-pine underline underline-offset-4">{SITE.phoneDisplay}</a>.
-              {filtered ? <> <Link href="/rentals" className="font-semibold text-pine underline underline-offset-4">See every flat instead.</Link></> : null}
-            </p>
           </div>
-        )}
+
+          <div className="mt-8 max-w-[900px]">
+            {listings.length > 0 ? (
+              <div className="grid gap-8">
+                {listings.map((listing) => <ListingCard key={listing.listing_id} listing={listing} row />)}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-white p-6 shadow-card">
+                <h2 className="text-xl font-semibold">{filtered ? "No flat matches that search" : "No flat is free this week"}</h2>
+                <p className="mt-2 text-muted">
+                  Ask to be told when one comes in. You can also{" "}
+                  <a href={whatsappLink(RENTER_MESSAGE)} className="font-semibold text-pine underline underline-offset-4">send a WhatsApp</a>{" "}
+                  or call <a href={SITE.phoneHref} className="font-semibold text-pine underline underline-offset-4">{SITE.phoneDisplay}</a>.
+                  {filtered ? <> <Link href="/rentals" className="font-semibold text-pine underline underline-offset-4">See every flat instead.</Link></> : null}
+                </p>
+              </div>
+            )}
+          </div>
+          <p className="mt-10 text-muted">
+            Not seeing it yet? <a href="#tell-us" className="font-semibold text-ink underline underline-offset-4">Tell us what you need</a>
+          </p>
+        </div>
       </section>
 
-      <section id="tell-us" className="scroll-mt-20 bg-leaf">
+      <section id="tell-us" className="scroll-mt-20 border-t border-line bg-white">
         <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:gap-20 lg:py-24">
           <div>
-            <h2 className="text-4xl font-bold leading-[1.1]">Renting through Ibhan</h2>
+            <h2 className="text-2xl font-semibold leading-[1.2]">Renting through Ibhan</h2>
             <div className="mt-8"><FaqList items={RENTER_FAQS} /></div>
           </div>
           <EnquiryForm

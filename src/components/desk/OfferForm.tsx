@@ -13,12 +13,13 @@ const NEW = "new";
 const FURNISHING = (["unfurnished", "semi_furnished", "fully_furnished"] as const).map((k) => [k, say(k)] as const);
 
 /** Where the flat is and what it is. Used for an offer and for a flat added by itself. */
-export function FlatFields() {
+export function FlatFields({ named }: { named?: string | null }) {
   const { desk } = useDesk();
-  const [complex, setComplex] = useState(desk.complexes[0]?.id ?? NEW);
+  const wanted = named?.trim().toLowerCase();
+  const [complex, setComplex] = useState(() => (wanted && desk.complexes.find((c) => c.name.toLowerCase() === wanted)?.id) || (desk.complexes.length ? "" : NEW));
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Pick label="Complex" name="complexId" value={complex} onChange={(e) => setComplex(e.target.value)} options={[...desk.complexes.map((c) => [c.id, c.name] as const), [NEW, "Another complex"]]} />
+      <Pick label="Complex" name="complexId" required value={complex} onChange={(e) => setComplex(e.target.value)} options={[["", named ? `Choose. The owner wrote ${named}` : "Choose the complex"] as const, ...desk.complexes.map((c) => [c.id, c.name] as const), [NEW, "Another complex"]]} />
       {complex === NEW ? (
         <>
           <Field label="Name of the complex" name="newComplex" required minLength={2} />
@@ -73,7 +74,7 @@ export function OfferForm({ lead, flat }: { lead?: DeskLead; flat?: FlatFile }) 
         <Field label="Phone or WhatsApp" name="phone" type="tel" defaultValue={owner?.phone ?? lead?.phone ?? ""} />
       </div>
       {known.field}
-      {flat ? null : <FlatFields />}
+      {flat ? null : <FlatFields named={lead?.locality} />}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Pick label="What Ibhan will do" name="serviceScope" options={["full_management", "leasing_only", "maintenance_only"].map((k) => [k, say(k)])} />
         <Pick label="Visits" name="visitFrequency" defaultValue="monthly" options={["fortnightly", "monthly", "none"].map((k) => [k, say(k)])} />

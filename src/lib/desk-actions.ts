@@ -2,6 +2,9 @@ import { z } from "zod";
 import type { DbClient } from "@/db/client";
 import { calendarDay as day } from "@/lib/dates";
 import * as desk from "@/lib/desk-ops";
+import { closeFollowUp } from "@/lib/follow-up";
+import { setOffersByStaff } from "@/lib/consent";
+import { correctContact, eraseContact } from "@/lib/people-records";
 import { changePhoto, confirmListing, editListing, moveListing, releaseReservation } from "@/lib/listings";
 import { settleMessage } from "@/lib/messages";
 import { recordOwnerAnswer } from "@/lib/owner-decisions";
@@ -93,6 +96,7 @@ export const DESK_ACTIONS = {
   undo_payment: action(z.object({ paymentId: id, reason: note }), (db, a, i) => reversePayment(db, { ...i, ...by(a) })),
   record_deposit: action(z.object({ tenancyId: id, amountPaise: price, reference: z.string().trim().min(3, "Enter the bank reference.").max(80) }), desk.recordDeposit),
   undo_deposit: action(z.object({ receiptId: id, reason: note }), desk.undoDeposit),
+  record_deposit_return: action(z.object({ tenancyId: id, reference: z.string().trim().min(3, "Enter the bank reference.").max(80) }), desk.recordDepositReturn),
   send_report: action(z.object({ propertyId: id, periodKey: month }), desk.sendMonthlyReport),
   fee_paid: action(z.object({ statementId: id, reference: z.string().trim().min(3, "Enter the bank reference.").max(80) }), desk.markFeePaid),
   release_reservation: action(z.object({ applicationId: id }), releaseReservation),
@@ -107,6 +111,13 @@ export const DESK_ACTIONS = {
   move_listing: action(z.object({ listingId: id, move: z.enum(["pause", "withdraw", "reopen"]) }), moveListing),
   confirm_listing: action(z.object({ listingId: id }), confirmListing),
   change_photo: action(z.object({ listingId: id, photoId: id, change: z.enum(["remove", "cover"]) }), changePhoto),
+  correct_contact: action(
+    z.object({ kind: z.enum(["enquiry", "person"]), recordId: id, fullName: z.string().trim().min(2).max(120), email: z.string().trim().email("Enter a full email address.").optional(), phone: z.string().trim().max(20).optional(), bhk: z.number().int().min(1).max(6).optional(), maxRentInr: z.number().int().positive().max(10_000_000).optional() }),
+    correctContact
+  ),
+  erase_contact: action(z.object({ kind: z.enum(["enquiry", "person"]), recordId: id }), eraseContact),
+  set_offers: action(z.object({ leadId: id, wanted: z.boolean() }), setOffersByStaff),
+  close_follow_up: action(z.object({ followUpId: id, outcome: z.enum(["spoke", "no_answer", "not_interested"]) }), closeFollowUp),
   settle_message: action(z.object({ messageId: id, result: z.enum(["delivered", "suppressed"]) }), settleMessage),
 };
 

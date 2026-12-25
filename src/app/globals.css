@@ -31,6 +31,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Inter";
+  src: url("/brand/Ibhan_Brand_Asset_Pack_v1.0/03-type/inter-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ibhan-secondary: #5B7186;
   --surface-canvas: #FFFFFF;
@@ -62,11 +70,6 @@ a[href^="tel:"] {
 h1, h2 {
   letter-spacing: -0.025em;
   text-wrap: balance;
-}
-
-/* The house from the logo: a photo under a green pitched roof. */
-.gable-photo {
-  clip-path: polygon(5% 27%, 50% 5.4%, 95% 27%, 95% 100%, 5% 100%);
 }
 
 @media (prefers-reduced-motion: no-preference) {

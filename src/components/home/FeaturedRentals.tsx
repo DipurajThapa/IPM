@@ -9,7 +9,7 @@ export async function FeaturedRentals() {
 
   if (listings.length === 0) {
     return (
-      <div className="rounded-lg bg-leaf p-7 sm:p-10">
+      <div className="rounded-2xl bg-white p-7 shadow-card sm:p-10">
         <h3 className="text-2xl font-bold">No flat is free this week</h3>
         <p className="mt-2 max-w-[60ch] text-muted">
           Tell us the size, budget and move-in date you want. We will call you when a flat like that comes to us.

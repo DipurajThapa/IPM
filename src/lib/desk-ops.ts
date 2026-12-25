@@ -284,6 +284,20 @@ export async function undoDeposit(db: DbClient, actor: StaffActor, input: { rece
   });
 }
 
+/** The owner gave the rest of the deposit back to the tenant who left. */
+export async function recordDepositReturn(db: DbClient, actor: StaffActor, input: { tenancyId: string; reference: string }): Promise<void> {
+  const res = await db.query<{ amount: string }>(
+    `UPDATE deposit_obligations SET returned_at = NOW(), return_reference = $2, version = version + 1, updated_at = NOW()
+     WHERE tenancy_id = $1 AND returned_at IS NULL AND refunded_paise > 0 RETURNING refunded_paise::text AS amount`,
+    [input.tenancyId, input.reference]
+  );
+  if (!res.rows[0]) throw new Error("NOT_OPEN");
+  await recordAudit(db, {
+    ...by(actor), actorRole: "admin", scopeType: "tenancy", scopeId: input.tenancyId, entityType: "deposit",
+    entityId: input.tenancyId, action: "deposit.returned", metadata: { amountPaise: Number(res.rows[0].amount), reference: input.reference },
+  });
+}
+
 /** Tenants Ibhan found under this agreement whose finding fee has not been on a report yet. */
 async function newlyFoundTenants(tx: DbClient, input: { propertyId: string; periodKey: string }): Promise<string[]> {
   const res = await tx.query<{ id: string }>(

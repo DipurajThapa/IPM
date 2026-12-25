@@ -1,0 +1,47 @@
+import type { DbClient } from "@/db/client";
+import { recordAudit } from "@/lib/audit";
+import { generateOpaqueToken } from "@/lib/auth";
+import { OFFERS_WORDING } from "@/config/consent";
+import { phoneKey, recordInterest, type LeadSource } from "@/lib/leads";
+import { queueMatches } from "@/lib/notices";
+import type { StaffActor } from "@/lib/owner-onboarding";
+import type { RenterNeeds } from "@/lib/renter-needs";
+
+/** The same key the database builds from a lead: the email, or else the last ten digits of the phone. */
+export const contactKey = (email?: string | null, phone?: string | null) => email?.trim().toLowerCase() || phoneKey(phone);
+
+async function record(db: DbClient, row: { key: string; leadId: string; action: "given" | "withdrawn"; wording: string; source: string }): Promise<void> {
+  await db.query(
+    `INSERT INTO consent_records (contact_key, lead_id, purpose, action, wording, source, stop_token) VALUES ($1, $2, 'matching_flats', $3, $4, $5, $6)`,
+    [row.key, row.leadId, row.action, row.wording, row.source, row.action === "given" ? generateOpaqueToken() : null]
+  );
+}
+
+/** Someone ticked the box on a form. Their enquiry is made or added to, and the yes is written down in the words they saw. */
+export async function askForOffers(
+  db: DbClient,
+  input: { fullName: string; email?: string | null; phone?: string | null; needs?: RenterNeeds; source: LeadSource; correlationId: string }
+): Promise<void> {
+  const key = contactKey(input.email, input.phone);
+  if (!key) return;
+  const { leadId } = await recordInterest(db, { ...input, idempotencyKey: `offers:${generateOpaqueToken()}`, consentGiven: true });
+  await record(db, { key, leadId, action: "given", wording: OFFERS_WORDING, source: input.source });
+}
+
+/** Staff heard it on the phone, either way. */
+export async function setOffersByStaff(db: DbClient, actor: StaffActor, input: { leadId: string; wanted: boolean }): Promise<void> {
+  const lead = (await db.query<{ email: string | null; phone: string | null }>(`SELECT email, phone FROM leads WHERE id = $1`, [input.leadId])).rows[0];
+  const key = lead && contactKey(lead.email, lead.phone);
+  if (!key) throw new Error("NOT_OPEN");
+  await record(db, { key, leadId: input.leadId, action: input.wanted ? "given" : "withdrawn", wording: input.wanted ? "Asked staff to be told about other flats." : "Asked staff to stop.", source: "manual" });
+  await recordAudit(db, { actorAccountId: actor.accountId, actorRole: "admin", entityType: "lead", entityId: input.leadId, action: input.wanted ? "lead.offers_on" : "lead.offers_off", correlationId: actor.correlationId });
+}
+
+/** The private link in every message. Stops offers to that phone or email. Saying stop twice changes nothing. */
+export async function stopOffers(db: DbClient, token: string): Promise<void> {
+  const row = (await db.query<{ contact_key: string; lead_id: string }>(`SELECT contact_key, lead_id FROM consent_records WHERE stop_token = $1`, [token])).rows[0];
+  if (!row) throw new Error("STOP_LINK_UNKNOWN");
+  await record(db, { key: row.contact_key, leadId: row.lead_id, action: "withdrawn", wording: "Used the stop link.", source: "stop_link" });
+  // Takes any unsent message off the staff list at once.
+  await queueMatches(db);
+}

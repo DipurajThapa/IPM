@@ -3,10 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ListingForms } from "@/components/rentals/ListingForms";
 import { ListingView } from "@/components/rentals/ListingView";
-import { rupees } from "@/components/rentals/ListingCard";
-import { SITE, whatsappLink } from "@/config/site";
+import { ListingCard, flatWhatsApp, rupees } from "@/components/rentals/ListingCard";
+import { SITE } from "@/config/site";
 import { getDb } from "@/db/client";
-import { getPublicListingBySlug } from "@/lib/rentals";
+import { getPublicListingBySlug, getPublicListings } from "@/lib/rentals";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -28,24 +28,35 @@ export default async function ListingPage({ params }: Props) {
   const listing = await loadListing(params);
   if (!listing) notFound();
 
-  const name = `${listing.bhk} BHK at ${listing.complex_name}`;
+  // Same size first, then whatever else is free.
+  const others = (await getPublicListings(await getDb()))
+    .filter((l) => l.listing_id !== listing.listing_id)
+    .sort((a, b) => Math.abs(a.bhk - listing.bhk) - Math.abs(b.bhk - listing.bhk))
+    .slice(0, 3);
   return (
     <ListingView
       listing={listing}
-      top={<Link href="/rentals" className="inline-flex min-h-[44px] items-center font-semibold text-pine underline underline-offset-4">All flats for rent</Link>}
+      top={
+        <Link href="/rentals" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">All flats for rent</Link>
+      }
       aside={
-        <>
-          <div className="rounded-t-lg bg-pine p-6 text-white sm:px-8">
-            <p className="text-4xl font-bold tracking-tight">
-              {rupees(listing.monthly_rent_paise)} <span className="text-lg font-normal text-white/80">a month</span>
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
-              <a href={whatsappLink(`Hello Ibhan, I am interested in the ${name} (${listing.public_slug}).`)} className="flex min-h-[48px] items-center justify-center rounded-md bg-white font-semibold text-ink">WhatsApp</a>
-              <a href={SITE.phoneHref} className="flex min-h-[48px] items-center justify-center rounded-md border border-white/50 font-semibold">Call</a>
-            </div>
-          </div>
+        <div className="overflow-hidden rounded-2xl bg-white shadow-card">
           <ListingForms listingId={listing.listing_id} slug={listing.public_slug} monthlyRentPaise={Number(listing.monthly_rent_paise)} />
-        </>
+          <p className="border-t border-line px-6 py-5 text-sm text-muted">
+            Or <a href={flatWhatsApp(listing)} className="font-semibold text-ink underline underline-offset-4">ask on WhatsApp</a>{" "}
+            or <a href={SITE.phoneHref} className="font-semibold text-ink underline underline-offset-4">call us</a>.
+          </p>
+        </div>
+      }
+      below={
+        others.length > 0 ? (
+          <section className="mt-20">
+            <h2 className="mb-6 text-xl font-semibold">Flats like this</h2>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {others.map((other) => <ListingCard key={other.listing_id} listing={other} />)}
+            </div>
+          </section>
+        ) : null
       }
     />
   );

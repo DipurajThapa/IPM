@@ -16,7 +16,11 @@ const config: Config = {
         roof: "#536B58",
         pine: "#2F4235",
         brass: { DEFAULT: "#D4943A", dark: "#C0822D" },
+        // The quiet page tint behind white cards.
+        linen: "#F7F7F5",
       },
+      boxShadow: { card: "0 1px 2px rgba(38,41,36,.08)" },
+      fontFamily: { figure: ["Inter", "Plus Jakarta Sans", "sans-serif"] },
     },
   },
   plugins: [],

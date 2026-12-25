@@ -7,9 +7,11 @@ export interface WaitingMessage { id: string; subject: string; body: string; ful
 /** Confirmations, reminders and follow-ups that still have to be sent by hand. */
 export async function waitingMessages(db: DbClient): Promise<WaitingMessage[]> {
   const res = await db.query<WaitingMessage>(
-    `SELECT c.id, c.subject, c.body_preview AS body, l.full_name, l.phone, l.email, c.created_at
-     FROM communications c JOIN notification_deliveries nd ON nd.communication_id = c.id JOIN leads l ON l.id = c.lead_id
-     WHERE nd.status = 'queued' ORDER BY c.created_at LIMIT 100`
+    `SELECT c.id, c.subject, c.body_preview AS body, COALESCE(l.full_name, p.full_name) AS full_name,
+            COALESCE(l.phone, p.phone) AS phone, COALESCE(l.email, p.email) AS email, c.created_at
+     FROM communications c JOIN notification_deliveries nd ON nd.communication_id = c.id
+     LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN persons p ON p.id = c.person_id
+     WHERE nd.status = 'queued' AND (l.id IS NOT NULL OR p.id IS NOT NULL) ORDER BY c.created_at LIMIT 100`
   );
   return res.rows;
 }
