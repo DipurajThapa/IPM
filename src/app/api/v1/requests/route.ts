@@ -56,7 +56,8 @@ export async function GET(req: Request) {
       : await db.query(
           `SELECT sr.id, sr.property_id, sr.tenancy_id, sr.category, sr.description,
                   sr.priority, sr.status, sr.resolution_notes, sr.created_at,
-                  c.name AS complex_name
+                  c.name AS complex_name,
+                  (SELECT w.scheduled_start FROM work_orders w WHERE w.request_id = sr.id AND w.status = 'scheduled' ORDER BY w.created_at DESC LIMIT 1) AS coming_at
            FROM service_requests sr
            JOIN properties p ON p.id = sr.property_id
            JOIN complexes c ON c.id = p.complex_id

@@ -16,7 +16,7 @@ const NEXT = [
   { icon: PhoneCall, title: "1. We call you", text: "To hear about your flat, the rent you hope for and when it is free." },
   { icon: Camera, title: "2. We visit and photograph it", text: "And tell you what to fix before a renter sees it." },
   { icon: ListChecks, title: "3. You approve the listing", text: "Rent, deposit, photos and our fee, agreed before it goes online." },
-  { icon: UserCheck, title: "4. You choose the tenant", text: "We show the flat and send you each applicant's papers." },
+  { icon: UserCheck, title: "4. You choose the tenant", text: "We show the flat, check each applicant's papers and send you a summary." },
 ];
 
 export default function RentOutPage() {

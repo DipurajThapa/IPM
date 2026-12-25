@@ -90,7 +90,16 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
     await tx.query(`UPDATE applications SET contact_note = NULL, owner_summary = NULL WHERE applicant_person_id = ANY($1::uuid[])`, [persons]);
     await tx.query(`UPDATE documents SET deleted_at = NOW(), original_filename = 'erase-pending' WHERE owner_entity_type = 'application' AND owner_entity_id IN (SELECT id FROM applications WHERE applicant_person_id = ANY($1::uuid[]))`, [persons]);
     await tx.query(`UPDATE consent_records SET contact_key = 'erased', action = 'withdrawn', stop_token = NULL WHERE lead_id = ANY($1::uuid[])`, [leads]);
-    await tx.query(`DELETE FROM follow_ups WHERE (LOWER(email) = $1 OR RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $2) AND full_name = $3`, [email, phone, one.full_name]);
+    // Each kind of call task points at its own record: the enquiry, a visit, an application or a tenancy.
+    // Ones pointing elsewhere are matched by contact and name, the same way the records above are.
+    const byContact = (await tx.query<{ id: string; full_name: string }>(`SELECT id, full_name FROM follow_ups WHERE ${same}`, [email, phone])).rows.filter((r) => sameName(r.full_name, one.full_name)).map((r) => r.id);
+    await tx.query(
+      `DELETE FROM follow_ups WHERE id = ANY($3::uuid[]) OR ref_id = ANY($1::uuid[])
+         OR ref_id IN (SELECT id FROM appointments WHERE lead_id = ANY($1::uuid[]))
+         OR ref_id IN (SELECT id FROM applications WHERE applicant_person_id = ANY($2::uuid[]))
+         OR ref_id IN (SELECT tenancy_id FROM tenancy_parties WHERE person_id = ANY($2::uuid[]) AND party_role = 'primary_tenant')`,
+      [leads, persons, byContact]
+    );
     for (const id of [...leads, ...persons]) {
       await recordAudit(tx, { actorAccountId: actor.accountId, actorRole: "admin", entityType: "contact", entityId: id, action: "contact.erased", correlationId: actor.correlationId });
     }

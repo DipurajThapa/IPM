@@ -1,3 +1,4 @@
+import { addPhoto } from "./photo";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
 import { acceptInvitation, createPersonAndInvitation } from "@/lib/auth";
@@ -110,6 +111,7 @@ it("moves in at the deposit the owner was asked about, even if the listing chang
   const { listingId } = await createListingDraft(db, { propertyId: other.id, publicSlug: "block-b", headline: "Two rooms with light", description: "Morning light and a balcony.", monthlyRentPaise: 3_000_000, securityDepositPaise: 5_000_000, availableFrom: day(0), amenities: [], actorAccountId: staff.accountId, correlationId });
   await desk("send_to_owner", { target: "listing", id: listingId });
   await decideAsOwner(db, other.owner, { target: "listing", id: listingId, decision: "approved", version: (await loadOwnerFlats(db, other.owner))[0].listing!.version });
+  await addPhoto(db, listingId);
   await publishListing(db, { listingId, actorAccountId: staff.accountId, correlationId });
   const [startAt] = await freeVisitTimes(db, "block-b");
   await bookVisit(db, { listingId, fullName: "Keen Renter", phone: "+91 90000 33333", source: "website_tenant", consentGiven: true, startAt, correlationId });

@@ -57,6 +57,10 @@ export async function askBasic(chat: ChatMessage[], ctx: ToolContext): Promise<{
   const now = readNeeds([last]);
   ctx.outcome.needs = readNeeds(said);
 
+  // Nothing is saved from the chat text itself: a call back needs the tick box on the form.
+  if (new RegExp(PHONE.source).test(last)) return { reply: "I have not saved your number yet. Fill in the form below, tick the box and Ibhan will call you.", passOn: true };
+  if (/who (owns|is the owner)|owner('s)? (name|number|phone|contact)/i.test(last)) return { reply: "We do not share an owner's details. Ibhan shows the flat and answers for the owner.", passOn: false };
+  if (/(book|arrange|schedule).*visit/i.test(last) && Object.keys(now).length === 0) return { reply: "Open a flat on our Rentals page and pick a free time under Book a visit.", passOn: false };
   const faq = Object.keys(now).length === 0 ? answerTo(last) : undefined;
   if (faq) return { reply: faq.a, passOn: false };
   if (/\b(my|our) (flat|apartment|property|house)|i own|\bowner\b|manage/i.test(last)) {

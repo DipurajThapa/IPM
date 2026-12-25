@@ -26,6 +26,7 @@ const schema = z.discriminatedUnion("action", [
     workOrderId: z.string().uuid(),
     startAt: z.string().datetime().refine((t) => new Date(t).getTime() > Date.now(), "Choose a time that has not passed.").optional(),
     declineReason: z.string().trim().min(3, "Say why, in a few words.").max(300).optional(),
+    done: z.literal(true).optional(),
   }),
   z.object({
     action: z.literal("qa"),
@@ -96,7 +97,7 @@ export async function POST(req: Request) {
 
     if (d.action === "answer") {
       const { db, session } = await requireAnyRole(["vendor_manager"]);
-      if (!d.startAt === !d.declineReason) throw new ApiError(422, "VALIDATION_ERROR", "Choose a time, or say why you cannot come.");
+      if ([d.startAt, d.declineReason, d.done].filter(Boolean).length !== 1) throw new ApiError(422, "VALIDATION_ERROR", "Choose a time, or say why you cannot come.");
       await answerJob(db, { accountId: session.accountId, correlationId }, d);
       return NextResponse.json({ ok: true, correlationId });
     }

@@ -27,7 +27,7 @@ const WORDS: Record<string, string> = {
   owner_management: "Wants a flat managed", rent_out: "Wants to rent out a flat", tenant_enquiry: "Looking for a flat", vendor_empanelment: "Wants repair work", general: "General question",
   website_owner: "Owner form", website_tenant: "Rental pages", website_vendor: "Repairer form", website_contact: "Contact page", website_assistant: "Website assistant", manual: "Added by staff",
   standard: "Can wait a few days", urgent: "Urgent", emergency: "Emergency", active: "Running", notice: "Notice given", pending_signature: "Offer sent",
-  missed_visit: "Missed a visit", not_chosen: "Did not get the flat", moved_out: "Has moved out", quiet_enquiry: "Looking, no contact for a week",
+  missed_visit: "Missed a visit", not_chosen: "Did not get the flat", moved_out: "Has moved out", quiet_enquiry: "Looking, no contact for a week", asked_again: "Stopped messages, then ticked offers again. Confirm using only the contact shown",
   agreement: "Agreement", verification_evidence: "Proof of ownership", invoice: "Bill", statement: "Report", other: "Paper",
 };
 /** Plain words for the short codes in the database. */

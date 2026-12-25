@@ -39,6 +39,7 @@ const MATCHES = `
 export async function queueMatches(db: DbClient): Promise<void> {
   await withdraw(db, `c.template_key = 'flat_match' AND (
     NOT EXISTS (SELECT 1 FROM listing_public_view v WHERE v.listing_id::text = SPLIT_PART(c.idempotency_key, ':', 2))
+    OR NOT EXISTS (SELECT 1 FROM listings li WHERE li.id::text = SPLIT_PART(c.idempotency_key, ':', 2) AND li.available_from::text = SPLIT_PART(c.idempotency_key, ':', 3))
     OR COALESCE((SELECT r.action FROM consent_records r
         WHERE r.contact_key = SPLIT_PART(c.idempotency_key, ':', 4) ORDER BY r.seq DESC LIMIT 1), 'withdrawn') <> 'given'
     OR EXISTS (SELECT 1 FROM leads l WHERE l.id = c.lead_id AND ${stoppedSince(
@@ -64,18 +65,18 @@ const ROW = `p.id AS person_id, p.full_name, a.email`;
 const TURNS = [
   `SELECT ${ROW}, 'offer:' || m.id || ':' || EXTRACT(EPOCH FROM m.sent_at)::bigint AS key, 'Your offer from Ibhan is waiting for your answer.' AS what
    FROM management_agreements m ${to("m.owner_person_id")} WHERE m.status = 'pending_signature' AND m.accepted_at IS NULL AND m.signed_document_id IS NULL AND m.sent_at IS NOT NULL`,
-  `SELECT ${ROW}, 'listing:' || l.id || ':' || EXTRACT(EPOCH FROM l.sent_to_owner_at)::bigint, 'The listing for your flat is waiting for your yes.'
+  `SELECT ${ROW}, 'listing:' || l.id || ':' || EXTRACT(EPOCH FROM l.sent_to_owner_at)::bigint AS key, 'The listing for your flat is waiting for your yes.' AS what
    FROM listings l ${OWNER_OF("l.property_id")} WHERE l.publication_state = 'draft' AND l.sent_to_owner_at IS NOT NULL AND l.owner_decision IS NULL`,
-  `SELECT ${ROW}, 'applicant:' || x.id, 'Someone wants to rent your flat. Please say yes or no.'
+  `SELECT ${ROW}, 'applicant:' || x.id AS key, 'Someone wants to rent your flat. Please say yes or no.' AS what
    FROM applications x ${OWNER_OF("x.property_id")} WHERE x.status = 'under_review' AND x.sent_to_owner_at IS NOT NULL AND x.owner_decision IS NULL`,
-  `SELECT ${ROW}, 'renewal:' || r.id, 'A renewal of the rent agreement is waiting for your answer.'
+  `SELECT ${ROW}, 'renewal:' || r.id AS key, 'A renewal of the rent agreement is waiting for your answer.' AS what
    FROM tenancy_renewals r JOIN tenancies t ON t.id = r.tenancy_id ${OWNER_OF("t.property_id")} WHERE r.status = 'waiting'`,
-  `SELECT ${ROW}, 'quote:' || q.id, 'A repair price is waiting for your approval.'
+  `SELECT ${ROW}, 'quote:' || q.id AS key, 'A repair price is waiting for your approval.' AS what
    FROM quotes q JOIN work_orders w ON w.id = q.work_order_id ${OWNER_OF("w.property_id")} WHERE q.status = 'submitted'`,
-  `SELECT ${ROW}, 'job:' || w.id || ':' || p.id, 'Ibhan has a repair job for you. Please choose a date.'
+  `SELECT ${ROW}, 'job:' || w.id || ':' || p.id AS key, 'Ibhan has a repair job for you. Please choose a date.' AS what
    FROM work_orders w JOIN vendors v ON v.id = w.vendor_id JOIN role_grants rg ON rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id AND rg.revoked_at IS NULL
    JOIN accounts a ON a.id = rg.account_id AND a.status = 'active' JOIN persons p ON p.id = a.person_id WHERE w.status = 'assigned'`,
-  `SELECT ${ROW}, 'rent:' || ch.id, 'Your rent for ' || ch.period_key || ' is not recorded yet.'
+  `SELECT ${ROW}, 'rent:' || ch.id AS key, 'Your rent for ' || ch.period_key || ' is not recorded yet.' AS what
    FROM charges ch JOIN tenancy_parties tp ON tp.tenancy_id = ch.tenancy_id AND tp.party_role = 'primary_tenant' ${to("tp.person_id")}
    WHERE ch.category = 'rent' AND ch.status IN ('due', 'partial', 'overdue') AND ch.due_date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date`,
 ];

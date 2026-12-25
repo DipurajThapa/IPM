@@ -39,6 +39,7 @@ function RepairItem({ r }: { r: Repair }) {
       </div>
       <p className="mt-1 text-muted">Reported {day(r.created_at)}{r.vendor_name ? `. ${r.vendor_name}` : ""}{r.quote_paise ? `, ${rupees(r.quote_paise)}` : ""}{r.quote_status ? `, ${{ submitted: "waiting for the owner", approved: "owner said yes", rejected: "owner said no" }[r.quote_status] ?? r.quote_status}` : ""}{!over && r.work_start ? `. Coming ${moment(r.work_start)}` : ""}</p>
       {r.work_status === "declined" && r.work_note ? <p className="mt-2">The repairer cannot come: {r.work_note}</p> : null}
+      {r.work_status === "qa_pending" ? <p className="mt-2">The repairer says the work is finished. Check it, then record the bill.</p> : null}
       {r.owner_note ? <p className="mt-2">Owner&apos;s note: {r.owner_note}</p> : null}
       {r.resolution_notes ? <p className="mt-2">{r.resolution_notes}</p> : null}
       {over ? null : (

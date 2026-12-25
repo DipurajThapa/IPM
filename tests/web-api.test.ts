@@ -1,3 +1,4 @@
+import { addPhoto } from "./photo";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -188,7 +189,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         ownerEntityId: propertyId,
         originalFilename: "signed-pma.pdf",
         mimeType: "application/pdf",
-        contentBase64: Buffer.from("Signed PMA HTTP").toString("base64"),
+        contentBase64: Buffer.from("%PDF Signed PMA HTTP").toString("base64"),
       })
     );
     expect(docRes.status).toBe(201);
@@ -270,6 +271,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
       expect((await desk({ action: "owner_answer", target, id, decision: "approved", note: "By phone, test" })).status).toBe(200);
     };
     await ownerSaysYes("listing", listingId);
+    await addPhoto(db, listingId);
 
     await postAdminListings(
       jsonReq("http://localhost/api/v1/admin/listings", "POST", {
@@ -288,7 +290,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
 
     // Step 4: Tenant books viewing, applies, admin accepts & activates tenancy
     const unticked = await postAppointments(
-      jsonReq("http://localhost/api/v1/appointments", "POST", { listingId, fullName: "No Tick", email: "no.tick@example.com", startAt: visitAt("10:00") })
+      jsonReq("http://localhost/api/v1/appointments", "POST", { listingId, fullName: "No Tick", email: "no.tick@example.com", startAt: visitAt("10:30") })
     );
     expect(unticked.status).toBe(422);
 
@@ -297,7 +299,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         listingId,
         fullName: "Arjun Bose",
         email: `arjun.${Date.now()}@example.com`,
-        startAt: visitAt("10:00"),
+        startAt: visitAt("10:30"),
         endAt: visitAt("11:00"),
         consentGiven: true,
       })
@@ -349,7 +351,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
         ownerEntityId: propertyId,
         originalFilename: "ভাড়া চুক্তি.pdf",
         mimeType: "application/pdf",
-        contentBase64: Buffer.from("Signed rent agreement").toString("base64"),
+        contentBase64: Buffer.from("%PDF Signed rent agreement").toString("base64"),
       })
     );
     const { documentId: rentDocId } = await rentPaper.json();
@@ -445,7 +447,7 @@ describe("HTTP API End-to-End Cross-Role Acceptance Scenario", () => {
             ownerEntityId: propertyId,
             originalFilename: "hack.png",
             mimeType: "image/png",
-            contentBase64: Buffer.from("fake").toString("base64"),
+            contentBase64: Buffer.from("\x89PNG fake", "latin1").toString("base64"),
             accessPolicy: "public_approved",
           })
         )

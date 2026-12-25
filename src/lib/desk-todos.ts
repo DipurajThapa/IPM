@@ -49,6 +49,7 @@ function repairTodos(f: FlatFile): Todo[] {
     if (r.work_status === "declined") return [{ text: `The repairer cannot come. Choose another: ${what}`, part: "repairs" }];
     if (!r.quote_id || r.quote_status === "rejected") return [{ text: `Get a price: ${what}`, part: "repairs" }];
     if (r.quote_status === "submitted") return [{ text: `Waiting for the owner to approve the price: ${what}`, part: "repairs", waiting: true }];
+    if (r.work_status === "qa_pending") return [{ text: `The repairer says it is done. Check and record the bill: ${what}`, part: "repairs" }];
     return [{ text: `Get it done and record the bill: ${what}`, part: "repairs" }];
   });
 }

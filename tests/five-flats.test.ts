@@ -1,3 +1,4 @@
+import { addPhoto } from "./photo";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -55,6 +56,7 @@ import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
 /** The owner reads it and says yes, as staff write it down. */
 async function ownerSaysYes(db: DbClient, accountId: string, target: "listing" | "application", id: string) {
   const actor = { accountId, correlationId: "owner-yes" };
+  if (target === "listing") await addPhoto(db, id);
   await sendToOwner(db, actor, { target, id, summary: "Papers checked." });
   await recordOwnerAnswer(db, actor, { target, id, decision: "approved", note: "By phone" });
 }

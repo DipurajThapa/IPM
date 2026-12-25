@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSession } from "@/lib/session-guard";
 import { hasScopedAccess } from "@/lib/auth";
-import { createVaultAdapterFromEnv, uploadPrivateDocument } from "@/lib/vault";
+import { createVaultAdapterFromEnv, uploadPrivateDocument, isWhatItSays } from "@/lib/vault";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const uploadSchema = z.object({
@@ -63,6 +63,7 @@ export async function POST(req: Request) {
     }
 
     const bytes = Buffer.from(parsed.data.contentBase64, "base64");
+    if (!isWhatItSays(parsed.data.mimeType, bytes)) throw new Error("NOT_THAT_FILE");
     const vault = createVaultAdapterFromEnv();
     const res = await uploadPrivateDocument(db, vault, {
       classification: parsed.data.classification,

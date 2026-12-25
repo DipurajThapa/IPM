@@ -7,7 +7,7 @@ import { BUTTON, LINK } from "@/components/kit/look";
 import { pagesFor } from "@/config/my-pages";
 import { SITE, whatsappLink } from "@/config/site";
 import { getDb } from "@/db/client";
-import { resolveSession } from "@/lib/auth";
+import { pageRoles, resolveSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Login", robots: { index: false } };
 
@@ -42,12 +42,7 @@ export default async function AccountPage() {
       </div>
     );
   }
-  const grants = await db.query<{ role: string }>(
-    `SELECT DISTINCT role FROM role_grants WHERE account_id = $1 AND revoked_at IS NULL AND effective_from <= NOW()
-       AND (effective_until IS NULL OR effective_until > NOW())`,
-    [session.accountId]
-  );
-  const pages = pagesFor(grants.rows.map((g) => g.role));
+  const pages = pagesFor(await pageRoles(db, session.accountId, session.personId));
   return (
     <div className="mx-auto max-w-[1000px] px-4 py-14 sm:px-6 lg:py-20">
       <h1 className="text-4xl font-bold">Hello, {session.fullName}</h1>
