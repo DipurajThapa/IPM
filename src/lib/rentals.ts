@@ -56,35 +56,32 @@ export async function addInspectionItem(
   return { itemId: res.rows[0].id };
 }
 
+/** Only a readiness visit with no defect makes a flat ready. Any visit that finds something dangerous takes that away. */
 export async function completeInspectionAndAssessReadiness(
   db: DbClient,
   input: { inspectionId: string; actorAccountId: string; correlationId: string }
-): Promise<{ readinessStatus: "ready" | "remediation_required" }> {
+): Promise<{ readinessStatus: string }> {
   return db.transaction(async (tx) => {
-    const inspRes = await tx.query<{ id: string; property_id: string }>(
-      `UPDATE inspections SET status = 'completed', completed_at = NOW(), updated_at = NOW()
-       WHERE id = $1 RETURNING id, property_id`,
+    const inspRes = await tx.query<{ property_id: string; inspection_type: string; defects: boolean; urgent: boolean }>(
+      `UPDATE inspections i SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE i.id = $1
+       RETURNING i.property_id, i.inspection_type,
+         EXISTS (SELECT 1 FROM inspection_items it WHERE it.inspection_id = i.id AND it.condition_rating IN ('defect', 'urgent_defect')) AS defects,
+         EXISTS (SELECT 1 FROM inspection_items it WHERE it.inspection_id = i.id AND it.condition_rating = 'urgent_defect') AS urgent`,
       [input.inspectionId]
     );
     const insp = inspRes.rows[0];
     if (!insp) throw new Error("INSPECTION_NOT_FOUND");
+    const forReadiness = insp.inspection_type === "readiness";
+    const found = insp.urgent || (forReadiness && insp.defects) ? "remediation_required" : forReadiness ? "ready" : null;
 
-    const urgentRes = await tx.query<{ cnt: string }>(
-      `SELECT COUNT(*)::text AS cnt FROM inspection_items
-       WHERE inspection_id = $1 AND condition_rating = 'urgent_defect'`,
-      [input.inspectionId]
-    );
-    const hasUrgent = Number(urgentRes.rows[0].cnt) > 0;
-    const readinessStatus = hasUrgent ? "remediation_required" : "ready";
-
-    await tx.query(
+    const flat = await tx.query<{ readiness_status: string }>(
       `UPDATE properties
-       SET readiness_status = $2::text,
+       SET readiness_status = COALESCE($2::text, readiness_status),
            occupancy_status = CASE WHEN $2::text = 'ready' AND occupancy_status IN ('unverified', 'vacant_not_ready') THEN 'ready' ELSE occupancy_status END,
            version = version + 1,
            updated_at = NOW()
-       WHERE id = $1`,
-      [insp.property_id, readinessStatus]
+       WHERE id = $1 RETURNING readiness_status`,
+      [insp.property_id, found]
     );
 
     await recordAudit(tx, {
@@ -93,11 +90,11 @@ export async function completeInspectionAndAssessReadiness(
       scopeId: insp.property_id,
       entityType: "property",
       entityId: insp.property_id,
-      action: `property.readiness_${readinessStatus}`,
+      action: found ? `property.readiness_${found}` : "property.visited",
       correlationId: input.correlationId,
     });
 
-    return { readinessStatus };
+    return { readinessStatus: flat.rows[0].readiness_status };
   });
 }
 
@@ -147,19 +144,11 @@ export async function createListingDraft(
   });
 }
 
-/**
- * The owner decides on the listing and the tenant. An owner who was asked must have said yes,
- * and an owner who took up a written offer must always be asked.
- */
-async function requireOwnerYes(tx: DbClient, asked: { property_id: string; sent_to_owner_at: string | null; owner_decision: string | null }): Promise<void> {
+/** The owner decides on every listing and every tenant. */
+function requireOwnerYes(asked: { sent_to_owner_at: string | null; owner_decision: string | null }): void {
   if (asked.owner_decision === "approved") return;
   if (asked.owner_decision === "declined") throw new Error("OWNER_DECLINED");
-  if (asked.sent_to_owner_at) throw new Error("OWNER_HAS_NOT_ANSWERED");
-  const offer = await tx.query(
-    `SELECT 1 FROM management_agreements WHERE property_id = $1 AND status = 'active' AND sent_at IS NOT NULL LIMIT 1`,
-    [asked.property_id]
-  );
-  if (offer.rows[0]) throw new Error("OWNER_APPROVAL_REQUIRED");
+  throw new Error(asked.sent_to_owner_at ? "OWNER_HAS_NOT_ANSWERED" : "OWNER_APPROVAL_REQUIRED");
 }
 
 export async function publishListing(
@@ -178,7 +167,7 @@ export async function publishListing(
     }>(
       `SELECT l.id, l.property_id, l.publication_state, l.sent_to_owner_at, l.owner_decision, p.readiness_status, p.occupancy_status
        FROM listings l JOIN properties p ON p.id = l.property_id
-       WHERE l.id = $1 LIMIT 1`,
+       WHERE l.id = $1 FOR UPDATE OF l`,
       [input.listingId]
     );
     const row = lRes.rows[0];
@@ -187,7 +176,9 @@ export async function publishListing(
     if (row.readiness_status !== "ready" || row.occupancy_status !== "ready") {
       throw new Error("PROPERTY_NOT_READY_FOR_PUBLICATION");
     }
-    await requireOwnerYes(tx, row);
+    const managed = await tx.query(`SELECT 1 FROM management_agreements WHERE property_id = $1 AND status = 'active' LIMIT 1`, [row.property_id]);
+    if (!managed.rows[0]) throw new Error("NOT_MANAGED_YET");
+    requireOwnerYes(row);
     const live = await tx.query(
       `SELECT 1 FROM listings WHERE property_id = $1 AND id <> $2 AND publication_state IN ('published', 'reserved') LIMIT 1`,
       [row.property_id, row.id]
@@ -373,6 +364,8 @@ export async function submitApplication(
     applicantPersonId: string;
     proposedRentPaise: number;
     proposedMoveIn: string;
+    /** Name or phone that differ from what is saved for this email. */
+    contactNote?: string | null;
     consentGiven: boolean;
     correlationId: string;
   }
@@ -395,14 +388,15 @@ export async function submitApplication(
 
     const res = await tx.query<{ id: string }>(
       `INSERT INTO applications (
-        listing_id, property_id, applicant_person_id, proposed_rent_paise, proposed_move_in, consent_given
-      ) VALUES ($1, $2, $3, $4, $5::date, TRUE) RETURNING id`,
+        listing_id, property_id, applicant_person_id, proposed_rent_paise, proposed_move_in, consent_given, contact_note
+      ) VALUES ($1, $2, $3, $4, $5::date, TRUE, $6) RETURNING id`,
       [
         input.listingId,
         listing.property_id,
         input.applicantPersonId,
         input.proposedRentPaise,
         input.proposedMoveIn,
+        input.contactNote ?? null,
       ]
     );
 
@@ -418,6 +412,15 @@ export async function submitApplication(
   });
 }
 
+/** One applicant or tenant at a time. Two staff accepting at once wait for each other here. */
+async function requireFlatFree(tx: DbClient, propertyId: string): Promise<void> {
+  await tx.query(`SELECT id FROM properties WHERE id = $1 FOR UPDATE`, [propertyId]);
+  const held = await tx.query(`SELECT 1 FROM applications WHERE property_id = $1 AND status = 'accepted' LIMIT 1`, [propertyId]);
+  if (held.rows[0]) throw new Error("RESERVATION_CONFLICT");
+  const tenant = await tx.query(`SELECT 1 FROM tenancies WHERE property_id = $1 AND status IN ('signed', 'move_in_pending', 'active', 'notice') LIMIT 1`, [propertyId]);
+  if (tenant.rows[0]) throw new Error("OVERLAPPING_TENANCY_CONFLICT");
+}
+
 export async function acceptApplicationAndReserve(
   db: DbClient,
   input: {
@@ -430,34 +433,25 @@ export async function acceptApplicationAndReserve(
   const hours = input.reservationHours ?? 72;
   await db.transaction(async (tx) => {
     const appRes = await tx.query<{ id: string; property_id: string; listing_id: string; status: string; sent_to_owner_at: string | null; owner_decision: string | null }>(
-      `SELECT id, property_id, listing_id, status, sent_to_owner_at, owner_decision FROM applications WHERE id = $1 LIMIT 1`,
+      `SELECT id, property_id, listing_id, status, sent_to_owner_at, owner_decision FROM applications WHERE id = $1 FOR UPDATE`,
       [input.applicationId]
     );
     const app = appRes.rows[0];
     if (!app) throw new Error("APPLICATION_NOT_FOUND");
-    if (["rejected", "withdrawn", "expired"].includes(app.status)) {
-      throw new Error("APPLICATION_NOT_ELIGIBLE");
-    }
-    await requireOwnerYes(tx, app);
+    if (!["submitted", "under_review", "verification_pending"].includes(app.status)) throw new Error("APPLICATION_NOT_ELIGIBLE");
+    await requireFlatFree(tx, app.property_id);
+    requireOwnerYes(app);
 
-    try {
-      await tx.query(
-        `UPDATE applications
-         SET status = 'accepted',
-             reservation_expires_at = NOW() + ($2 || ' hours')::interval,
-             decided_by = $3,
-             version = version + 1,
-             updated_at = NOW()
-         WHERE id = $1`,
-        [app.id, String(hours), input.decidedByAccountId]
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("idx_one_active_reservation_per_property") || msg.includes("duplicate key")) {
-        throw new Error("RESERVATION_CONFLICT");
-      }
-      throw err;
-    }
+    await tx.query(
+      `UPDATE applications
+       SET status = 'accepted',
+           reservation_expires_at = NOW() + ($2 || ' hours')::interval,
+           decided_by = $3,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [app.id, String(hours), input.decidedByAccountId]
+    );
 
     await tx.query(
       `UPDATE listings
@@ -609,13 +603,16 @@ export async function resolveRemediationAndReady(
       throw new Error("OPEN_REMEDIATION_REQUESTS_EXIST");
     }
 
-    const latestInsp = await tx.query<{ id: string }>(
-      `SELECT id FROM inspections WHERE property_id = $1 AND status = 'completed' ORDER BY completed_at DESC LIMIT 1`,
+    const latestInsp = await tx.query<{ defects: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM inspections later JOIN inspection_items it ON it.inspection_id = later.id
+         WHERE later.property_id = i.property_id AND later.status = 'completed' AND later.completed_at >= i.completed_at
+           AND (it.condition_rating = 'urgent_defect' OR (later.id = i.id AND it.condition_rating = 'defect'))) AS defects
+       FROM inspections i WHERE i.property_id = $1 AND i.status = 'completed' AND i.inspection_type = 'readiness' ORDER BY i.completed_at DESC LIMIT 1`,
       [input.propertyId]
     );
-    if (!latestInsp.rows[0]) {
-      throw new Error("COMPLETED_INSPECTION_REQUIRED");
-    }
+    if (!latestInsp.rows[0]) throw new Error("COMPLETED_INSPECTION_REQUIRED");
+    if (latestInsp.rows[0].defects) throw new Error("PROPERTY_NOT_READY_FOR_PUBLICATION");
 
     await tx.query(
       `UPDATE properties

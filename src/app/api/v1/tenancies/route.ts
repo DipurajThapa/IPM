@@ -4,13 +4,14 @@ import { requireAdmin, requireSession } from "@/lib/session-guard";
 import { hasScopedAccess } from "@/lib/auth";
 import {
   activateTenancy,
-  generateRentCharge,
   processTenancyExit,
   recordAndReconcilePayment,
   recordTenancyNotice,
-  renewTenancy,
   reversePayment,
 } from "@/lib/tenancy-finance";
+import { calendarDay } from "@/lib/dates";
+import { OWNED_FLATS } from "@/lib/owner-decisions";
+import { chargeRent, CURRENT_RENT, proposeRenewal } from "@/lib/rent";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const actionSchema = z.discriminatedUnion("action", [
@@ -21,18 +22,15 @@ const actionSchema = z.discriminatedUnion("action", [
     primaryTenantPersonId: z.string().uuid(),
     agreementDocumentId: z.string().uuid(),
     moveInInspectionId: z.string().uuid(),
-    startDate: z.string().min(8),
-    endDate: z.string().min(8),
+    startDate: calendarDay,
+    endDate: calendarDay,
     monthlyRentPaise: z.number().int().positive(),
     securityDepositPaise: z.number().int().nonnegative(),
   }),
   z.object({
     action: z.literal("charge"),
     tenancyId: z.string().uuid(),
-    propertyId: z.string().uuid(),
-    periodKey: z.string().min(4),
-    dueDate: z.string().min(8),
-    amountPaise: z.number().int().positive(),
+    periodKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   }),
   z.object({
     action: z.literal("pay"),
@@ -45,7 +43,6 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("reverse"),
     paymentId: z.string().uuid(),
-    propertyId: z.string().uuid(),
     reason: z.string().min(2),
   }),
   z.object({
@@ -56,7 +53,7 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("renew"),
     tenancyId: z.string().uuid(),
-    newEndDate: z.string().min(8),
+    newEndDate: calendarDay,
     newMonthlyRentPaise: z.number().int().positive(),
   }),
   z.object({
@@ -86,16 +83,19 @@ export async function GET(req: Request) {
            ORDER BY t.created_at DESC LIMIT 100`
         )
       : await db.query(
-          `SELECT t.id, t.property_id, t.start_date::text AS start_date, t.end_date::text AS end_date, t.monthly_rent_paise,
-                  t.security_deposit_paise, t.status, c.name AS complex_name, c.locality
+          `SELECT DISTINCT t.id, t.property_id, t.start_date::text AS start_date, t.end_date::text AS end_date, ${CURRENT_RENT}::bigint AS monthly_rent_paise,
+                  t.security_deposit_paise, t.status, c.name AS complex_name, c.locality, t.created_at, t.agreement_document_id,
+                  EXISTS (SELECT 1 FROM tenancy_parties me WHERE me.tenancy_id = t.id AND me.person_id = $2) AS lives_here,
+                  COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise, COALESCE(dep.approved_deductions_paise, 0)::bigint AS deposit_deducted_paise,
+                  COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise
            FROM tenancies t
            JOIN properties p ON p.id = t.property_id
            JOIN complexes c ON c.id = p.complex_id
+           LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
-           LEFT JOIN ownerships o ON o.property_id = t.property_id AND o.verification_status = 'verified'
-           WHERE tp.person_id = $1 OR o.person_id = $1
+           WHERE tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}
            ORDER BY t.created_at DESC`,
-          [session.personId]
+          [session.accountId, session.personId]
         );
 
     const charges = isAdmin
@@ -105,10 +105,9 @@ export async function GET(req: Request) {
            FROM charges ch
            JOIN tenancies t ON t.id = ch.tenancy_id
            LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id
-           LEFT JOIN ownerships o ON o.property_id = t.property_id AND o.verification_status = 'verified'
-           WHERE tp.person_id = $1 OR o.person_id = $1
+           WHERE tp.person_id = $2 OR t.property_id IN ${OWNED_FLATS}
            ORDER BY due_date DESC`,
-          [session.personId]
+          [session.accountId, session.personId]
         );
 
     return NextResponse.json({
@@ -141,7 +140,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ...res, correlationId }, { status: 201 });
     }
     if (d.action === "charge") {
-      const res = await generateRentCharge(db, {
+      const res = await chargeRent(db, {
         ...d,
         actorAccountId: session.accountId,
         correlationId,
@@ -173,12 +172,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, correlationId });
     }
     if (d.action === "renew") {
-      await renewTenancy(db, {
+      const res = await proposeRenewal(db, {
         ...d,
         actorAccountId: session.accountId,
         correlationId,
       });
-      return NextResponse.json({ ok: true, correlationId });
+      return NextResponse.json({ ...res, correlationId });
     }
 
     const res = await processTenancyExit(db, {

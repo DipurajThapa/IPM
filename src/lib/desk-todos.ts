@@ -23,11 +23,11 @@ function listingTodo(f: FlatFile, now: number): Todo | null {
   if (f.tenancy || f.agreement?.service_scope === "maintenance_only") return null;
   if (f.readiness_status !== "ready") return { text: "Visit the flat and record that it is ready", part: "visits" };
   const l = f.listing;
-  if (!l || l.publication_state === "withdrawn") return { text: "Write the listing", part: "listing" };
+  if (!l || ["withdrawn", "let"].includes(l.publication_state)) return { text: "Write the listing", part: "listing" };
   if (l.publication_state === "published") return older(l.last_verified_at, RECHECK_LISTING_DAYS, now) ? { text: "Check the flat is still free at this rent", part: "listing" } : null;
   if (l.publication_state === "reserved") return { text: "Move the accepted tenant in", part: "tenant" };
   if (l.owner_decision === "declined") return { text: "The owner said no to the listing. Change it and send it again", part: "listing" };
-  if (f.agreement?.sent_at && l.owner_decision !== "approved") {
+  if (l.owner_decision !== "approved") {
     return l.sent_to_owner_at ? { text: "Waiting for the owner to approve the listing", part: "listing", waiting: true } : { text: "Send the listing to the owner", part: "listing" };
   }
   return { text: "Publish the listing", part: "listing" };
@@ -69,6 +69,8 @@ export function flatTodos(f: FlatFile, now = Date.now()): Todo[] {
     if (r.due_date < today && Number(r.paid_paise) < Number(r.amount_paise)) todos.push({ text: `Rent for ${r.period_key} is late. Call the tenant`, part: "tenant" });
   }
   if (f.tenancy && Number(f.tenancy.deposit_received_paise) < Number(f.tenancy.security_deposit_paise)) todos.push({ text: "Record the deposit once the owner has it", part: "tenant" });
+  if (f.renewal?.status === "waiting") todos.push({ text: "Waiting for the owner to answer on the renewal", part: "tenant", waiting: true });
+  if (f.renewal?.status === "declined") todos.push({ text: "The owner said no to the renewal. Talk to them and the tenant", part: "tenant" });
   const gap = f.agreement?.status === "active" ? VISIT_GAP_DAYS[f.agreement.visit_frequency] : undefined;
   if (gap && f.readiness_status === "ready" && older(f.visits[0]?.completed_at, gap, now)) todos.push({ text: "The regular visit is due", part: "visits" });
   return todos;

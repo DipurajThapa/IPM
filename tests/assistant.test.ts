@@ -40,6 +40,8 @@ beforeAll(async () => {
     const { propertyId } = await createPropertyDraft(db, { complexId, privateUnitRef: `Z-${slug}`, bhk, actorAccountId, correlationId });
     await db.query(`UPDATE properties SET readiness_status = 'ready', occupancy_status = 'ready' WHERE id = $1`, [propertyId]);
     const { listingId } = await createListingDraft(db, { propertyId, publicSlug: slug, headline: "Airy home", description: "Morning light and a balcony.", monthlyRentPaise: rent, securityDepositPaise: rent * 2, availableFrom: "2026-01-01", actorAccountId, correlationId });
+    await db.query(`INSERT INTO management_agreements (property_id, owner_person_id, service_scope, fee_type, fee_value, status, effective_from) SELECT $1, person_id, 'full_management', 'percentage', 8, 'active', NOW() FROM accounts WHERE id = $2`, [propertyId, actorAccountId]);
+    await db.query(`UPDATE listings SET sent_to_owner_at = NOW(), owner_decision = 'approved' WHERE id = $1`, [listingId]);
     if (live) await publishListing(db, { listingId, actorAccountId, correlationId });
   }
 });

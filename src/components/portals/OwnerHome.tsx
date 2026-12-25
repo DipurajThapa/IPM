@@ -2,17 +2,18 @@
 
 import type { FlatFile, RentMonth, Report } from "@/lib/flats";
 import { OwnerDecisions } from "@/components/portals/OwnerDecisions";
+import { DepositFacts } from "@/components/portals/DepositFacts";
 import { ReportProblem } from "@/components/portals/ReportProblem";
 import { files, saveFiles, useLoad } from "@/components/kit/api";
 import { LINK } from "@/components/kit/look";
 import { Facts, Field, Fold, PageState, Part, PhotoRow, RunForm, Tag } from "@/components/kit/ui";
-import { day, fee, moment, month, rupees, say, today } from "@/components/kit/words";
+import { day, fee, moment, month, rupees, say, today, visits } from "@/components/kit/words";
 import { SITE } from "@/config/site";
 
 function status(f: FlatFile): string {
   if (f.agreement?.status !== "active") return "Starting with Ibhan";
   if (f.tenancy) return `Rented to ${f.tenancy.tenant_name ?? "a tenant"} until ${day(f.tenancy.end_date)}`;
-  if (f.listing?.publication_state === "published") return `Listed at ${rupees(f.listing.monthly_rent_paise)} a month. ${f.listing.visits_booked} visits booked, ${f.listing.visits_done} done`;
+  if (f.listing?.publication_state === "published") return `Listed at ${rupees(f.listing.monthly_rent_paise)} a month. ${visits(f.listing.visits_booked, f.listing.visits_done)}`;
   if (f.listing?.publication_state === "reserved") return "Held for the tenant you approved";
   return f.agreement.service_scope === "maintenance_only" ? "Being looked after" : "Getting ready to list";
 }
@@ -72,6 +73,7 @@ function Rent({ rent }: { rent: RentMonth[] }) {
   );
 }
 
+const paid = (r: Report) => r.status === "settled";
 function Reports({ reports }: { reports: Report[] }) {
   if (reports.length === 0) return <p className="text-muted">Your first report comes after the first full month.</p>;
   return (
@@ -79,7 +81,7 @@ function Reports({ reports }: { reports: Report[] }) {
       {reports.map((r) => (
         <li key={r.id} className="py-4">
           <p className="mb-2 text-lg font-semibold">{month(r.period_key)}</p>
-          <Facts rows={[["Rent paid to you", rupees(r.gross_rent_collected_paise)], ["Repairs you approved", rupees(r.approved_expenses_paise)], ["Ibhan's fee", `${rupees(r.management_fee_paise)}${Number(r.management_fee_paise) ? (r.status === "paid" ? ", paid" : ", to pay") : ""}`], ["Left after repairs and fee", rupees(r.net_payable_paise)]]} />
+          <Facts rows={[["Rent paid to you", rupees(r.gross_rent_collected_paise)], ["Repairs you approved", rupees(r.approved_expenses_paise)], ["Ibhan's fee", `${rupees(r.management_fee_paise)}${Number(r.management_fee_paise) ? (paid(r) ? ", paid" : ", to pay") : ""}`], ...(Number(r.placement_fee_paise) ? [["Fee for finding your tenant", `${rupees(r.placement_fee_paise)}${paid(r) ? ", paid" : ", to pay"}`] as const] : []), ["Left after repairs and fee", rupees(r.net_payable_paise)]]} />
         </li>
       ))}
     </ul>
@@ -99,6 +101,7 @@ function RepairNote({ r }: { r: FlatFile["repairs"][number] }) {
 
 function Flat({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
   const running = f.agreement?.status === "active";
+  const rentPapers = new Set([f.tenancy, ...f.past].map((t) => t?.agreement_document_id));
   return (
     <article className="mt-8 border-t-4 border-roof pt-6">
       <h2 className="text-3xl font-bold">{[f.unit, f.complex_name].filter(Boolean).join(", ")}</h2>
@@ -109,7 +112,9 @@ function Flat({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
         <>
           <Part title="Rent">
             <Rent rent={f.rent} />
+            {f.renewal?.status === "approved" ? <p className="mt-4">You agreed to renew until {day(f.renewal.new_end_date)}, at {rupees(f.renewal.new_rent_paise)} a month from {day(f.renewal.starts_on)}.</p> : null}
             {f.tenancy ? <p className="mt-4 text-muted">Deposit with you: {rupees(f.tenancy.deposit_received_paise)} of {rupees(f.tenancy.security_deposit_paise)}.</p> : null}
+            {f.past[0] && Number(f.past[0].deposit_received_paise) ? <div className="mt-6"><h3 className="mb-3 text-lg font-bold">Deposit of {f.past[0].tenant_name ?? "your last tenant"}, who has left</h3><DepositFacts t={f.past[0]} back="For you to return" /></div> : null}
           </Part>
           <Part title="Visits to your flat">
             {f.visits.length === 0 ? <p className="text-muted">Photos and a note appear here after each visit.</p> : (
@@ -126,7 +131,7 @@ function Flat({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
       <Part title="Agreement, keys and papers">
         {f.agreement ? <Facts rows={[["Service", say(f.agreement.service_scope)], ["Fee", fee(f.agreement)], ["Fee for finding a tenant", rupees(f.agreement.placement_fee_paise)], ["Regular visits", say(f.agreement.visit_frequency)]]} /> : null}
         {f.keys.length ? <ul className="mt-5 space-y-1">{f.keys.map((k) => <li key={k.id}><span className="font-semibold">{k.label}</span> with {k.custody_holder ?? "nobody named"} since {day(k.updated_at)}</li>)}</ul> : null}
-        {f.papers.length ? <ul className="mt-5 space-y-1">{f.papers.map((p) => <li key={p.id}><a href={`/api/v1/documents/${p.id}`} target="_blank" rel="noopener noreferrer" className={LINK}>{say(p.classification)}: {p.original_filename}</a>, {day(p.created_at)}</li>)}</ul> : null}
+        {f.papers.length ? <ul className="mt-5 space-y-1">{f.papers.map((p) => <li key={p.id}><a href={`/api/v1/documents/${p.id}`} target="_blank" rel="noopener noreferrer" className={LINK}>{rentPapers.has(p.id) ? "Rent agreement" : say(p.classification)}: {p.original_filename}</a>, {day(p.created_at)}</li>)}</ul> : null}
       </Part>
     </article>
   );

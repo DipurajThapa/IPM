@@ -16,13 +16,14 @@ export async function createServiceRequest(
   }
 ): Promise<{ requestId: string }> {
   if (input.tenancyId) {
-    const tCheck = await db.query<{ property_id: string }>(
-      `SELECT property_id FROM tenancies WHERE id = $1 LIMIT 1`,
+    const tCheck = await db.query<{ property_id: string; status: string }>(
+      `SELECT property_id, status FROM tenancies WHERE id = $1 LIMIT 1`,
       [input.tenancyId]
     );
     if (!tCheck.rows[0] || tCheck.rows[0].property_id !== input.propertyId) {
       throw new Error("FORBIDDEN");
     }
+    if (!["active", "notice"].includes(tCheck.rows[0].status)) throw new Error("TENANCY_NOT_ACTIVE");
   }
 
   const isAdmin = await hasScopedAccess(db, input.requesterAccountId, ["admin"]);
@@ -467,6 +468,8 @@ export async function generateOwnerStatement(
     managementFeePercent: number;
     /** Set when the agreement has a fixed monthly fee. It replaces the percentage. */
     fixedFeePaise?: number;
+    /** For finding a tenant who moved in since the last report. */
+    placementFeePaise?: number;
     actorAccountId: string;
     correlationId: string;
   }
@@ -474,15 +477,16 @@ export async function generateOwnerStatement(
   return db.transaction(async (tx) => {
     const { rent: grossRent, expenses } = await unreportedTotals(tx, input.propertyId, input.periodKey);
     const fee = input.fixedFeePaise ?? Math.round((grossRent * input.managementFeePercent) / 100);
-    const netPayablePaise = grossRent - expenses - fee;
+    const placementFee = input.placementFeePaise ?? 0;
+    const netPayablePaise = grossRent - expenses - fee - placementFee;
 
     const stRes = await tx.query<{ id: string }>(
       `INSERT INTO owner_statements (
         property_id, owner_person_id, period_key, gross_rent_collected_paise,
-        approved_expenses_paise, management_fee_paise, net_payable_paise, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'approved')
+        approved_expenses_paise, management_fee_paise, net_payable_paise, placement_fee_paise, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'approved')
       RETURNING id`,
-      [input.propertyId, input.ownerPersonId, input.periodKey, grossRent, expenses, fee, netPayablePaise]
+      [input.propertyId, input.ownerPersonId, input.periodKey, grossRent, expenses, fee, netPayablePaise, placementFee]
     );
 
     await recordAudit(tx, {

@@ -1,6 +1,7 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { createPersonAndInvitation } from "@/lib/auth";
+import { savePerson, type PersonDetails } from "@/lib/people";
 import { addOwnershipRecord, createComplex, createPropertyDraft } from "@/lib/properties";
 
 const INVITE_HOURS = 7 * 24;
@@ -10,11 +11,8 @@ export interface StaffActor {
   correlationId: string;
 }
 
-export interface OfferInput {
+export interface OfferInput extends PersonDetails {
   leadId?: string;
-  fullName: string;
-  email: string;
-  phone?: string;
   propertyId?: string;
   flat?: {
     complexId?: string;
@@ -83,8 +81,9 @@ async function giveAccess(
   tx: DbClient,
   actor: StaffActor,
   propertyId: string,
-  owner: { fullName: string; email: string; phone?: string }
+  owner: PersonDetails
 ): Promise<{ personId: string; inviteToken: string | null }> {
+  await savePerson(tx, actor, owner);
   const known = await tx.query<{ id: string; person_id: string }>(
     `SELECT id, person_id FROM accounts WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`,
     [owner.email]
@@ -124,7 +123,7 @@ export async function prepareOwnerOffer(
     const running = await tx.query(`SELECT 1 FROM management_agreements WHERE property_id = $1 AND status = 'active' LIMIT 1`, [propertyId]);
     if (running.rows[0]) throw new Error("FLAT_ALREADY_MANAGED");
 
-    const invite = await giveAccess(tx, actor, propertyId, { fullName: input.fullName, email: input.email.trim(), phone: input.phone });
+    const invite = await giveAccess(tx, actor, propertyId, { fullName: input.fullName, email: input.email.trim(), phone: input.phone, savedDetails: input.savedDetails });
     await linkOwner(tx, actor, propertyId, invite.personId);
 
     // A new offer replaces any earlier one that was not started.

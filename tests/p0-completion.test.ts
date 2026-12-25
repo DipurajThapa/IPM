@@ -16,7 +16,6 @@ import {
 import {
   activateTenancy,
   recordTenancyNotice,
-  renewTenancy,
 } from "@/lib/tenancy-finance";
 import {
   closeServiceRequest,
@@ -30,6 +29,8 @@ import {
   reopenServiceRequest,
   triageServiceRequest,
 } from "@/lib/service-ops";
+import { recordOwnerAnswer } from "@/lib/owner-decisions";
+import { chargeRent, proposeRenewal } from "@/lib/rent";
 import { upsertRuleConfig } from "@/lib/rules";
 import { createZohoAdapterFromEnv, LiveZohoCrmAdapter } from "@/lib/integrations/zoho-crm";
 import { createVaultAdapterFromEnv, LocalVaultAdapter, S3StorageAdapter, uploadPrivateDocument } from "@/lib/vault";
@@ -261,6 +262,10 @@ describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guar
       uploadedByAccountId: adminAccountId,
       correlationId: "p0-doc-1",
     });
+    await db.query(
+      `INSERT INTO management_agreements (property_id, owner_person_id, service_scope, fee_type, fee_value, status, effective_from) VALUES ($1, $2, 'full_management', 'percentage', 8, 'active', '2026-06-01')`,
+      [propertyId, tPerson]
+    );
     const { tenancyId } = await activateTenancy(db, {
       propertyId,
       primaryTenantPersonId: tPerson,
@@ -279,19 +284,24 @@ describe("P0 Completion: F11, F12, F28, F30, F38, F39, F42, F50 & Live Zoho Guar
       actorAccountId: adminAccountId,
       correlationId: "p0-ten-2",
     });
-    await renewTenancy(db, {
+    const { renewalId } = await proposeRenewal(db, {
       tenancyId,
       newEndDate: "2027-12-31",
       newMonthlyRentPaise: 1950000,
       actorAccountId: adminAccountId,
       correlationId: "p0-ten-3",
     });
-    const tenRow = await db.query<{ status: string; monthly_rent_paise: string }>(
-      `SELECT status, monthly_rent_paise::text FROM tenancies WHERE id = $1`,
-      [tenancyId]
-    );
-    expect(tenRow.rows[0].status).toBe("active");
-    expect(Number(tenRow.rows[0].monthly_rent_paise)).toBe(1950000);
+    const tenancyNow = async () =>
+      (await db.query<{ status: string; end: string; rent: string }>(`SELECT status, end_date::text AS end, monthly_rent_paise::text AS rent FROM tenancies WHERE id = $1`, [tenancyId])).rows[0];
+    expect(await tenancyNow()).toEqual({ status: "notice", end: "2026-12-31", rent: "1800000" });
+    await recordOwnerAnswer(db, { accountId: adminAccountId, correlationId: "p0-ten-4" }, { target: "renewal", id: renewalId, decision: "approved", note: "By phone" });
+    expect(await tenancyNow()).toEqual({ status: "active", end: "2027-12-31", rent: "1800000" });
+    const months = [];
+    for (const periodKey of ["2026-12", "2027-01"]) {
+      const { chargeId } = await chargeRent(db, { tenancyId, periodKey, actorAccountId: adminAccountId, correlationId: "p0-ten-5" });
+      months.push((await db.query<{ amount: string }>(`SELECT amount_paise::text AS amount FROM charges WHERE id = $1`, [chargeId])).rows[0].amount);
+    }
+    expect(months).toEqual(["1800000", "1950000"]);
 
     // Live Zoho CRM adapter credential guard
     expect(

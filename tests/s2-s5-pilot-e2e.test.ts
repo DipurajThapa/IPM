@@ -42,7 +42,16 @@ import {
   submitAndDecideQuote,
   submitCompletionAndQa,
 } from "@/lib/service-ops";
+import { sendToOwner } from "@/lib/desk-ops";
+import { recordOwnerAnswer } from "@/lib/owner-decisions";
 import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
+
+/** The owner reads it and says yes, as staff write it down. */
+async function ownerSaysYes(db: DbClient, accountId: string, target: "listing" | "application", id: string) {
+  const actor = { accountId, correlationId: "owner-yes" };
+  await sendToOwner(db, actor, { target, id, summary: "Papers checked." });
+  await recordOwnerAnswer(db, actor, { target, id, decision: "approved", note: "By phone" });
+}
 
 describe("S2-S5 Pilot Fixture End-to-End (T04-T18, T20-T23)", () => {
   let db: DbClient;
@@ -214,6 +223,8 @@ describe("S2-S5 Pilot Fixture End-to-End (T04-T18, T20-T23)", () => {
     });
     expect(assess2.readinessStatus).toBe("ready");
 
+    await expect(publishListing(db, { listingId, actorAccountId: adminAccountId, correlationId: "p-list-3" })).rejects.toThrow("OWNER_APPROVAL_REQUIRED");
+    await ownerSaysYes(db, adminAccountId, "listing", listingId);
     await publishListing(db, { listingId, actorAccountId: adminAccountId, correlationId: "p-list-3" });
     const pubRows = await getPublicListings(db, { locality: "Joka", bhk: 3 });
     expect(pubRows.length).toBe(1);
@@ -270,6 +281,7 @@ describe("S2-S5 Pilot Fixture End-to-End (T04-T18, T20-T23)", () => {
       correlationId: "p-app-2",
     });
 
+    await ownerSaysYes(db, adminAccountId, "application", app1Id);
     await acceptApplicationAndReserve(db, {
       applicationId: app1Id,
       decidedByAccountId: adminAccountId,
@@ -389,7 +401,6 @@ describe("S2-S5 Pilot Fixture End-to-End (T04-T18, T20-T23)", () => {
     // Reversal test + immutable ledger trigger
     await reversePayment(db, {
       paymentId: pay2.paymentId,
-      propertyId,
       reason: "Bounced cheque",
       actorAccountId: adminAccountId,
       correlationId: "p-rev-1",

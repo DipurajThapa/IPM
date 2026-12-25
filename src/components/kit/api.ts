@@ -11,11 +11,14 @@ export async function call<T>(url: string, body?: unknown): Promise<T> {
     throw new Error(DROPPED);
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error?.message ?? "That did not work. Try again, or call us.");
+  if (!res.ok) throw Object.assign(new Error(data?.error?.message ?? "That did not work. Try again, or call us."), { code: data?.error?.code });
   return data as T;
 }
 
 export const messageOf = (err: unknown) => (err instanceof Error ? err.message : "That did not work. Try again.");
+
+/** The short name of a refusal, for the few a form can help with. */
+export const codeOf = (err: unknown) => (err instanceof Error && "code" in err ? err.code : undefined);
 
 export function useLoad<T>(url: string) {
   const [data, setData] = useState<T | null>(null);

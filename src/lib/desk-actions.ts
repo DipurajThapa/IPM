@@ -1,23 +1,24 @@
 import { z } from "zod";
 import type { DbClient } from "@/db/client";
+import { calendarDay as day } from "@/lib/dates";
 import * as desk from "@/lib/desk-ops";
 import { changePhoto, confirmListing, editListing, moveListing, releaseReservation } from "@/lib/listings";
 import { settleMessage } from "@/lib/messages";
 import { recordOwnerAnswer } from "@/lib/owner-decisions";
 import { attachSignedAgreement, createOwnerLink, createTenantLink, prepareOwnerOffer, type StaffActor } from "@/lib/owner-onboarding";
 import { activateManagementAgreement, addPropertyAsset, offboardOwnerManagement, updateKeyCustody, verifyOwnership } from "@/lib/properties";
-import { recordTenancyNotice, renewTenancy } from "@/lib/tenancy-finance";
+import { proposeRenewal } from "@/lib/rent";
+import { recordTenancyNotice, reversePayment } from "@/lib/tenancy-finance";
 import { AMENITY_KEYS } from "@/config/amenities";
 
 const id = z.string().uuid();
 const paise = z.number().int().nonnegative().max(10_000_000_000);
 const price = paise.refine((n) => n > 0, "Enter an amount above zero.");
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date.");
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a month.");
 const note = z.string().trim().min(3, "Write a short note.").max(1000);
 const furnishing = z.enum(["unfurnished", "semi_furnished", "fully_furnished"]);
 const photoIds = z.array(id).max(60).default([]);
-const person = { fullName: z.string().trim().min(2).max(120), email: z.string().trim().email("Enter a full email address."), phone: z.string().trim().max(20).optional() };
+const person = { fullName: z.string().trim().min(2).max(120), email: z.string().trim().email("Enter a full email address."), phone: z.string().trim().max(20).optional(), savedDetails: z.enum(["keep", "replace"]).optional() };
 
 const action = <S extends z.ZodTypeAny>(schema: S, run: (db: DbClient, actor: StaffActor, input: z.output<S>) => Promise<unknown>) => ({ schema, run });
 const by = (a: StaffActor) => ({ actorAccountId: a.accountId, correlationId: a.correlationId });
@@ -41,10 +42,11 @@ export const DESK_ACTIONS = {
       serviceScope: z.enum(["full_management", "leasing_only", "maintenance_only"]),
       visitFrequency: z.enum(["fortnightly", "monthly", "none"]),
       feeType: z.enum(["percentage", "fixed_paise"]),
-      feeValue: paise,
+      feeValue: z.number().nonnegative().max(10_000_000_000),
       placementFeePaise: paise,
       notes: z.string().max(2000).optional(),
-    }).refine((o) => o.feeType !== "percentage" || o.feeValue <= 100, "A percentage fee cannot be above 100."),
+    }).refine((o) => o.feeType !== "percentage" || o.feeValue <= 100, "A percentage fee cannot be above 100.")
+      .refine((o) => (o.feeType === "percentage" ? Number(o.feeValue.toFixed(2)) === o.feeValue : Number.isInteger(o.feeValue)), "Use at most two decimals in the fee."),
     prepareOwnerOffer
   ),
   owner_link: action(z.object({ propertyId: id }), (db, a, i) => createOwnerLink(db, a, i.propertyId)),
@@ -59,7 +61,7 @@ export const DESK_ACTIONS = {
   move_keys: action(z.object({ assetId: id, propertyId: id, custodyHolder: z.string().trim().min(2).max(80) }), (db, a, i) => updateKeyCustody(db, { ...i, ...by(a) })),
   send_to_owner: action(z.object({ target: z.enum(["listing", "application"]), id, summary: z.string().trim().max(1000).optional() }), desk.sendToOwner),
   owner_answer: action(
-    z.object({ target: z.enum(["quote", "application", "listing"]), id, decision: z.enum(["approved", "declined"]), note }),
+    z.object({ target: z.enum(["quote", "application", "listing", "renewal"]), id, decision: z.enum(["approved", "declined"]), note, version: z.number().int().optional() }),
     recordOwnerAnswer
   ),
   price_repair: action(
@@ -79,7 +81,7 @@ export const DESK_ACTIONS = {
     desk.moveTenantIn
   ),
   tenant_notice: action(z.object({ tenancyId: id, reason: note }), (db, a, i) => recordTenancyNotice(db, { ...i, ...by(a) })),
-  renew_tenancy: action(z.object({ tenancyId: id, newEndDate: day, newMonthlyRentPaise: price }), (db, a, i) => renewTenancy(db, { ...i, ...by(a) })),
+  propose_renewal: action(z.object({ tenancyId: id, newEndDate: day, newMonthlyRentPaise: price }), (db, a, i) => proposeRenewal(db, { ...i, ...by(a) })),
   move_tenant_out: action(
     z.object({ tenancyId: id, condition: z.enum(["good", "fair", "defect", "urgent_defect"]), notes: note, photoIds, keysReturned: z.literal(true), approvedDeductionsPaise: paise }),
     desk.moveTenantOut
@@ -88,6 +90,7 @@ export const DESK_ACTIONS = {
     z.object({ tenancyId: id, periodKey: month, amountPaise: price.optional(), reference: z.string().trim().min(3).max(80).optional(), receivedOn: day.optional() }),
     desk.recordRent
   ),
+  undo_payment: action(z.object({ paymentId: id, reason: note }), (db, a, i) => reversePayment(db, { ...i, ...by(a) })),
   record_deposit: action(z.object({ tenancyId: id, amountPaise: price, reference: z.string().trim().min(3, "Enter the bank reference.").max(80) }), desk.recordDeposit),
   send_report: action(z.object({ propertyId: id, periodKey: month }), desk.sendMonthlyReport),
   fee_paid: action(z.object({ statementId: id, reference: z.string().trim().min(3, "Enter the bank reference.").max(80) }), desk.markFeePaid),

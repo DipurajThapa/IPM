@@ -15,9 +15,18 @@ function unitPattern(unit: string): RegExp | null {
   return new RegExp(`(?<![a-z0-9])${parts.map(escape).join("[\\s/-]*")}(?![a-z0-9])`, "i");
 }
 
+/** "Flat 12", "flat no. A" or "#7" gives this unit away however short its number is. "Flat 2 BHK" does not. */
+function namedAs(unit: string): RegExp | null {
+  const parts = unit.match(/[a-z]+|\d+/gi);
+  if (!parts) return null;
+  const number = parts.map(escape).join("[\\s/-]*");
+  // A unit that is only a letter must match its case, or "flat a short walk away" would be refused.
+  return new RegExp(`(?:\\b(?:[Ff]lat|FLAT|[Uu]nit|UNIT|[Aa]partment|[Dd]oor|[Nn]o\\.?|[Nn]umber)[\\s:.#-]*(?:(?:[Nn]o\\.?|[Nn]umber)[\\s:.#-]*)?|#\\s*)${number}(?![A-Za-z0-9])(?!\\s*(?:[Bb][Hh][Kk]|bed|bath|room|balcon))`, /\d/.test(unit) ? "i" : "");
+}
+
 export function findPrivateDetail(text: string, about: Private): string | null {
   const body = text.replaceAll(new RegExp(escape(about.complexName), "gi"), " ");
-  if (NAMED_UNIT.test(body) || (about.unit && unitPattern(about.unit)?.test(body))) return "UNIT_NUMBER_IN_TEXT";
+  if (NAMED_UNIT.test(body) || (about.unit && (unitPattern(about.unit)?.test(body) || namedAs(about.unit)?.test(body)))) return "UNIT_NUMBER_IN_TEXT";
   if (EMAIL.test(body) || PHONE.test(body)) return "CONTACT_IN_TEXT";
   const lower = body.toLowerCase();
   if (about.ownerNames.some((n) => n.trim().includes(" ") && lower.includes(n.trim().toLowerCase()))) return "OWNER_NAME_IN_TEXT";

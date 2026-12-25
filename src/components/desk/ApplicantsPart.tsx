@@ -20,6 +20,7 @@ function Person({ a }: { a: Applicant }) {
         <Tag>{a.owner_decision === "approved" && open ? "Owner said yes" : a.owner_decision === "declined" && open ? "Owner said no" : say(a.status)}</Tag>
       </div>
       <p className="mt-1 text-muted">Offers {rupees(a.proposed_rent_paise)} a month from {day(a.proposed_move_in)}{a.status === "accepted" && a.reservation_expires_at ? `. The flat is held until ${moment(a.reservation_expires_at)}` : ""}</p>
+      {a.contact_note ? <p className="mt-2">{a.contact_note}</p> : null}
       {a.owner_note ? <p className="mt-2">Owner&apos;s note: {a.owner_note}</p> : null}
       {open && !a.sent_to_owner_at ? (
         <div className="mt-4 max-w-2xl">
@@ -28,7 +29,7 @@ function Person({ a }: { a: Applicant }) {
           </RunForm>
         </div>
       ) : null}
-      {open && a.sent_to_owner_at && !a.owner_decision ? <OwnerSaid target="application" id={a.id} /> : null}
+      {open && a.sent_to_owner_at && !a.owner_decision ? <OwnerSaid target="application" id={a.id} version={a.version} /> : null}
       {open ? (
         <div className="mt-4 flex flex-wrap gap-2">
           {a.owner_decision === "approved" ? <Act look="brass" label="Accept and hold the flat for 3 days" run={() => decide("accept", "Accepted. The flat is held for three days.")} /> : null}

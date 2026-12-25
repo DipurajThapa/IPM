@@ -65,7 +65,7 @@ export async function exportAuthorisedCsv(
       ? await db.query(
           `SELECT os.id, c.name AS complex_name, os.period_key,
                   os.gross_rent_collected_paise, os.approved_expenses_paise,
-                  os.management_fee_paise, os.net_payable_paise, os.status
+                  os.management_fee_paise, os.placement_fee_paise, os.net_payable_paise, os.status
            FROM owner_statements os
            JOIN properties p ON p.id = os.property_id
            JOIN complexes c ON c.id = p.complex_id
@@ -74,7 +74,7 @@ export async function exportAuthorisedCsv(
       : await db.query(
           `SELECT os.id, c.name AS complex_name, os.period_key,
                   os.gross_rent_collected_paise, os.approved_expenses_paise,
-                  os.management_fee_paise, os.net_payable_paise, os.status
+                  os.management_fee_paise, os.placement_fee_paise, os.net_payable_paise, os.status
            FROM owner_statements os
            JOIN properties p ON p.id = os.property_id
            JOIN complexes c ON c.id = p.complex_id
@@ -100,6 +100,7 @@ export async function exportAuthorisedCsv(
           "gross_rent_collected_paise",
           "approved_expenses_paise",
           "management_fee_paise",
+          "placement_fee_paise",
           "net_payable_paise",
           "status",
         ],

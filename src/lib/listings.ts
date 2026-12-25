@@ -15,34 +15,56 @@ const audit = (tx: DbClient, actor: Partial<StaffActor> & { correlationId: strin
     entityType: "listing", entityId: listingId, action, correlationId: actor.correlationId,
   });
 
-/** Saves changes. A new rent or deposit takes the flat off the site until the owner agrees to it. */
+/** The owner approves words, photos and price. When one changes after it was sent, the flat leaves the site until they agree again. */
+async function askOwnerAgain(tx: DbClient, listingId: string): Promise<boolean> {
+  const res = await tx.query(
+    `UPDATE listings SET publication_state = CASE WHEN publication_state = 'withdrawn' THEN 'withdrawn' ELSE 'draft' END,
+       owner_decision = NULL, owner_decided_at = NULL, owner_note = NULL, sent_to_owner_at = NULL, version = version + 1, updated_at = NOW()
+     WHERE id = $1 AND sent_to_owner_at IS NOT NULL RETURNING id`,
+    [listingId]
+  );
+  return res.rows.length > 0;
+}
+
+/** Call inside the change that adds, removes or reorders a photo. */
+export async function listingPhotosChanged(tx: DbClient, listingId: string): Promise<{ propertyId: string }> {
+  const res = await tx.query<{ property_id: string }>(
+    `SELECT property_id FROM listings WHERE id = $1 AND publication_state IN ('draft', 'review', 'published', 'paused', 'withdrawn') FOR UPDATE`,
+    [listingId]
+  );
+  if (!res.rows[0]) throw new Error("NOT_OPEN");
+  await askOwnerAgain(tx, listingId);
+  return { propertyId: res.rows[0].property_id };
+}
+
+const WORDS_AND_PRICE = `l.headline, l.description, l.monthly_rent_paise::bigint, l.security_deposit_paise::bigint, l.amenities, p.bhk, p.carpet_area_sqft, p.furnishing`;
+
+/** Saves changes. New words or a new price go back to the owner. A new free-from date does not. */
 export async function editListing(db: DbClient, actor: StaffActor, input: ListingEdit): Promise<{ needsOwner: boolean }> {
   return db.transaction(async (tx) => {
-    const cur = await tx.query<{ property_id: string; monthly_rent_paise: string; security_deposit_paise: string; owner_decision: string | null; version: number }>(
-      `SELECT property_id, monthly_rent_paise, security_deposit_paise, owner_decision, version FROM listings
-       WHERE id = $1 AND publication_state IN ('draft', 'published', 'paused', 'withdrawn') FOR UPDATE`,
-      [input.listingId]
+    const cur = await tx.query<{ property_id: string; version: number; same: boolean }>(
+      `SELECT l.property_id, l.version,
+              (${WORDS_AND_PRICE}) IS NOT DISTINCT FROM ($2::text, $3::text, $4::bigint, $5::bigint, $6::text[], $7::int, $8::int, $9::text) AS same
+       FROM listings l JOIN properties p ON p.id = l.property_id
+       WHERE l.id = $1 AND l.publication_state IN ('draft', 'published', 'paused', 'withdrawn') FOR UPDATE OF l`,
+      [input.listingId, input.headline.trim(), input.description.trim(), input.monthlyRentPaise, input.securityDepositPaise, input.amenities, input.bhk, input.carpetAreaSqft ?? null, input.furnishing]
     );
     const old = cur.rows[0];
     if (!old) throw new Error("NOT_OPEN");
     if (old.version !== input.expectedVersion) throw new Error("VERSION_CONFLICT");
     await requireNoPrivateDetail(tx, old.property_id, [input.headline, input.description]);
 
-    const newPrice = Number(old.monthly_rent_paise) !== input.monthlyRentPaise || Number(old.security_deposit_paise) !== input.securityDepositPaise;
-    const needsOwner = newPrice && old.owner_decision !== null;
     await tx.query(
       `UPDATE listings SET headline = $2, description = $3, monthly_rent_paise = $4, security_deposit_paise = $5, available_from = $6::date, amenities = $7,
-         publication_state = CASE WHEN $8::boolean THEN 'draft' ELSE publication_state END,
-         owner_decision = CASE WHEN $8::boolean THEN NULL ELSE owner_decision END,
-         sent_to_owner_at = CASE WHEN $8::boolean THEN NULL ELSE sent_to_owner_at END,
          version = version + 1, revision = revision + 1, updated_at = NOW()
        WHERE id = $1`,
-      [input.listingId, input.headline.trim(), input.description.trim(), input.monthlyRentPaise, input.securityDepositPaise, input.availableFrom, input.amenities, needsOwner]
+      [input.listingId, input.headline.trim(), input.description.trim(), input.monthlyRentPaise, input.securityDepositPaise, input.availableFrom, input.amenities]
     );
     await tx.query(
       `UPDATE properties SET bhk = $2, carpet_area_sqft = $3, furnishing = $4, version = version + 1, updated_at = NOW() WHERE id = $1`,
       [old.property_id, input.bhk, input.carpetAreaSqft ?? null, input.furnishing]
     );
+    const needsOwner = !old.same && (await askOwnerAgain(tx, input.listingId));
     await audit(tx, actor, old.property_id, input.listingId, "listing.edited");
     return { needsOwner };
   });
@@ -51,19 +73,21 @@ export async function editListing(db: DbClient, actor: StaffActor, input: Listin
 const MOVES = {
   pause: { from: ["published"], to: "paused" },
   withdraw: { from: ["draft", "published", "paused"], to: "withdrawn" },
-  reopen: { from: ["withdrawn"], to: "draft" },
+  reopen: { from: ["withdrawn", "let"], to: "draft" },
 } as const;
 
-/** Takes a flat off the site for a while, for good, or brings a withdrawn one back as a draft. */
+/** Takes a flat off the site for a while, for good, or brings an earlier one back as a draft. After a tenancy the owner is asked again. */
 export async function moveListing(db: DbClient, actor: StaffActor, input: { listingId: string; move: keyof typeof MOVES }): Promise<void> {
   const { from, to } = MOVES[input.move];
   await db.transaction(async (tx) => {
+    const old = await tx.query<{ publication_state: string }>(`SELECT publication_state FROM listings WHERE id = $1 FOR UPDATE`, [input.listingId]);
     const res = await tx.query<{ property_id: string }>(
       `UPDATE listings SET publication_state = $2, version = version + 1, updated_at = NOW()
        WHERE id = $1 AND publication_state = ANY($3::text[]) RETURNING property_id`,
       [input.listingId, to, from]
     );
     if (!res.rows[0]) throw new Error("NOT_OPEN");
+    if (old.rows[0].publication_state === "let") await askOwnerAgain(tx, input.listingId);
     await audit(tx, actor, res.rows[0].property_id, input.listingId, `listing.${to}`);
   });
 }
@@ -78,8 +102,8 @@ export async function changePhoto(db: DbClient, actor: StaffActor, input: { list
       [input.photoId, input.listingId]
     );
     if (!res.rows[0]) throw new Error("NOT_OPEN");
-    const flat = await tx.query<{ property_id: string }>(`SELECT property_id FROM listings WHERE id = $1`, [input.listingId]);
-    await audit(tx, actor, flat.rows[0].property_id, input.listingId, `listing.photo_${input.change}`);
+    const { propertyId } = await listingPhotosChanged(tx, input.listingId);
+    await audit(tx, actor, propertyId, input.listingId, `listing.photo_${input.change}`);
   });
 }
 

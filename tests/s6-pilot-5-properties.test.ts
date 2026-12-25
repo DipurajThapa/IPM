@@ -41,6 +41,8 @@ import {
   submitAndDecideQuote,
   submitCompletionAndQa,
 } from "@/lib/service-ops";
+import { sendToOwner } from "@/lib/desk-ops";
+import { recordOwnerAnswer } from "@/lib/owner-decisions";
 import {
   createNotificationOutboxHandler,
   MockNotificationAdapter,
@@ -49,6 +51,13 @@ import {
 import { processOutboxBatch } from "@/lib/outbox";
 import { exportAuthorisedCsv } from "@/lib/exports";
 import { LocalVaultAdapter, uploadPrivateDocument } from "@/lib/vault";
+
+/** The owner reads it and says yes, as staff write it down. */
+async function ownerSaysYes(db: DbClient, accountId: string, target: "listing" | "application", id: string) {
+  const actor = { accountId, correlationId: "owner-yes" };
+  await sendToOwner(db, actor, { target, id, summary: "Papers checked." });
+  await recordOwnerAnswer(db, actor, { target, id, decision: "approved", note: "By phone" });
+}
 
 describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => {
   let db: DbClient;
@@ -250,6 +259,7 @@ describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => 
         actorAccountId: adminAccountId,
         correlationId: `s6-list-${idx}`,
       });
+      await ownerSaysYes(db, adminAccountId, "listing", listingId);
       await publishListing(db, {
         listingId,
         actorAccountId: adminAccountId,
@@ -294,7 +304,8 @@ describe("S6-01 Five-Property Synthetic Pilot + T08, T24, F43, F45, F47", () => 
     const pubListings = await getPublicListings(db);
     expect(pubListings.length).toBe(1);
 
-    // Prop 4 & Prop 5: Tenanted
+    // Prop 4 & Prop 5: the tenants lived there before Ibhan took over
+    await db.query(`UPDATE management_agreements SET effective_from = '2027-06-01' WHERE property_id = ANY($1::uuid[])`, [[props[3], props[4]]]);
     const leaseDoc = await uploadPrivateDocument(db, vault, {
       classification: "agreement",
       ownerEntityType: "property",

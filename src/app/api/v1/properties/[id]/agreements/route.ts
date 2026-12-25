@@ -10,7 +10,7 @@ const schema = z.discriminatedUnion("action", [
     ownerPersonId: z.string().uuid(),
     serviceScope: z.enum(["full_management", "leasing_only", "maintenance_only"]),
     feeType: z.enum(["percentage", "fixed_paise"]),
-    feeValue: z.number().int().nonnegative(),
+    feeValue: z.number().nonnegative().multipleOf(0.01),
     approvalLimitPaise: z.number().int().nonnegative().optional(),
     signedDocumentId: z.string().uuid().optional().nullable(),
   }),

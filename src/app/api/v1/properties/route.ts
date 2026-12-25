@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { hasScopedAccess, resolveSession } from "@/lib/auth";
 import { createPropertyDraft } from "@/lib/properties";
+import { OWNED_FLATS } from "@/lib/owner-decisions";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
 const createPropertySchema = z.object({
@@ -43,10 +44,9 @@ export async function GET(req: Request) {
               p.bhk, p.occupancy_status, p.readiness_status, p.version, p.created_at
        FROM properties p
        JOIN complexes c ON c.id = p.complex_id
-       JOIN ownerships o ON o.property_id = p.id
-       WHERE o.person_id = $1 AND o.verification_status = 'verified'
+       WHERE p.id IN ${OWNED_FLATS}
        ORDER BY p.created_at DESC`,
-      [session.personId]
+      [session.accountId, session.personId]
     );
     return NextResponse.json({ properties: res.rows, correlationId });
   } catch (err) {

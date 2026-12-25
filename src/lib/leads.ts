@@ -127,6 +127,21 @@ export async function submitEnquiry(
 }
 
 /** Sends the enquiry as it stands now. The CRM matches on email or phone, so sending it again updates one record. */
+/** They live in one of our flats now, so nobody should ring them about finding one. */
+export async function closeRenterEnquiries(tx: DbClient, personId: string, correlationId: string): Promise<void> {
+  const person = await tx.query<{ email: string | null; phone: string | null }>(`SELECT email, phone FROM persons WHERE id = $1`, [personId]);
+  const contact = [person.rows[0]?.email ?? null, phoneKey(person.rows[0]?.phone)];
+  const closed = await tx.query<{ id: string }>(
+    `UPDATE leads SET status = 'converted', converted_person_id = $3, version = version + 1, updated_at = NOW()
+     WHERE ${SAME_CONTACT} AND intent = 'tenant_enquiry' AND status NOT IN ('converted', 'lost', 'withdrawn') RETURNING id`,
+    [...contact, personId]
+  );
+  for (const { id } of closed.rows) {
+    await recordAudit(tx, { entityType: "lead", entityId: id, action: "lead.moved_in", correlationId });
+    await queueCrmSync(tx, id, correlationId);
+  }
+}
+
 async function queueCrmSync(tx: DbClient, leadId: string, correlationId: string): Promise<void> {
   const res = await tx.query<{ full_name: string; email: string | null; phone: string | null; intent: string; source: string; locality: string | null; needs_json: RenterNeeds; version: number }>(
     `UPDATE leads SET crm_sync_status = 'pending' WHERE id = $1 RETURNING full_name, email, phone, intent, source, locality, needs_json, version`,
