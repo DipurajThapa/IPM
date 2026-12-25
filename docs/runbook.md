@@ -1,0 +1,37 @@
+# Running it for real
+
+## Settings
+
+Copy `.env.staging.example` or `.env.production.example`. Never commit the filled file.
+
+| Setting | Needed | Purpose |
+|---|---|---|
+| `IPM_ENV` | Yes | `staging` or `production`. Production refuses to start without a real database and photo storage. |
+| `NEXT_PUBLIC_SITE_URL` | Yes | Public address. |
+| `DATABASE_URL` | Production | PostgreSQL. |
+| `IPM_VAULT_DIR` or the five `S3_*` values | Production | Private storage for photos and papers. |
+| `CLIENT_ADDRESS_HEADER` | Depends on host | Visitor address for rate limits. |
+| `ANTHROPIC_API_KEY` | No | Turns on the full assistant. |
+| `ZOHO_*` | No | Copies enquiries to Zoho CRM. Without it every enquiry is still saved. |
+
+A container build is in `Dockerfile`. With local storage, keep `/var/lib/ipm/vault` on a permanent disk.
+
+## Update the database
+
+1. Back up first.
+2. With `DATABASE_URL` set, run `pnpm db:migrate`.
+3. Open `/api/v1/health`. It should answer with status `ok`.
+
+No hosted database has been set up or updated yet.
+
+## Scheduled work
+
+Run `pnpm worker:outbox` every few minutes. It adds rent due, frees expired holds, queues visit reminders and copies enquiries to the CRM.
+
+## Backup and restore
+
+`scripts/backup-restore.ts` provides `exportJsonSnapshot` and `restoreJsonSnapshot` for the database and stored files. It has no command of its own, so call it from a short script. Back up daily and try a restore every month.
+
+## Going back
+
+Redeploy the previous version. If data was damaged, restore the backup into a new database, check it, then point `DATABASE_URL` at it.
