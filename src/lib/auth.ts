@@ -363,3 +363,10 @@ export async function revokeAccountAccess(
     });
   });
 }
+
+/** The first staff sign-in on a new database. Every later one is invited by someone already signed in. */
+export async function inviteFirstAdmin(db: DbClient, input: { fullName: string; email: string }) {
+  const staff = await db.query(`SELECT 1 FROM role_grants WHERE role = 'admin' AND revoked_at IS NULL LIMIT 1`);
+  if (staff.rows[0]) throw new Error("A staff account already exists. Ask that person to invite you.");
+  return createPersonAndInvitation(db, { ...input, role: "admin", scopeType: "global", correlationId: "first-admin" });
+}
