@@ -16,6 +16,16 @@ Copy `.env.staging.example` or `.env.production.example`. Never commit the fille
 
 A container build is in `Dockerfile`. With local storage, keep `/var/lib/ipm/vault` on a permanent disk.
 
+## First staff account
+
+On a new database, with `DATABASE_URL` and `NEXT_PUBLIC_SITE_URL` set:
+
+```
+pnpm admin:first "Your Name" you@example.com
+```
+
+Open the printed link within 48 hours and choose a password. The command refuses once a staff account exists. Staff invite everyone else from the desk.
+
 ## Update the database
 
 1. Back up first.

@@ -4,7 +4,6 @@ From an independent audit on 25 December 2026.
 
 ## Gaps
 
-- No command creates the first staff account on a new database. Only a signed-in staff member can invite another.
 - No permission for offers about other flats is asked for or stored, and there is no way to opt out.
 - Missed visits, refused or unsuccessful applicants and former tenants get no follow-up.
 - One person can end up as several records.

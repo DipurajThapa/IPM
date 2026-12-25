@@ -11,6 +11,7 @@ import {
   hasScopedAccess,
   resolveSession,
   revokeAccountAccess,
+  inviteFirstAdmin,
 } from "@/lib/auth";
 import { enqueueOutbox, processOutboxBatch } from "@/lib/outbox";
 import { redactMetadata } from "@/lib/audit";
@@ -35,6 +36,12 @@ describe("access, audit and file storage", () => {
   afterEach(async () => {
     if (db) await db.close();
     if (vaultDir) fs.rmSync(vaultDir, { recursive: true, force: true });
+  });
+
+  it("creates the first staff account once, and no second one that way", async () => {
+    const first = await inviteFirstAdmin(db, { fullName: "First Staff", email: "first@example.com" });
+    await acceptInvitation(db, { rawToken: first.rawToken, password: "LongEnough!123", correlationId: "first-1" });
+    await expect(inviteFirstAdmin(db, { fullName: "Someone Else", email: "else@example.com" })).rejects.toThrow("already exists");
   });
 
   it("uses an invitation once, expires it, and limits each role to its own records", async () => {
