@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BookOpen, PhoneCall } from "lucide-react";
 import { ArticleBody } from "@/components/blog/ArticleBody";
+import { OwnerContact } from "@/components/home/OwnerContact";
+import { BTN, BTN_LINE } from "@/components/kit/site";
+import { GuideGrid } from "@/components/ui/GuideGrid";
 import { JsonLd } from "@/components/ui/JsonLd";
-import { SITE, siteUrl } from "@/config/site";
+import { PageHero } from "@/components/ui/PageHero";
+import { Section } from "@/components/ui/Section";
+import { siteUrl } from "@/config/site";
 import { GUIDES } from "@/content/guides";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -28,22 +33,20 @@ export default async function GuidePage({ params }: Props) {
   const date = new Date(guide.publishedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
   return (
-    <article className="mx-auto max-w-[1180px] px-4 py-10 sm:px-6 lg:py-16">
+    <>
       <JsonLd data={{ "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.summary, datePublished: guide.publishedAt, image: `${siteUrl()}${guide.articleImage}`, author: { "@id": `${siteUrl()}/#business` }, publisher: { "@id": `${siteUrl()}/#business` } }} />
-      <Link href="/blog" className="inline-flex min-h-[44px] items-center font-semibold text-ink underline underline-offset-4">All guides</Link>
-      <h1 className="mt-4 max-w-[22ch] text-4xl font-medium leading-tight lg:text-5xl">{guide.title}</h1>
-      <p className="mt-5 max-w-[62ch] text-xl text-muted">{guide.summary}</p>
-      <p className="mt-3 text-muted">Published {date}</p>
-      <Image src={guide.articleImage} alt={guide.articleAlt} width={1200} height={675} priority sizes="(max-width: 1239px) 100vw, 1200px" className="mt-9 aspect-[2/1] w-full rounded-lg object-cover" />
-      <div className="mt-12 grid items-start gap-12 lg:grid-cols-[minmax(0,68ch)_1fr] lg:gap-20">
-        <ArticleBody sections={guide.sections} />
-        <aside className="rounded-lg bg-ink p-7 text-white lg:sticky lg:top-[112px]">
-          <h2 className="text-2xl font-bold">Want this handled for you?</h2>
-          <p className="mt-3 text-white/80">We manage flats in Joka for busy, outstation and NRI owners.</p>
-          <Link href="/#manage-my-flat" className="mt-6 flex min-h-[50px] items-center justify-center rounded-lg bg-white font-semibold text-pine hover:bg-leaf">Get a call back</Link>
-          <a href={SITE.phoneHref} className="mt-4 block text-center font-semibold underline underline-offset-4">{SITE.phoneDisplay}</a>
-        </aside>
-      </div>
-    </article>
+      <PageHero title={guide.title} intro={guide.summary} image={guide.articleImage} alt={guide.articleAlt}>
+        <a href="#manage-my-flat" className={BTN}><PhoneCall aria-hidden="true" />Get a call back</a>
+        <Link href="/blog" className={BTN_LINE}><BookOpen aria-hidden="true" />All guides</Link>
+      </PageHero>
+      <Section>
+        <article className="card mx-auto max-w-[800px] p-6 sm:p-10">
+          <p className="mb-8 border-b border-line pb-4 text-muted">Published {date}</p>
+          <ArticleBody sections={guide.sections} />
+        </article>
+      </Section>
+      <Section tint title="Read next"><GuideGrid guides={GUIDES.filter((g) => g.slug !== slug).slice(0, 3)} /></Section>
+      <OwnerContact />
+    </>
   );
 }

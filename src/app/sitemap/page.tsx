@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BookOpen, Building2, Home, Info, KeyRound } from "lucide-react";
 import { LINK } from "@/components/kit/look";
-import { SECTION } from "@/components/kit/site";
+import { PageHero } from "@/components/ui/PageHero";
+import { InfoCard, Section } from "@/components/ui/Section";
 import { LEGAL_PAGES, PAGE_GROUPS } from "@/config/pages";
 import { GUIDES } from "@/content/guides";
 
 export const metadata: Metadata = { title: "Site map", alternates: { canonical: "/sitemap" } };
+
+/** One for each group, in the order they are listed. */
+const ICONS = [KeyRound, Home, Building2, BookOpen, Info];
 
 export default function SiteMapPage() {
   const groups = [
@@ -14,18 +19,19 @@ export default function SiteMapPage() {
     { title: "About this site", links: [["/", "Home"] as const, ...LEGAL_PAGES] },
   ];
   return (
-    <div className={SECTION}>
-      <h1 className="text-4xl font-medium">Site map</h1>
-      <div className="mt-10 grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
-        {groups.map((group) => (
-          <section key={group.title}>
-            <h2 className="text-lg font-medium">{group.title}</h2>
-            <ul className="mt-3 space-y-2">
-              {group.links.map(([href, label]) => <li key={href}><Link href={href} className={LINK}>{label}</Link></li>)}
-            </ul>
-          </section>
-        ))}
-      </div>
-    </div>
+    <>
+      <PageHero title="Site map" intro="Every page on this site, grouped by who it is for." image="/images/apartment-towers.webp" alt="Apartment towers in a gated community in Joka" />
+      <Section>
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-5">
+          {groups.map((group, i) => (
+            <InfoCard key={group.title} icon={ICONS[i] ?? Info} title={group.title}>
+              <ul className="w-full divide-y divide-line">
+                {group.links.map(([href, label]) => <li key={href} className="py-3"><Link href={href} className={`${LINK} text-sm`}>{label}</Link></li>)}
+              </ul>
+            </InfoCard>
+          ))}
+        </div>
+      </Section>
+    </>
   );
 }
