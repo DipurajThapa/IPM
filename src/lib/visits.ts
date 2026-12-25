@@ -80,7 +80,7 @@ async function tellRenter(db: DbClient, visit: VisitRow, what: { key: string; su
 }
 
 export interface BookVisitInput {
-  listingId: string; startAt: string; fullName: string; phone?: string; email?: string; source: LeadSource; correlationId: string;
+  listingId: string; startAt: string; fullName: string; phone?: string; email?: string; source: LeadSource; consentGiven: boolean; correlationId: string;
 }
 
 export async function bookVisit(db: DbClient, input: BookVisitInput): Promise<{ appointmentId: string; manageToken: string; visit: VisitView }> {
@@ -118,6 +118,7 @@ export async function bookVisit(db: DbClient, input: BookVisitInput): Promise<{ 
       fullName: input.fullName,
       email: input.email,
       phone: input.phone,
+      consentGiven: input.consentGiven,
       notes: `Booked a visit to the ${title} for ${visitTimeText(start)}.`,
       correlationId: input.correlationId,
     });

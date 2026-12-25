@@ -37,6 +37,7 @@ export function ListingView({ listing, top, aside }: { listing: PublicListing; t
 
       <div className="mt-8 grid items-start gap-10 lg:grid-cols-[1.4fr_1fr] lg:gap-16">
         <div>
+          <p className="mb-2 text-3xl font-bold lg:hidden">{rupees(listing.monthly_rent_paise)} <span className="text-base font-normal text-muted">a month</span></p>
           <h1 className="text-4xl font-bold leading-[1.1] lg:text-5xl">{listing.headline}</h1>
           <p className="mt-3 text-lg text-muted">{listing.complex_name}, {listing.locality}, {listing.city}</p>
           <dl className="mt-8 grid grid-cols-2 border-y border-line sm:grid-cols-4 sm:divide-x sm:divide-line">

@@ -76,7 +76,7 @@ describe("assistant with a scripted AI service", () => {
   it("searches, books one visit and keeps the private link away from the model", async () => {
     const [first] = await freeVisitTimes(db, "two-bed");
     const at = new Date(new Date(first).getTime() + 5.5 * 3_600_000).toISOString();
-    const booking = { slug: "two-bed", date: at.slice(0, 10), time: at.slice(11, 16), full_name: "Mita Das", phone: "+91 90000 33333" };
+    const booking = { slug: "two-bed", date: at.slice(0, 10), time: at.slice(11, 16), full_name: "Mita Das", phone: "+91 90000 33333", agreed: true };
     const { send, sent } = script(use("search_flats", { bhk: 2, maxRentInr: 25_000 }), use("book_visit", booking), say("Your visit is booked."));
     const answer = await ask("Book it", send);
     expect(answer.reply).toBe("Your visit is booked.");

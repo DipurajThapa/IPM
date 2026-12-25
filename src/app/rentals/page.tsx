@@ -49,20 +49,20 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <section className="bg-pine text-white">
-        <div className="mx-auto max-w-[1240px] px-4 pb-10 pt-12 sm:px-6 lg:pt-16">
-          <h1 className="text-4xl font-bold leading-[1.08] lg:text-6xl">Available rentals in Joka</h1>
-          <p className="mt-4 max-w-[56ch] text-lg text-white/80">
+        <div className="mx-auto max-w-[1240px] px-4 pb-4 pt-5 sm:px-6 sm:pb-10 sm:pt-12 lg:pt-16">
+          <h1 className="text-3xl font-bold leading-[1.08] sm:text-4xl lg:text-6xl">Available rentals in Joka</h1>
+          <p className="mt-4 hidden max-w-[56ch] text-lg text-white/80 sm:block">
             Ibhan has been inside every flat on this page. You see the rent and deposit now, and visit before you pay
             anything.
           </p>
-          <div className="mt-8"><RentalSearch values={search} full /></div>
+          <div className="mt-4 sm:mt-8"><RentalSearch values={search} full /></div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-[1240px] px-4 py-12 sm:px-6 lg:py-16">
+      <section className="mx-auto max-w-[1240px] px-4 py-5 sm:px-6 sm:py-12 lg:py-16">
         {listings.length > 0 ? (
           <>
-            <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3">
+            <div className="mb-4 flex sm:mb-8 flex-wrap items-baseline justify-between gap-3">
               <h2 className="text-2xl font-bold">{count}</h2>
               {filtered ? <Link href="/rentals" className="font-semibold text-pine underline underline-offset-4">Clear the search</Link> : null}
             </div>

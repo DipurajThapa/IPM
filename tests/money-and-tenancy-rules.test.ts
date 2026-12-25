@@ -112,7 +112,7 @@ it("moves in at the deposit the owner was asked about, even if the listing chang
   await decideAsOwner(db, other.owner, { target: "listing", id: listingId, decision: "approved", version: (await loadOwnerFlats(db, other.owner))[0].listing!.version });
   await publishListing(db, { listingId, actorAccountId: staff.accountId, correlationId });
   const [startAt] = await freeVisitTimes(db, "block-b");
-  await bookVisit(db, { listingId, fullName: "Keen Renter", phone: "+91 90000 33333", source: "website_tenant", startAt, correlationId });
+  await bookVisit(db, { listingId, fullName: "Keen Renter", phone: "+91 90000 33333", source: "website_tenant", consentGiven: true, startAt, correlationId });
   const person = (await db.query<{ id: string }>(`INSERT INTO persons (full_name, email) VALUES ('Asha Roy', 'asha@example.test') RETURNING id`)).rows[0].id;
   const { applicationId } = await submitApplication(db, { listingId, applicantPersonId: person, proposedRentPaise: 3_000_000, proposedMoveIn: day(1), consentGiven: true, correlationId });
   await desk("send_to_owner", { target: "application", id: applicationId, summary: "Works nearby" });

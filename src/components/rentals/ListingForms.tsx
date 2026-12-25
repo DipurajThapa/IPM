@@ -18,12 +18,19 @@ const NameAndPhone = ({ who }: { who?: Who }) => (
   </>
 );
 
+const Consent = ({ children }: { children: string }) => (
+  <label className="flex items-start gap-3 text-sm text-muted">
+    <input name="consent" type="checkbox" required className="mt-0.5 h-5 w-5 shrink-0 accent-roof" />
+    {children}
+  </label>
+);
+
 function BookVisit({ listingId, slug, booked: done }: Props & { booked: (who: Who) => void }) {
   const [booked, setBooked] = useState<{ visit: VisitView; manageToken: string } | null>(null);
   if (booked) return <BookedVisit visit={booked.visit} token={booked.manageToken} />;
   const book = async (d: FormData) => {
     const who = { fullName: text(d, "fullName"), phone: text(d, "phone"), email: optional(d, "email") };
-    setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), ...who }));
+    setBooked(await call("/api/v1/appointments", { listingId, startAt: text(d, "startAt"), ...who, consentGiven: d.get("consent") === "on" }));
     done(who);
   };
   return (
@@ -31,7 +38,7 @@ function BookVisit({ listingId, slug, booked: done }: Props & { booked: (who: Wh
       <TimePicker slug={slug} />
       <NameAndPhone />
       <Field label="Email, if you like" name="email" type="email" autoComplete="email" />
-      <p className="text-sm text-muted">Visiting is free. Ibhan keeps these details to arrange your visit.</p>
+      <Consent>Visiting is free. Ibhan may store these details and contact me about this visit.</Consent>
     </RunForm>
   );
 }
@@ -48,10 +55,7 @@ function Apply({ listingId, monthlyRentPaise, who }: Props & { who?: Who }) {
       <Field label="Email" name="email" type="email" required autoComplete="email" defaultValue={who?.email} />
       <Field label="Rent you offer a month, ₹" name="rent" type="number" min={1} step="any" required defaultValue={monthlyRentPaise / 100} />
       <Field label="Move-in date" name="moveIn" type="date" required min={today()} suppressHydrationWarning />
-      <label className="flex items-start gap-3 text-sm text-muted">
-        <input name="consent" type="checkbox" required className="mt-0.5 h-5 w-5 shrink-0 accent-roof" />
-        Ibhan may check my ID and work papers for this application.
-      </label>
+      <Consent>Ibhan may check my ID and work papers for this application.</Consent>
     </RunForm>
   );
 }

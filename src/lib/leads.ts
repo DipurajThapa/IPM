@@ -39,6 +39,12 @@ export function phoneKey(phone: string | null | undefined): string | null {
   return digits.length >= 7 ? digits.slice(-10) : null;
 }
 
+/** "Ravi" and "Ravi Sharma" are one person. "Meena" on Ravi's phone is another. */
+function sameName(a: string, b: string): boolean {
+  const [short, long] = [a, b].map((n) => n.toLowerCase().split(/\s+/).filter(Boolean)).sort((x, y) => x.length - y.length);
+  return short.every((word) => long.includes(word));
+}
+
 const SAME_CONTACT = `(
   ($1::text IS NOT NULL AND LOWER(email) = LOWER($1))
   OR ($2::text IS NOT NULL AND RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $2)
@@ -129,14 +135,15 @@ export async function submitEnquiry(
 /** Sends the enquiry as it stands now. The CRM matches on email or phone, so sending it again updates one record. */
 /** They live in one of our flats now, so nobody should ring them about finding one. */
 export async function closeRenterEnquiries(tx: DbClient, personId: string, correlationId: string): Promise<void> {
-  const person = await tx.query<{ email: string | null; phone: string | null }>(`SELECT email, phone FROM persons WHERE id = $1`, [personId]);
+  const person = await tx.query<{ full_name: string; email: string | null; phone: string | null }>(`SELECT full_name, email, phone FROM persons WHERE id = $1`, [personId]);
   const contact = [person.rows[0]?.email ?? null, phoneKey(person.rows[0]?.phone)];
-  const closed = await tx.query<{ id: string }>(
-    `UPDATE leads SET status = 'converted', converted_person_id = $3, version = version + 1, updated_at = NOW()
-     WHERE ${SAME_CONTACT} AND intent = 'tenant_enquiry' AND status NOT IN ('converted', 'lost', 'withdrawn') RETURNING id`,
-    [...contact, personId]
+  const open = await tx.query<{ id: string; full_name: string }>(
+    `SELECT id, full_name FROM leads WHERE ${SAME_CONTACT} AND intent = 'tenant_enquiry' AND status NOT IN ('converted', 'lost', 'withdrawn') FOR UPDATE`,
+    contact
   );
-  for (const { id } of closed.rows) {
+  for (const { id, full_name } of open.rows) {
+    if (!sameName(full_name, person.rows[0].full_name)) continue;
+    await tx.query(`UPDATE leads SET status = 'converted', converted_person_id = $2, version = version + 1, updated_at = NOW() WHERE id = $1`, [id, personId]);
     await recordAudit(tx, { entityType: "lead", entityId: id, action: "lead.moved_in", correlationId });
     await queueCrmSync(tx, id, correlationId);
   }
@@ -194,24 +201,25 @@ function newNotes(
  */
 export async function recordInterest(
   db: DbClient,
-  input: Omit<SubmitEnquiryInput, "intent" | "consentGiven"> & { intent?: LeadIntent }
+  input: Omit<SubmitEnquiryInput, "intent"> & { intent?: LeadIntent }
 ): Promise<{ leadId: string; joined: boolean }> {
+  if (!input.consentGiven) throw new Error("CONSENT_REQUIRED");
   if (!input.email && !input.phone) throw new Error("CONTACT_REQUIRED");
   const intent = input.intent ?? "tenant_enquiry";
   const contact = [input.email?.trim() || null, phoneKey(input.phone)];
   return db.transaction(async (tx) => {
     // Two requests from one person at the same moment wait for each other, so only one enquiry is made.
     await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [contact[1] ?? contact[0]!.toLowerCase()]);
-    const open = await tx.query<{ id: string; needs_json: RenterNeeds; notes: string | null; email: string | null; phone: string | null }>(
-      `SELECT id, needs_json, notes, email, phone FROM leads
+    const open = await tx.query<{ id: string; full_name: string; needs_json: RenterNeeds; notes: string | null; email: string | null; phone: string | null }>(
+      `SELECT id, full_name, needs_json, notes, email, phone FROM leads
        WHERE ${SAME_CONTACT} AND intent = $3 AND status NOT IN ('converted', 'lost', 'withdrawn')
-       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+       ORDER BY created_at DESC FOR UPDATE`,
       [...contact, intent]
     );
-    const found = open.rows[0];
+    const found = open.rows.find((lead) => sameName(lead.full_name, input.fullName));
     const added = found ? newNotes(found, input) : "";
     if (!found || (found.notes?.length ?? 0) + added.length > NOTES_MAX) {
-      const made = await submitEnquiry(tx, { ...input, intent, consentGiven: true });
+      const made = await submitEnquiry(tx, { ...input, intent });
       return { leadId: made.leadId, joined: false };
     }
     const needs = { ...input.needs, ...found.needs_json };

@@ -26,7 +26,7 @@ async function startManaging(page: Page, propertyId: string, run: string) {
   await send(`${flat}/agreements`, { action: "activate", agreementId });
 }
 
-test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Portals", () => {
+test.describe("website and signed-in pages in a browser", () => {
   test("Public pages, responsive nav, Ibhan brand assets, and validation states", async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
@@ -210,12 +210,14 @@ test.describe("T26 Browser E2E: Public Website, Brand System, Accessibility & Po
     await renter.goto("/rentals?bhk=2&maxRentInr=25000&has=lift&sort=rent");
     await renter.getByRole("link", { name: `2 BHK at ${complex}` }).click();
     await expect(renter.getByRole("heading", { level: 1 })).toHaveText(`Quiet home ${run}`);
+    await expect(renter.getByRole("link", { name: "Book a visit" })).toBeInViewport();
     expect(await renter.content()).not.toContain("Q-909");
     const book = renter.locator("form").filter({ has: renter.getByRole("button", { name: "Book this visit" }) });
     const slot = 'label:has(input[name="startAt"])';
     await book.locator(slot).first().click();
     await book.getByLabel("Your name").fill("Test Renter");
     await book.getByLabel("Phone or WhatsApp").fill(`+91 9${String(Date.now()).slice(-9)}`);
+    await book.getByRole("checkbox").check();
     await book.getByRole("button", { name: "Book this visit" }).click();
     await expect(renter.getByText("Your visit is booked")).toBeVisible();
     await renter.getByRole("link", { name: "Move or cancel" }).click();

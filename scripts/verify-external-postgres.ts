@@ -2,7 +2,7 @@ import { createDbClient, runMigrations } from "@/db/client";
 import { exportJsonSnapshot } from "./backup-restore";
 
 /**
- * Verifies external PostgreSQL compatibility (migrations 0001-0006, constraints,
+ * Verifies external PostgreSQL compatibility (all migrations, constraints,
  * immutable triggers, and snapshot export). Fails loudly if DATABASE_URL is missing.
  */
 async function main() {

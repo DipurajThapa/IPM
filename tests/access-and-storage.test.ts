@@ -20,7 +20,7 @@ import {
   uploadPrivateDocument,
 } from "@/lib/vault";
 
-describe("S0 Foundation: Auth, Scoped RBAC, Audit, Outbox, Vault (T20/T21/T22/T25)", () => {
+describe("access, audit and file storage", () => {
   let db: DbClient;
   let vaultDir: string;
   let vault: LocalVaultAdapter;
@@ -37,7 +37,7 @@ describe("S0 Foundation: Auth, Scoped RBAC, Audit, Outbox, Vault (T20/T21/T22/T2
     if (vaultDir) fs.rmSync(vaultDir, { recursive: true, force: true });
   });
 
-  it("T21: enforces single-use expiring invitations, scoped role grants, and expiry", async () => {
+  it("uses an invitation once, expires it, and limits each role to its own records", async () => {
     const propA = crypto.randomUUID();
     const propB = crypto.randomUUID();
 
@@ -95,7 +95,7 @@ describe("S0 Foundation: Auth, Scoped RBAC, Audit, Outbox, Vault (T20/T21/T22/T2
     ).toBe(false);
   });
 
-  it("T22: revokes sessions and role grants on offboarding", async () => {
+  it("ends sign-ins and access when someone is removed", async () => {
     const adminInv = await createPersonAndInvitation(db, {
       fullName: "Admin User",
       email: "admin@ipm.local",
@@ -148,7 +148,7 @@ describe("S0 Foundation: Auth, Scoped RBAC, Audit, Outbox, Vault (T20/T21/T22/T2
     ).rejects.toThrow("INVALID_CREDENTIALS");
   });
 
-  it("T20 & T25: isolates private documents by scope, validates MIME/path, and verifies SHA-256", async () => {
+  it("keeps private files apart, checks their type and verifies their contents", async () => {
     const propA = crypto.randomUUID();
     const ownerAInv = await createPersonAndInvitation(db, {
       fullName: "Owner A",
@@ -236,7 +236,7 @@ describe("S0 Foundation: Auth, Scoped RBAC, Audit, Outbox, Vault (T20/T21/T22/T2
     expect(actualHash).toBe(uploaded.sha256);
   });
 
-  it("D29 & D30: redacts sensitive audit metadata and enforces outbox idempotency & quarantine", async () => {
+  it("hides secrets in the audit trail and never sends a queued item twice", async () => {
     const clean = redactMetadata({
       email: "user@example.com",
       password: "secret",

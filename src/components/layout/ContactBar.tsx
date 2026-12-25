@@ -10,6 +10,7 @@ export function ContactBar() {
   const pathname = usePathname();
   if (isPrivatePath(pathname)) return null;
   const renting = pathname.startsWith("/rentals");
+  const flatPage = /^\/rentals\/[^/]+$/.test(pathname);
 
   return (
     <div className="contact-bar fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-line bg-white p-2.5 lg:hidden">
@@ -25,6 +26,11 @@ export function ContactBar() {
       >
         <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> WhatsApp
       </a>
+      {flatPage ? (
+        <a href="#book-visit" className="flex min-h-[48px] grow items-center justify-center whitespace-nowrap rounded-md bg-brass px-2 text-sm sm:text-[15px] font-semibold text-ink">
+          Book a visit
+        </a>
+      ) : null}
       {renting ? null : (
         <Link
           href="/#manage-my-flat"
