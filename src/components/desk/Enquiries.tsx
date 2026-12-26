@@ -56,7 +56,7 @@ function Lead({ lead }: { lead: DeskLead }) {
       <div className="mt-4 flex flex-wrap items-start gap-2">
         {lead.phone ? <a href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`} className={BUTTON.main}>Call {lead.phone}</a> : null}
         {lead.phone ? <a href={whatsappTo(lead.phone, hello)} target="_blank" rel="noopener noreferrer" className={BUTTON.plain}>WhatsApp</a> : null}
-        {lead.email ? <a href={`mailto:${lead.email}`} className={BUTTON.plain}>{lead.email}</a> : null}
+        {lead.email ? <a href={`mailto:${lead.email}?subject=Your%20enquiry%20to%20Ibhan&body=${encodeURIComponent(hello)}`} className={BUTTON.plain}>{lead.email}</a> : null}
         {lead.status === "submitted" ? <Act label="Mark as spoken to" run={() => move("validated", "Marked as spoken to.")} /> : null}
         {open ? <Act label="Close this enquiry" sure="It will be marked as not going ahead." run={() => move("lost", "Enquiry closed.")} /> : null}
       </div>

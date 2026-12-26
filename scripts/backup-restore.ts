@@ -50,6 +50,7 @@ const SNAPSHOT_TABLES = [
   "integration_inbox",
   "audit_events",
   "rule_configs",
+  "guide_posts",
   "communications",
   "notification_deliveries",
 ];

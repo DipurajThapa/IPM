@@ -41,6 +41,18 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   return bcrypt.compare(password, hash);
 }
 
+/** Roles whose login only a manager may hand out or reset. */
+export const STAFF_ROLES = "('admin', 'vendor_manager', 'technician')";
+
+async function staffLoginId(db: DbClient, email: string): Promise<string | undefined> {
+  const res = await db.query<{ id: string }>(
+    `SELECT a.id FROM accounts a JOIN role_grants rg ON rg.account_id = a.id AND rg.role IN ${STAFF_ROLES} AND rg.revoked_at IS NULL
+     WHERE LOWER(a.email) = LOWER($1) AND a.status = 'active' LIMIT 1`,
+    [email]
+  );
+  return res.rows[0]?.id;
+}
+
 export async function createPersonAndInvitation(
   db: DbClient,
   input: {
@@ -62,6 +74,20 @@ export async function createPersonAndInvitation(
   const expiresHours = input.expiresInHours ?? 48;
 
   return db.transaction(async (tx) => {
+    // A link sets the password of the login with its email, so only a manager may make one for a staff or repairer login.
+    if (input.createdByAccountId && !(await isManager(tx, input.createdByAccountId))) {
+      const staffId = await staffLoginId(tx, input.email);
+      const waiting = await tx.query(
+        `SELECT 1 FROM invitations WHERE LOWER(email) = LOWER($1) AND role IN ${STAFF_ROLES} AND used_at IS NULL AND expires_at > NOW()`,
+        [input.email]
+      );
+      if ((staffId && staffId !== input.createdByAccountId) || waiting.rows.length) throw new Error("EMAIL_HAS_LOGIN");
+    }
+    // A staff link replaces every other unused link to that email, whoever made it.
+    if (["admin", "vendor_manager", "technician"].includes(input.role)) {
+      await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE LOWER(email) = LOWER($1) AND used_at IS NULL AND expires_at > NOW()`, [input.email]);
+    }
+
     const existingPerson = input.personId
       ? { rows: [{ id: input.personId }] }
       : await tx.query<{ id: string }>(`SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`, [input.email]);
@@ -143,8 +169,9 @@ export async function acceptInvitation(
       scope_id: string | null;
       expires_at: string;
       used_at: string | null;
+      created_by: string | null;
     }>(
-      `SELECT id, person_id, email, role, scope_type, scope_id, expires_at, used_at
+      `SELECT id, person_id, email, role, scope_type, scope_id, expires_at, used_at, created_by
        FROM invitations WHERE token_hash = $1 LIMIT 1`,
       [tokenHash]
     );
@@ -167,6 +194,10 @@ export async function acceptInvitation(
       `SELECT id FROM accounts WHERE LOWER(email) = LOWER($1) LIMIT 1`,
       [inv.email]
     );
+
+    // Checked again here: the email may have become a staff login after the link was made.
+    const staffId = await staffLoginId(tx, inv.email);
+    if (staffId && inv.created_by && inv.created_by !== staffId && !(await isManager(tx, inv.created_by))) throw new Error("EMAIL_HAS_LOGIN");
 
     let accountId: string;
     if (existingAcc.rows[0]) {
@@ -354,6 +385,13 @@ export async function hasScopedAccess(
     }
   }
   return false;
+}
+
+/** A manager is a staff member who is not marked for daily work only. */
+export async function isManager(db: DbClient, accountId: string): Promise<boolean> {
+  if (!(await hasScopedAccess(db, accountId, ["admin"]))) return false;
+  const res = await db.query(`SELECT 1 FROM accounts a JOIN persons p ON p.id = a.person_id WHERE a.id = $1 AND NOT p.desk_limited`, [accountId]);
+  return res.rows.length > 0;
 }
 
 export async function revokeAccountAccess(

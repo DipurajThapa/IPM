@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin, requireAnyRole } from "@/lib/session-guard";
+import { requireAnyRole, requireManager } from "@/lib/session-guard";
 import { registerAndApproveVendor } from "@/lib/service-ops";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const { db, session } = await requireAdmin();
+    const { db, session } = await requireManager();
     const body = await req.json();
     const parsed = createVendorSchema.safeParse(body);
     if (!parsed.success) {

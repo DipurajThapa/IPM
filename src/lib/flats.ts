@@ -8,7 +8,7 @@ export interface Flat {
   id: string; complex_name: string; block_tower: string | null; unit: string | null; bhk: number; carpet_area_sqft: number | null; furnishing: string;
   occupancy_status: string; readiness_status: string;
 }
-export interface FlatOwner { property_id: string; person_id: string; ownership_id: string; verification_status: string; full_name: string; email: string | null; phone: string | null; has_login: boolean }
+export interface FlatOwner { relationship_type: string; property_id: string; person_id: string; ownership_id: string; verification_status: string; full_name: string; email: string | null; phone: string | null; has_login: boolean }
 export interface Agreement {
   id: string; property_id: string; owner_person_id: string; service_scope: string; fee_type: string; fee_value: number; status: string;
   visit_frequency: string; placement_fee_paise: number; offer_notes: string | null; sent_at: When | null; accepted_at: When | null;
@@ -17,7 +17,7 @@ export interface Agreement {
 export interface Paper { id: string; property_id: string; classification: string; original_filename: string; created_at: When }
 export interface KeySet { id: string; property_id: string; label: string; custody_holder: string | null; updated_at: When }
 export interface FlatVisit { id: string; property_id: string; inspection_type: string; completed_at: When; summary_notes: string | null; inspector: string | null; photo_ids: string[] }
-export interface Tenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; monthly_rent_paise: number; security_deposit_paise: number; status: string; deposit_received_paise: number; tenant_has_login: boolean; tenant_phone: string | null; agreement_document_id: string | null; deposit_receipts: { id: string; amount_paise: number; reference: string }[] }
+export interface Tenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; monthly_rent_paise: number; security_deposit_paise: number; status: string; deposit_received_paise: number; tenant_has_login: boolean; tenant_phone: string | null; tenant_email: string | null; agreement_document_id: string | null; deposit_receipts: { id: string; amount_paise: number; reference: string }[] }
 /** Someone staff entered as living there, whom the owner did not confirm. */
 export interface RefusedTenant { property_id: string; tenant_name: string | null; owner_note: string | null }
 /** A tenancy that has ended, and what became of its deposit. */
@@ -26,6 +26,7 @@ export interface Renewal { id: string; property_id: string; tenancy_id: string; 
 export interface Payment { id: string; reference: string; amount_paise: number; received_at: string }
 export interface RentMonth { id: string; property_id: string; tenancy_id: string; period_key: string; due_date: string; amount_paise: number; status: string; paid_paise: number; paid_at: When | null; payments: Payment[] }
 export interface Repair {
+  bill_ids: string[];
   request_id: string; property_id: string; category: string; description: string; priority: string; status: string; created_at: When; resolution_notes: string | null;
   work_order_id: string | null; work_status: string | null; work_start: When | null; work_note: string | null; vendor_name: string | null;
   quote_id: string | null; quote_paise: number | null; quote_scope: string | null; quote_status: string | null; owner_note: string | null;
@@ -60,6 +61,7 @@ export interface FlatFile extends Flat {
   rent: RentMonth[];
   repairs: Repair[];
   applicants: Applicant[];
+  reps: FlatOwner[];
   listing: FlatListing | null;
   reports: Report[];
 }
@@ -69,7 +71,7 @@ const IN = "ANY($1::uuid[])";
 const QUERIES = {
   flats: `SELECT p.id, c.name AS complex_name, p.block_tower, p.private_unit_ref AS unit, p.bhk, p.carpet_area_sqft, p.furnishing, p.occupancy_status, p.readiness_status
           FROM properties p JOIN complexes c ON c.id = p.complex_id WHERE p.id = ${IN} ORDER BY p.created_at DESC`,
-  owners: `SELECT o.property_id, o.person_id, o.id AS ownership_id, o.verification_status, per.full_name, per.email, per.phone,
+  owners: `SELECT o.property_id, o.person_id, o.id AS ownership_id, o.verification_status, o.relationship_type, per.full_name, per.email, per.phone,
              EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = per.id AND a.status = 'active') AS has_login
            FROM ownerships o JOIN persons per ON per.id = o.person_id
            WHERE o.property_id = ${IN} AND o.verification_status <> 'rejected' ORDER BY o.created_at DESC`,
@@ -83,7 +85,7 @@ const QUERIES = {
              ARRAY(SELECT it.evidence_document_id::text FROM inspection_items it WHERE it.inspection_id = i.id AND it.evidence_document_id IS NOT NULL ORDER BY it.room_or_asset) AS photo_ids
            FROM inspections i LEFT JOIN accounts a ON a.id = i.inspector_account_id LEFT JOIN persons per ON per.id = a.person_id
            WHERE i.property_id = ${IN} AND i.status = 'completed' ORDER BY i.completed_at DESC`,
-  tenancies: `SELECT t.id, t.property_id, per.full_name AS tenant_name, t.start_date::text, t.end_date::text, ${CURRENT_RENT}::bigint AS monthly_rent_paise, t.security_deposit_paise, t.status, t.agreement_document_id, per.phone AS tenant_phone,
+  tenancies: `SELECT t.id, t.property_id, per.full_name AS tenant_name, t.start_date::text, t.end_date::text, ${CURRENT_RENT}::bigint AS monthly_rent_paise, t.security_deposit_paise, t.status, t.agreement_document_id, per.phone AS tenant_phone, per.email AS tenant_email,
                 COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise,
                 (SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT('id', dr.id, 'amount_paise', dr.amount_paise, 'reference', dr.reference) ORDER BY dr.created_at), '[]')
                    FROM deposit_receipts dr WHERE dr.tenancy_id = t.id AND dr.undone_at IS NULL) AS deposit_receipts,
@@ -116,7 +118,8 @@ const QUERIES = {
          WHERE ch.property_id = ${IN} AND ch.category = 'rent' AND ch.status <> 'waived' GROUP BY ch.id ORDER BY ch.period_key DESC`,
   repairs: `SELECT sr.id AS request_id, sr.property_id, sr.category, sr.description, sr.priority, sr.status, sr.created_at, sr.resolution_notes,
               wo.id AS work_order_id, wo.status AS work_status, wo.scheduled_start AS work_start, wo.cancel_reason AS work_note, org.display_name AS vendor_name,
-              q.id AS quote_id, q.amount_paise AS quote_paise, q.scope_text AS quote_scope, q.status AS quote_status, q.owner_note
+              q.id AS quote_id, q.amount_paise AS quote_paise, q.scope_text AS quote_scope, q.status AS quote_status, q.owner_note,
+              ARRAY(SELECT d.id::text FROM documents d WHERE d.owner_entity_type = 'work_order' AND d.owner_entity_id = wo.id AND d.classification = 'invoice' AND d.deleted_at IS NULL ORDER BY d.created_at) AS bill_ids
             FROM service_requests sr
             LEFT JOIN LATERAL (
               SELECT * FROM work_orders w WHERE w.request_id = sr.id AND w.status <> 'cancelled' AND (w.status <> 'completed' OR sr.status IN ('closed', 'resolved'))
@@ -160,11 +163,17 @@ export async function loadFlatFiles(db: DbClient, propertyIds: string[], ownerPe
   const reports = await run<Report>(QUERIES.reports);
 
   return flats.map((flat) => {
+    const linked = owners.filter((o) => o.property_id === flat.id);
+    const self = linked.find((o) => o.person_id === ownerPersonId);
+    // Someone acting for the owner sees the owner's agreement and reports.
+    const actsForOwner = self?.relationship_type === "authorised_rep" && self.verification_status === "verified";
+    const principal = !ownerPersonId || actsForOwner ? linked.find((o) => o.relationship_type === "owner") : self;
     const mine = <T extends { property_id: string }>(rows: T[]) => rows.filter((r) => r.property_id === flat.id);
     return {
       ...flat,
-      owner: mine(owners).find((o) => !ownerPersonId || o.person_id === ownerPersonId) ?? null,
-      agreement: mine(agreements).find((a) => !ownerPersonId || a.owner_person_id === ownerPersonId) ?? null,
+      owner: principal ?? null,
+      reps: ownerPersonId ? [] : linked.filter((o) => o.relationship_type === "authorised_rep"),
+      agreement: mine(agreements).find((a) => !ownerPersonId || a.owner_person_id === principal?.person_id) ?? null,
       papers: mine(papers),
       keys: mine(keys),
       visits: mine(visits),
@@ -176,7 +185,7 @@ export async function loadFlatFiles(db: DbClient, propertyIds: string[], ownerPe
       repairs: mine(repairs),
       applicants: mine(applicants),
       listing: mine(listings)[0] ?? null,
-      reports: mine(reports).filter((r) => !ownerPersonId || r.owner_person_id === ownerPersonId),
+      reports: mine(reports).filter((r) => !ownerPersonId || r.owner_person_id === principal?.person_id),
     };
   });
 }
@@ -202,6 +211,6 @@ export async function loadOwnerFlats(db: DbClient, session: { accountId: string;
       return { ...f, papers, keys: [], visits: [], tenancy: null, refused: null, past: [], renewal: null, rent: [], repairs: [], applicants: [], listing: null, reports: [] };
     }
     // Applicants appear once staff have met them and written a summary. Their contact details stay with staff.
-    return { ...f, papers, applicants: f.applicants.filter((a) => a.sent_to_owner_at).map((a) => ({ ...a, phone: null, email: null, contact_note: null, paper_ids: [] })), tenancy: f.tenancy && { ...f.tenancy, tenant_phone: null } };
+    return { ...f, papers, applicants: f.applicants.filter((a) => a.sent_to_owner_at).map((a) => ({ ...a, phone: null, email: null, contact_note: null, paper_ids: [] })), tenancy: f.tenancy && { ...f.tenancy, tenant_phone: null, tenant_email: null } };
   });
 }

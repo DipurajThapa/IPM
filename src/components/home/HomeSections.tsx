@@ -6,7 +6,8 @@ import { OwnerCta } from "@/components/forms/OwnerCta";
 import { BTN_LIGHT, BTN_LINE } from "@/components/kit/site";
 import { GuideGrid } from "@/components/ui/GuideGrid";
 import { InfoCard, Section } from "@/components/ui/Section";
-import { GUIDES } from "@/content/guides";
+import { getDb } from "@/db/client";
+import { publicGuides } from "@/lib/guides";
 
 const SERVICES = [
   { id: "renting", icon: KeyRound, title: "Find a tenant and follow up rent", text: "Stop fielding calls and chasing payments. We list your flat, show it, check each applicant and follow up the rent.", more: "How renting out works" },
@@ -102,10 +103,11 @@ export function RenterStory() {
   );
 }
 
-export function GuideCards() {
+export async function GuideCards() {
+  const guides = await publicGuides(await getDb());
   return (
     <Section dark title="Guides for owners and renters in Joka">
-      <GuideGrid guides={GUIDES.slice(0, 3)} />
+      <GuideGrid guides={guides.slice(0, 3)} />
     </Section>
   );
 }

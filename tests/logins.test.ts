@@ -1,7 +1,11 @@
+import { loadOwnerFlats } from "@/lib/flats";
+import { addOwnershipRecord, createComplex, createPropertyDraft } from "@/lib/properties";
+import { registerAndApproveVendor } from "@/lib/service-ops";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
-import { acceptInvitation, authenticateWithPassword, inviteFirstAdmin, resolveSession } from "@/lib/auth";
-import { inviteLogin, listLogins, removeLogin, resetLogin } from "@/lib/logins";
+import { acceptInvitation, authenticateWithPassword, createPersonAndInvitation, inviteFirstAdmin, isManager, resolveSession } from "@/lib/auth";
+import { deskGuides, GUIDE_IMAGES, publicGuides, saveGuide } from "@/lib/guides";
+import { inviteLogin, listLogins, removeLogin, resetLogin, setLoginLevel } from "@/lib/logins";
 
 describe("staff add, reset and remove logins", () => {
   let db: DbClient;
@@ -42,5 +46,63 @@ describe("staff add, reset and remove logins", () => {
     await expect(accept(reset.inviteToken, "Another!12345")).rejects.toThrow("INVITATION_EXPIRED");
     await expect(signIn("old@example.com", "LongEnough!123")).rejects.toThrow("INVALID_CREDENTIALS");
     await expect(signIn("spare@example.com", "LongEnough!123")).rejects.toThrow("INVALID_CREDENTIALS");
+  });
+});
+
+describe("manager and daily work levels, representatives and guides", () => {
+  let db: DbClient;
+  beforeEach(async () => { db = await createDbClient({ dataDir: "memory://" }); await runMigrations(db); });
+  const accept = (rawToken: string) => acceptInvitation(db, { rawToken, password: "LongEnough!123", correlationId: "c" });
+
+  it("stops daily-work staff taking over a colleague's login through an owner link", async () => {
+    const boss = await accept((await inviteFirstAdmin(db, { fullName: "First Staff", email: "first@example.com" })).rawToken);
+    const me = { accountId: boss.accountId, correlationId: "c" };
+    const junior = await accept((await inviteLogin(db, me, { fullName: "Junior Staff", email: "junior@example.com", dailyOnly: true })).inviteToken);
+    expect(await isManager(db, boss.accountId)).toBe(true);
+    expect(await isManager(db, junior.accountId)).toBe(false);
+    await expect(createPersonAndInvitation(db, { fullName: "First Staff", email: "first@example.com", role: "owner", scopeType: "property", scopeId: boss.personId, createdByAccountId: junior.accountId, correlationId: "c" })).rejects.toThrow("EMAIL_HAS_LOGIN");
+    const { organisationId } = await registerAndApproveVendor(db, { legalName: "Fix Co", displayName: "Fix Co", serviceCategories: ["plumbing"], coverageLocalities: ["Joka"], adminAccountId: me.accountId, correlationId: "c" });
+    await accept((await inviteLogin(db, me, { fullName: "Fixer", email: "fixer@example.com", organisationId })).inviteToken);
+    await expect(createPersonAndInvitation(db, { fullName: "Fixer", email: "fixer@example.com", role: "owner", scopeType: "property", scopeId: boss.personId, createdByAccountId: junior.accountId, correlationId: "c" })).rejects.toThrow("EMAIL_HAS_LOGIN");
+    // A link made before the address belonged to staff is dead, even if its time were put back.
+    const ownerLink = { fullName: "New Colleague", email: "new@example.com", role: "owner" as const, scopeType: "property" as const, scopeId: boss.personId, createdByAccountId: junior.accountId, correlationId: "c" };
+    const early = await createPersonAndInvitation(db, ownerLink);
+    const staffLink = await inviteLogin(db, me, { fullName: "New Colleague", email: "new@example.com" });
+    await expect(createPersonAndInvitation(db, ownerLink)).rejects.toThrow("EMAIL_HAS_LOGIN");
+    await expect(accept(early.rawToken)).rejects.toThrow("INVITATION_EXPIRED");
+    await accept(staffLink.inviteToken);
+    await db.query(`UPDATE invitations SET expires_at = NOW() + INTERVAL '1 hour' WHERE id = $1`, [early.invitationId]);
+    await expect(accept(early.rawToken)).rejects.toThrow("EMAIL_HAS_LOGIN");
+
+    await setLoginLevel(db, me, { personId: junior.personId, dailyOnly: false });
+    expect(await isManager(db, junior.accountId)).toBe(true);
+    await expect(setLoginLevel(db, me, { personId: boss.personId, dailyOnly: true })).rejects.toThrow("CANNOT_CHANGE_YOURSELF");
+  });
+
+  it("shows an unchecked representative nothing of the owner's", async () => {
+    const me = { accountId: (await accept((await inviteFirstAdmin(db, { fullName: "First Staff", email: "first@example.com" })).rawToken)).accountId, correlationId: "c" };
+    const by = { actorAccountId: me.accountId, correlationId: "c" };
+    const { complexId } = await createComplex(db, { name: "Rep Court", locality: "Joka", addressLine: "Joka", ...by });
+    const { propertyId } = await createPropertyDraft(db, { complexId, privateUnitRef: "R-1", bhk: 2, furnishing: "unfurnished", ...by });
+    const invite = (email: string, role: "owner" | "owner_rep") => createPersonAndInvitation(db, { fullName: email, email, role, scopeType: "property", scopeId: propertyId, correlationId: "c" });
+    const owner = await invite("owner@example.com", "owner");
+    await addOwnershipRecord(db, { propertyId, personId: owner.personId, relationshipType: "owner", ...by });
+    const rep = await accept((await invite("rep@example.com", "owner_rep")).rawToken);
+    await addOwnershipRecord(db, { propertyId, personId: rep.personId, relationshipType: "authorised_rep", ...by });
+    const [flat] = await loadOwnerFlats(db, rep);
+    expect(flat.owner?.person_id).toBe(rep.personId);
+  });
+
+  it("shows a new guide only when published, and can hide a built-in one", async () => {
+    const me = { accountId: (await accept((await inviteFirstAdmin(db, { fullName: "First Staff", email: "first@example.com" })).rawToken)).accountId, correlationId: "c" };
+    const before = await publicGuides(db);
+    const draft = { title: "Keys and handover", summary: "What to hand over on the day.", body: "## Keys\n\n- Count them\n- Label them\n\nWrite it all down on the day.", image: GUIDE_IMAGES[0][0], published: false };
+    const { slug } = await saveGuide(db, me, draft);
+    expect(await publicGuides(db)).toHaveLength(before.length);
+    await saveGuide(db, me, { ...draft, slug, published: true });
+    expect((await publicGuides(db))[0]).toMatchObject({ slug: "keys-and-handover", sections: [{ heading: "Keys" }] });
+    const built = (await deskGuides(db)).find((g) => g.slug === before[0].slug)!;
+    await saveGuide(db, me, { ...built, published: false });
+    expect((await publicGuides(db)).map((g) => g.slug)).not.toContain(before[0].slug);
   });
 });

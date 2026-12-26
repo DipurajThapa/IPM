@@ -4,12 +4,13 @@ import { calendarDay as day } from "@/lib/dates";
 import * as desk from "@/lib/desk-ops";
 import { closeFollowUp } from "@/lib/follow-up";
 import { setOffersByStaff } from "@/lib/consent";
-import { inviteLogin, removeLogin, resetLogin } from "@/lib/logins";
+import { saveGuide, GUIDE_IMAGES } from "@/lib/guides";
+import { inviteLogin, removeLogin, resetLogin, setLoginLevel } from "@/lib/logins";
 import { correctContact, eraseContact } from "@/lib/people-records";
 import { changePhoto, confirmListing, editListing, moveListing, releaseReservation } from "@/lib/listings";
 import { settleMessage } from "@/lib/messages";
 import { recordOwnerAnswer } from "@/lib/owner-decisions";
-import { attachSignedAgreement, createOwnerLink, createTenantLink, prepareOwnerOffer, type StaffActor } from "@/lib/owner-onboarding";
+import { attachSignedAgreement, createOwnerLink, createTenantLink, prepareOwnerOffer, type StaffActor, addRep, removeRep } from "@/lib/owner-onboarding";
 import { activateManagementAgreement, addPropertyAsset, offboardOwnerManagement, updateKeyCustody, verifyOwnership } from "@/lib/properties";
 import { proposeRenewal } from "@/lib/rent";
 import { offboardVendor } from "@/lib/service-ops";
@@ -54,7 +55,17 @@ export const DESK_ACTIONS = {
       .refine((o) => (o.feeType === "percentage" ? Number(o.feeValue.toFixed(2)) === o.feeValue : Number.isInteger(o.feeValue)), "Use at most two decimals in the fee."),
     prepareOwnerOffer
   ),
-  invite_login: action(z.object({ fullName: person.fullName, email: person.email, phone: person.phone, organisationId: id.optional() }), inviteLogin),
+  invite_login: action(z.object({ fullName: person.fullName, email: person.email, phone: person.phone, organisationId: id.optional(), dailyOnly: z.boolean().optional(), jobsOnly: z.boolean().optional() }), inviteLogin),
+  set_login_level: action(z.object({ personId: id, dailyOnly: z.boolean() }), setLoginLevel),
+  add_rep: action(z.object({ propertyId: id, fullName: person.fullName, email: person.email, phone: person.phone }), addRep),
+  remove_rep: action(z.object({ ownershipId: id }), removeRep),
+  save_guide: action(
+    z.object({
+      slug: z.string().regex(/^[a-z0-9-]{1,90}$/).optional(), title: z.string().trim().min(5, "Give the guide a title.").max(120), summary: z.string().trim().min(10, "Write one or two lines about the guide.").max(300),
+      body: z.string().trim().min(40, "Write the guide.").max(20_000), image: z.string().refine((i) => GUIDE_IMAGES.some(([src]) => src === i), "Choose a picture."), published: z.boolean(),
+    }),
+    saveGuide
+  ),
   reset_login: action(z.object({ personId: id }), resetLogin),
   remove_login: action(z.object({ personId: id }), removeLogin),
   remove_vendor: action(z.object({ vendorId: id }), (db, a, i) => offboardVendor(db, { ...i, ...by(a), reason: "Removed by staff" })),
@@ -128,3 +139,6 @@ export const DESK_ACTIONS = {
 };
 
 export type DeskActionName = keyof typeof DESK_ACTIONS;
+
+/** Steps only a manager may take. */
+export const MANAGER_ONLY: ReadonlySet<string> = new Set<DeskActionName>(["invite_login", "reset_login", "remove_login", "set_login_level", "remove_vendor", "erase_contact"]);

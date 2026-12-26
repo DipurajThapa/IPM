@@ -1,5 +1,7 @@
 "use client";
 
+import { BUTTON } from "@/components/kit/look";
+import { useState } from "react";
 import type { DeskLogin } from "@/lib/logins";
 import { useDesk } from "@/components/desk/context";
 import { flatName } from "@/components/desk/names";
@@ -20,13 +22,14 @@ function Login({ login }: { login: DeskLogin }) {
   const { act, giveLink } = useDesk();
   async function newLink() {
     const { inviteToken } = await act<{ inviteToken: string }>("reset_login", { personId: login.personId }, "New link made. It is at the top of this page.");
-    giveLink({ token: inviteToken, say: NEW_LINK });
+    giveLink({ token: inviteToken, email: login.email, say: NEW_LINK });
   }
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <span><span className="font-semibold">{login.fullName}</span>, {login.email} {login.you ? <Tag>You</Tag> : login.active ? null : <Tag>Link sent, not used yet</Tag>}</span>
+      <span><span className="font-semibold">{login.fullName}</span>, {login.email} {login.role === "admin" ? <Tag>{login.limited ? "Daily work" : "Manager"}</Tag> : login.role === "technician" ? <Tag>Sees jobs only</Tag> : null} {login.you ? <Tag>You</Tag> : login.active ? null : <Tag>Link sent, not used yet</Tag>}</span>
       {login.you ? null : (
         <span className="flex flex-wrap gap-2">
+          {login.role === "admin" ? <Act label={login.limited ? "Make manager" : "Daily work only"} run={() => act("set_login_level", { personId: login.personId, dailyOnly: !login.limited }, "Changed.")} /> : null}
           <Act label="New password link" run={newLink} />
           <Act label="Remove" sure={`${login.fullName} is signed out and cannot sign in again.`} run={() => act("remove_login", { personId: login.personId }, "Removed.")} />
         </span>
@@ -39,12 +42,13 @@ function AddLogin({ organisationId, button }: { organisationId?: string; button:
   const { act, giveLink } = useDesk();
   async function add(d: FormData) {
     const phone = text(d, "phone") || undefined;
-    const { inviteToken } = await act<{ inviteToken: string }>("invite_login", { fullName: text(d, "fullName"), email: text(d, "email"), phone, organisationId }, "Login link made. It is at the top of this page.");
-    giveLink({ token: inviteToken, phone, say: NEW_LINK });
+    const { inviteToken } = await act<{ inviteToken: string }>("invite_login", { fullName: text(d, "fullName"), email: text(d, "email"), phone, organisationId, dailyOnly: text(d, "level") === "daily", jobsOnly: text(d, "level") === "jobs" }, "Login link made. It is at the top of this page.");
+    giveLink({ token: inviteToken, phone, email: text(d, "email"), say: NEW_LINK });
   }
   return (
     <RunForm button={button} look="plain" run={add}>
       <div className="grid gap-4 sm:grid-cols-3"><Field label="Name" name="fullName" required minLength={2} /><Field label="Email" name="email" type="email" required /><Field label="Phone" name="phone" type="tel" /></div>
+      <Pick label="What they can do" name="level" className="max-w-sm" options={organisationId ? [["answer", "Answer and finish jobs"], ["jobs", "See jobs only"]] : [["daily", "Daily work"], ["manager", "Manager: also logins, repairers, settings, history"]]} />
     </RunForm>
   );
 }
@@ -53,7 +57,7 @@ function Staff() {
   const { desk } = useDesk();
   return (
     <Part title="Staff">
-      <p className="mb-4 max-w-[65ch] text-muted">Everyone here can see and do everything on this desk. Remove a person on the day they leave.</p>
+      <p className="mb-4 max-w-[65ch] text-muted">Managers can do everything. Daily work covers flats, enquiries, visits, rent, repairs and guides. Remove a person on the day they leave.</p>
       <ul className="mb-4 divide-y divide-line">{(desk.logins ?? []).filter((l) => l.role === "admin").map((l) => <Login key={l.personId} login={l} />)}</ul>
       <Fold title="Add a staff member"><AddLogin button="Make their login link" /></Fold>
     </Part>
@@ -83,6 +87,19 @@ function Repairers() {
       <RunForm button="Add the repairer" run={(d) => post("/api/v1/vendors", { legalName: text(d, "name"), displayName: text(d, "name"), serviceCategories: [text(d, "trade")], coverageLocalities: ["Joka"] }, "Repairer added.")}>
         <div className="grid max-w-2xl gap-4 sm:grid-cols-2"><Field label="Name or firm" name="name" required minLength={2} maxLength={120} /><Pick label="Kind of work" name="trade" options={TRADES} /></div>
       </RunForm>
+    </Part>
+  );
+}
+
+function History() {
+  const [rows, setRows] = useState(100);
+  const { data } = useLoad<{ events: { id: string; occurred_at: string; action: string; who: string }[]; more: boolean }>(`/api/v1/admin/history?rows=${rows}`);
+  return (
+    <Part title="History">
+      <Fold title="Who did what">
+        <ul className="divide-y divide-line">{data?.events.map((e) => <li key={e.id} className="grid gap-1 py-2 text-sm sm:grid-cols-[200px_220px_1fr]"><span className="text-muted">{moment(e.occurred_at)}</span><span className="font-semibold">{e.who}</span><span>{say(e.action.replace(".", ": "))}</span></li>)}</ul>
+        {data?.more ? <button type="button" className={BUTTON.plain} onClick={() => setRows((n) => n + 100)}>Show older</button> : null}
+      </Fold>
     </Part>
   );
 }
@@ -143,5 +160,6 @@ function ZohoQueue() {
 }
 
 export function Settings() {
-  return <><Staff /><Repairers /><PlannedChecks /><ReplyTimes /><ZohoQueue /></>;
+  const { desk } = useDesk();
+  return <>{desk.manager ? <><Staff /><Repairers /></> : null}<PlannedChecks />{desk.manager ? <ReplyTimes /> : null}<ZohoQueue />{desk.manager ? <History /> : null}</>;
 }

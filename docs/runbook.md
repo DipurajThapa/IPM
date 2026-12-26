@@ -26,6 +26,10 @@ pnpm admin:first "Your Name" you@example.com
 
 Open the printed link within 48 hours and choose a password. The command refuses once a staff account exists. Staff invite everyone else from the desk.
 
+If a manager is locked out, run the same command with `--reset` and their email. It prints a new password link and gives them manager access.
+
+Staff have one of two levels. A manager handles logins, repairers, settings, history and erasing people. Daily work covers everything else on the desk.
+
 ## Update the database
 
 1. Back up first.
