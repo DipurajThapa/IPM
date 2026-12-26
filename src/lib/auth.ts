@@ -154,7 +154,12 @@ export async function acceptInvitation(
     if (inv.used_at) throw new Error("INVITATION_ALREADY_USED");
     if (new Date(inv.expires_at).getTime() <= Date.now()) throw new Error("INVITATION_EXPIRED");
 
-    await tx.query(`UPDATE invitations SET used_at = NOW() WHERE id = $1`, [inv.id]);
+    // Claim the link in one step: a removal or a second use may have landed since it was read.
+    const claimed = await tx.query(
+      `UPDATE invitations SET used_at = NOW() WHERE id = $1 AND used_at IS NULL AND expires_at > clock_timestamp() RETURNING id`,
+      [inv.id]
+    );
+    if (!claimed.rows[0]) throw new Error("INVITATION_EXPIRED");
 
     const existingAcc = await tx.query<{ id: string }>(
       `SELECT id FROM accounts WHERE LOWER(email) = LOWER($1) LIMIT 1`,
