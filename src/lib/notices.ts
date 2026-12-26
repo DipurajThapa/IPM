@@ -82,7 +82,7 @@ const TURNS = [
    FROM deposit_obligations d JOIN tenancies t ON t.id = d.tenancy_id ${OWNER_OF("t.property_id")} WHERE d.unused_rent_status = 'waiting'`,
   // A manager hears of a repair still open a day after its deadline.
   `SELECT p.id AS person_id, p.full_name, a.email, TRUE AS has_login, 'late-repair:' || s.id || ':' || EXTRACT(EPOCH FROM s.sla_due_at)::bigint || ':' || p.id AS key,
-     'A repair at ' || c.name || ' is more than a day past its deadline: ' || LEFT(s.description, 60) AS what
+     'A repair at ' || c.name || ' is more than a day past its deadline. Open the staff desk to see it.' AS what
    FROM service_requests s JOIN properties pr ON pr.id = s.property_id JOIN complexes c ON c.id = pr.complex_id
    JOIN role_grants rg ON rg.role = 'admin' AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())
    JOIN accounts a ON a.id = rg.account_id AND a.status = 'active' JOIN persons p ON p.id = a.person_id AND NOT p.desk_limited

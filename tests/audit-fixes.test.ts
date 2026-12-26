@@ -1,6 +1,5 @@
 import { keptName } from "@/lib/vault";
-import { needsACheck } from "@/lib/mail";
-import { SITE, siteUrl } from "@/config/site";
+import { safeToSend } from "@/lib/mail";
 /** Second-pass verification. Each test asserts CORRECT behaviour, so a failure is a finding. */
 import fs from "fs";
 import os from "os";
@@ -346,12 +345,13 @@ describe("files and messages", () => {
     expect(keptName("docs/erase-pending")).toBe("file-erase-pending");
     expect(keptName("receipt.pdf")).toBe("receipt.pdf");
   });
-  it("holds a message for a person when anything in it reads like a link", () => {
-    const zeroWidth = String.fromCharCode(0x200b);
-    for (const text of ["Visit http://bad.example", "win a prize at bad.com", `bad.${zeroWidth}com`, "bad\uFF0Ecom", "A repair is late: pay at www.bad", `${siteUrl()}.bad.com`]) {
-      expect(needsACheck("News from Ibhan", text)).toBe(true);
+  it("sends by itself only when the name cannot spell a link", () => {
+    const send = (name: string) => safeToSend(`Hello ${name}. Your visit is booked. Ibhan`, name);
+    for (const name of ["Priya Das", "Dr. A. Sen", "Mary-Jane O'Neil", "\u09aa\u09cd\u09b0\u09bf\u09af\u09bc\u09be \u09a6\u09be\u09b8", "E2E Tenant"]) expect(send(name)).toBe(true);
+    for (const name of ["bad.com", "http://bad", "203.0.113.5", "x/\"https://bad.com", "ibhanproperty@gmail.com.co", "\u09a6\u09be.\u09ad\u09be\u09b0\u09a4", "Call 98765 43210", "bad\u3002com"]) {
+      expect(send(name)).toBe(false);
     }
-    expect(needsACheck("News from Ibhan", `Hello Dr. A. Sen. Sign in: ${siteUrl()}/account Ibhan, ${SITE.email}, +91 96119 87667`, null)).toBe(false);
+    expect(safeToSend("Hello bad.com. Your visit is booked.", "Priya Das")).toBe(false);
   });
   it("chases money a second time only when a person says so", () => {
     expect(goesByItself("your_turn", "turn:rent:abc:1")).toBe(true);

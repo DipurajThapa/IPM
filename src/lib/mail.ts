@@ -1,6 +1,5 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
-import { SITE, siteUrl } from "@/config/site";
 
 /**
  * Routine facts go out by themselves. A second or third chase for money, notice to leave and offers of flats wait for a
@@ -15,15 +14,12 @@ const BY_ITSELF = `(c.template_key LIKE 'visit%' OR (c.template_key = 'your_turn
 // Something that sat for days may no longer be true, so a person looks at it first.
 export const MAX_AGE_DAYS = 3;
 
-// Anyone can type anything on the public forms, and names and repair descriptions are copied into messages. Text that
-// reads like a link, other than to Ibhan itself, is for a person to check, so Ibhan never carries it to someone by itself.
-const LINK = /https?:|\/\/|www[.。]|[\p{L}\p{N}-][.。]\p{L}{2,}/iu;
-export function needsACheck(...texts: (string | null)[]): boolean {
-  const own = siteUrl().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const text = texts.join("\n").normalize("NFKC").replace(/\p{Cf}/gu, "")
-    .replace(new RegExp(`${own}(/\\S*)?(?=\\.?(\\s|$))`, "g"), "").replaceAll(SITE.email, "");
-  return LINK.test(text);
-}
+// The typed name is the only text from a public form in an automatic message, so it is checked against what a name may
+// hold, not against what a link looks like. A dot must be followed by a space or nothing, so no address can be spelt.
+const PLAIN_NAME = /^(?:[\p{L}\p{M}\p{N} ,'’-]|\.(?= |$)){1,60}$/u;
+/** True only when the message greets the person by a name that cannot carry a link or a phone number. */
+export const safeToSend = (body: string, name: string | null) =>
+  Boolean(name) && PLAIN_NAME.test(name!) && !/\d{5}/.test(name!.replace(/[ -]/g, "")) && body.startsWith(`Hello ${name}. `);
 /** The most emails one address gets by itself in a day, however many forms were filled in with it. */
 const PER_ADDRESS_A_DAY = 5;
 const ROUND = 20;
@@ -51,7 +47,7 @@ export async function sendAutomatic(db: DbClient): Promise<void> {
   for (const m of due) {
     const to = m.email.toLowerCase();
     const count = sent.get(to) ?? m.recent;
-    if (count >= PER_ADDRESS_A_DAY || needsACheck(m.subject, m.body, m.name)) continue;
+    if (count >= PER_ADDRESS_A_DAY || !safeToSend(m.body, m.name)) continue;
     if (++tried > ROUND) return;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
