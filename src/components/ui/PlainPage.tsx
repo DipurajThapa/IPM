@@ -10,7 +10,7 @@ export function PlainPage({ path, title, intro, parts }: { path: string; title: 
   return (
     <>
       <PageHero path={path} title={title} intro={intro} image="/images/key-cabinet.webp" alt="Labelled flat keys kept in a cabinet" />
-      <Section>
+      <Section dark>
         <div className="grid gap-6 md:grid-cols-2">{parts.map((part) => <InfoCard key={part.title} {...part} />)}</div>
       </Section>
     </>

@@ -46,7 +46,7 @@ export function SiteHeader() {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}
-                className={`flex items-center whitespace-nowrap border-b-[3px] pt-[3px] text-sm font-medium ${active ? "border-brass" : "border-transparent hover:border-current"}`}>
+                className={`flex items-center whitespace-nowrap border-b-[3px] pt-[3px] text-sm font-bold ${active ? "border-brass" : "border-transparent hover:border-current"}`}>
                 {item.label}
               </Link>
             );
@@ -54,7 +54,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-5 lg:flex">
-          <Link href="/account" className="text-sm font-medium hover:underline">Login</Link>
+          <Link href="/account" className="text-sm font-bold hover:underline">Login</Link>
           <OwnerCta className={`whitespace-nowrap !px-4 ${over ? BTN_LIGHT : BTN}`} icon={false} />
         </div>
 
@@ -67,7 +67,7 @@ export function SiteHeader() {
       {open ? (
         <nav aria-label="Mobile" className="flex flex-col border-y border-line bg-white px-4 py-3 text-ink lg:hidden">
           {MOBILE_LINKS.map((item) => (
-            <Link key={item.href} href={item.href} onClick={close} className="flex min-h-[48px] items-center border-b border-line text-[17px] font-medium last:border-0">
+            <Link key={item.href} href={item.href} onClick={close} className="flex min-h-[48px] items-center border-b border-line text-[17px] font-bold last:border-0">
               {item.label}
             </Link>
           ))}

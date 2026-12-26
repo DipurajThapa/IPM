@@ -42,8 +42,8 @@
 :root {
   --ibhan-secondary: #5B7186;
   --surface-canvas: #FFFFFF;
-  --text-primary: #1E211D;
-  --font-text: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --text-primary: #1C1E30;
+  --font-text: var(--font-body), -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 body {
@@ -65,6 +65,10 @@ textarea:focus-visible {
 
 a[href^="tel:"] {
   white-space: nowrap;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Plus Jakarta Sans', var(--font-text);
 }
 
 h1, h2 {
@@ -91,7 +95,7 @@ h1, h2 {
 /* One card, one lift. Every boxed item on the public pages uses these. */
 @layer components {
   .card {
-    @apply rounded-xl border border-line bg-white shadow-card;
+    @apply rounded-xl border border-line bg-white text-ink shadow-card;
   }
   .card-hover {
     @apply transition duration-300 ease-out hover:-translate-y-1 hover:shadow-raised;
@@ -101,6 +105,17 @@ h1, h2 {
 @media (prefers-reduced-motion: no-preference) {
   .rise {
     animation: rise 0.7s ease-out both;
+  }
+  .icon-tile,
+  .card-hover img {
+    transition: translate 0.3s ease-out, rotate 0.3s ease-out, scale 0.5s ease-out;
+  }
+  .card:hover .icon-tile {
+    translate: 0 -4px;
+    rotate: -6deg;
+  }
+  .card-hover:hover img {
+    scale: 1.05;
   }
   details[open] > *:not(summary) {
     animation: rise 0.25s ease-out both;
@@ -112,6 +127,22 @@ h1, h2 {
       animation-timeline: view();
       animation-range: entry 0% entry 35%;
     }
+    /* The four windows light up one after another. */
+    .windows > span {
+      animation: light linear both;
+      animation-timeline: view();
+      animation-range: entry 50% entry 250%;
+    }
+    .windows > span:nth-child(2) { animation-range: entry 150% entry 350%; }
+    .windows > span:nth-child(3) { animation-range: entry 250% entry 450%; }
+    .windows > span:nth-child(4) { animation-range: entry 350% entry 550%; }
+  }
+}
+
+@keyframes light {
+  from {
+    opacity: 0.2;
+    scale: 0.6;
   }
 }
 
@@ -120,6 +151,15 @@ h1, h2 {
     opacity: 0;
     translate: 0 16px;
   }
+}
+
+/* Every brand-coloured surface carries the same navy to royal blue gradient. */
+.bg-pine {
+  background-image: linear-gradient(110deg, #171C67 0%, #4654CC 68%);
+}
+a.bg-pine:hover,
+button.bg-pine:hover {
+  filter: brightness(1.18);
 }
 
 /* Ibhan's own shape: photographs under a gateway arch. */
@@ -132,3 +172,10 @@ h1, h2 {
 
 /* One very long word typed into a form must not push a phone page sideways. */
 p, li, dd, td { overflow-wrap: anywhere; }
+
+/* The narrowest phones need a second row in the bar on a flat page too. */
+@media (max-width: 359px) {
+  body:has(.contact-bar) {
+    padding-bottom: 124px;
+  }
+}

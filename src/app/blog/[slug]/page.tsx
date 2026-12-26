@@ -46,7 +46,7 @@ export default async function GuidePage({ params }: Props) {
           <ArticleBody sections={guide.sections} />
         </article>
       </Section>
-      <Section tint title="Read next"><GuideGrid guides={GUIDES.filter((g) => g.slug !== slug).slice(0, 3)} /></Section>
+      <Section dark title="Read next"><GuideGrid guides={GUIDES.filter((g) => g.slug !== slug).slice(0, 3)} /></Section>
       <OwnerContact />
     </>
   );

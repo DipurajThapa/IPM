@@ -25,7 +25,7 @@ export function PhotoPlaceholder({ className = "" }: { className?: string }) {
   return (
     <div className={`flex flex-col items-center justify-center bg-leaf text-roof ${className}`}>
       <svg viewBox="0 0 60 48" className="h-12 w-auto" aria-hidden="true">
-        <path d="M2 24 30 3l28 21v7L30 10 2 31z" fill="#536B58" />
+        <path d="M2 24 30 3l28 21v7L30 10 2 31z" fill="#4654CC" />
         <path d="M22 26h7v7h-7zM31 26h7v7h-7zM22 35h7v7h-7zM31 35h7v7h-7z" fill="#D4943A" />
       </svg>
       <p className="mt-3 text-sm font-medium">Photos coming. Ask us for them on WhatsApp.</p>
@@ -60,7 +60,7 @@ export function ListingCard({ listing, row = false }: { listing: PublicListing; 
         {listing.photo_ids.length > 1 ? <span className="absolute bottom-2.5 right-2.5 rounded-lg bg-ink/75 px-2.5 py-0.5 text-xs text-white">{listing.photo_ids.length} photos</span> : null}
       </div>
       <div className="flex grow flex-col justify-center gap-3 p-5">
-        <h3 className="text-base font-medium">
+        <h3 className="text-base font-bold">
           <Link href={href} className="after:absolute after:inset-0 group-hover:underline">{name}</Link>
         </h3>
         <ul className="flex flex-wrap gap-x-4 gap-y-1 border-b border-line pb-3 text-sm text-muted">

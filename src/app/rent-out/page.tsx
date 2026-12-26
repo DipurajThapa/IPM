@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Camera, ListChecks, MessageCircle, PhoneCall, UserCheck } from "lucide-react";
+import { OwnerStory } from "@/components/home/HomeSections";
 import { OwnerCta } from "@/components/forms/OwnerCta";
 import { OwnerRequestForm } from "@/components/forms/OwnerRequestForm";
 import { BTN_LINE } from "@/components/kit/site";
@@ -27,10 +28,11 @@ export default function RentOutPage() {
         <OwnerCta />
         <a href={whatsappLink(OWNER_MESSAGE)} className={BTN_LINE}><MessageCircle aria-hidden="true" />Chat on WhatsApp</a>
       </PageHero>
+      <OwnerStory />
       <Section id="list-form" title="Tell us about your flat" lead="A phone number or email is enough. The rest helps us quote faster.">
         <div className="card mx-auto max-w-[640px]"><OwnerRequestForm /></div>
       </Section>
-      <Section tint title="What happens next">
+      <Section dark title="What happens next">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{NEXT.map((card) => <InfoCard key={card.title} {...card} />)}</div>
       </Section>
     </>

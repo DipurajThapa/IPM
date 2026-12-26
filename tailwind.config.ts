@@ -7,17 +7,17 @@ const config: Config = {
   ],
   theme: {
     extend: {
-      // Taken from the logo: charcoal letters, green roof, brass windows.
+      // Navy to royal blue for the brand, brass for the windows. The gradient itself is in globals.css.
       colors: {
-        ink: "#262924",
-        muted: "#5C635A",
-        line: "#D6DBD4",
-        leaf: "#EBF0EA",
-        roof: "#536B58",
-        pine: "#2F4235",
+        ink: "#1C1E30",
+        muted: "#5A5D70",
+        line: "#D9DBE8",
+        leaf: "#ECEEFA",
+        roof: "#4654CC",
+        pine: "#171C67",
         brass: { DEFAULT: "#D4943A", dark: "#C0822D" },
         // The quiet page tint behind white cards.
-        linen: "#F7F7F5",
+        linen: "#F7F7FB",
       },
       // Body text is 2px under Tailwind's usual sizes.
       fontSize: { base: ["14px", "22px"], lg: ["16px", "26px"] },

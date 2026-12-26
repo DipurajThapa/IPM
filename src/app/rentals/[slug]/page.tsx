@@ -64,7 +64,7 @@ export default async function ListingPage({ params }: Props) {
       below={
         others.length > 0 ? (
           <section className="mt-20">
-            <header className="mb-10 text-center"><Windows /><h2 className="text-3xl font-medium">Flats like this</h2></header>
+            <header className="mb-10 text-center"><Windows /><h2 className="text-3xl font-bold">Flats like this</h2></header>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {others.map((other) => <ListingCard key={other.listing_id} listing={other} />)}
             </div>

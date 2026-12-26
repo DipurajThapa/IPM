@@ -19,7 +19,7 @@ export default function FaqPage() {
       <JsonLd data={faqPage([...OWNER_FAQS, ...RENTER_FAQS])} />
       <PageHero path="/faq" title="Your questions, answered" intro="What owners and renters in Joka ask before they start: fees, empty flats, tenants, rent, repairs and papers." image="/images/key-cabinet.webp" alt="Labelled flat keys kept in a cabinet" />
       <Section title="For flat owners"><FaqList items={OWNER_FAQS} /></Section>
-      <Section tint title="For renters"><FaqList items={RENTER_FAQS} /></Section>
+      <Section dark title="For renters"><FaqList items={RENTER_FAQS} /></Section>
       <OwnerContact />
     </>
   );

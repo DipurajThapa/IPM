@@ -21,7 +21,7 @@ export default function SiteMapPage() {
   return (
     <>
       <PageHero path="/sitemap" title="Site map" intro="Every page on this site, grouped by who it is for." image="/images/apartment-towers.webp" alt="Apartment towers in a gated community in Joka" />
-      <Section>
+      <Section dark>
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-5">
           {groups.map((group, i) => (
             <InfoCard key={group.title} icon={ICONS[i] ?? Info} title={group.title}>

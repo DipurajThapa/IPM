@@ -23,7 +23,7 @@ export default async function CommunitiesPage() {
   return (
     <>
       <PageHero path="/communities" title="Gated community flats in Joka" intro={`We rent out and manage flats in ${COMPLEXES.join(", ")} and elsewhere in Joka, including tenant papers, police verification and gate entry.`} image="/images/blog-society-entry.webp" alt="Entrance gate and driveway of a gated apartment community" />
-      <Section title="Choose your community">
+      <Section dark title="Choose your community">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {COMPLEXES.map((name) => {
             const free = flats.filter((f) => f.complex_name === name).length;
