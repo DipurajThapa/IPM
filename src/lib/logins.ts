@@ -73,6 +73,8 @@ export async function removeLogin(db: DbClient, actor: StaffActor, input: { pers
   const own = await db.query(`SELECT 1 FROM accounts WHERE id = $1 AND person_id = $2`, [actor.accountId, input.personId]);
   if (own.rows[0]) throw new Error("CANNOT_REMOVE_YOURSELF");
   await db.transaction(async (tx) => {
+    // Links first: this waits for one being accepted right now, so its account is in the list read next.
+    await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE used_at IS NULL AND role IN ${MANAGED} AND person_id = $1`, [input.personId]);
     const accounts = (await tx.query<{ id: string; email: string }>(`SELECT id, email FROM accounts WHERE person_id = $1`, [input.personId])).rows;
     // By address too, so that no unused link to any of their accounts survives.
     await tx.query(
