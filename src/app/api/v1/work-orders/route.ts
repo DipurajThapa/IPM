@@ -56,16 +56,18 @@ export async function GET(req: Request) {
       : await db.query(
           `SELECT wo.id, wo.request_id, wo.property_id, wo.trade, wo.scope_summary,
                   wo.status, wo.scheduled_start, wo.scheduled_end, c.name AS complex_name, wo.cancel_reason,
-                  -- The flat number only while there is an approved job to do there.
-                  CASE WHEN wo.status IN ('assigned', 'accepted', 'scheduled', 'rework') AND EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved')
+                  -- What the tenant wrote and where the flat is: only for a job the owner has said yes to.
+                  CASE WHEN wo.status IN ('assigned', 'accepted', 'scheduled', 'rework') AND job.ok
                     THEN NULLIF(CONCAT_WS(', ', 'Tower ' || p.block_tower, 'flat ' || p.private_unit_ref), '') END AS flat,
-                  (SELECT s.description FROM service_requests s WHERE s.id = wo.request_id) AS problem,
+                  CASE WHEN wo.status NOT IN ('cancelled', 'declined') AND job.ok THEN (SELECT s.description FROM service_requests s WHERE s.id = wo.request_id) END AS problem,
                   (SELECT s.priority FROM service_requests s WHERE s.id = wo.request_id) AS priority,
                   EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved') AS approved,
                   (SELECT COUNT(*)::int FROM documents d WHERE d.owner_entity_type = 'work_order' AND d.owner_entity_id = wo.id AND d.classification = 'invoice' AND d.deleted_at IS NULL) AS bills
            FROM work_orders wo
            JOIN properties p ON p.id = wo.property_id
            JOIN complexes c ON c.id = p.complex_id
+           CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved')
+             AND EXISTS (SELECT 1 FROM vendors v WHERE v.id = wo.vendor_id AND v.status = 'active') AS ok) job
            JOIN role_grants rg ON rg.account_id = $1 AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())
            WHERE (rg.scope_type = 'work_order' AND rg.scope_id = wo.id)
               OR (rg.scope_type = 'organisation' AND EXISTS (

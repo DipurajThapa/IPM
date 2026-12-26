@@ -119,6 +119,15 @@ async function decide(db: DbClient, actor: OwnerActor, input: DecisionInput): Pr
     if (!found.rows[0]) throw new Error("FORBIDDEN");
     const { property_id: propertyId, version } = found.rows[0];
     if (actor.role !== "admin" && !(await isVerifiedOwner(tx, actor, propertyId))) throw new Error("FORBIDDEN");
+    // A question left from an earlier owner's time is not the new owner's to answer.
+    if (actor.role !== "admin" && (input.target === "tenant_bill" || input.target === "unused_rent")) {
+      const earlier = await tx.query(
+        `SELECT 1 FROM tenancies t JOIN management_agreements a ON a.property_id = t.property_id AND a.status = 'terminated' AND a.owner_person_id <> $2
+         WHERE t.id = COALESCE((SELECT tenancy_id FROM tenant_bills WHERE id = $1), $1) AND t.created_at < a.effective_until`,
+        [input.id, actor.personId]
+      );
+      if (earlier.rows[0]) throw new Error("FORBIDDEN");
+    }
     if (version !== null && version !== input.version && (actor.role !== "admin" || input.version !== undefined)) throw new Error("VERSION_CONFLICT");
     const saved = await tx.query(TARGETS[input.target].save, [input.id, input.decision, input.note?.trim() || null, actor.accountId]);
     if (!saved.rows[0]) throw new Error("ALREADY_ANSWERED");

@@ -1,6 +1,6 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
-import { goesByItself, mailConnected, MAX_AGE_DAYS } from "@/lib/mail";
+import { goesByItself, mailConnected, MAX_AGE_DAYS, nameNeedsACheck } from "@/lib/mail";
 import type { StaffActor } from "@/lib/owner-onboarding";
 
 export interface WaitingMessage { id: string; subject: string; body: string; full_name: string; phone: string | null; email: string | null; created_at: string; automatic: boolean; note: string }
@@ -21,6 +21,7 @@ export async function waitingMessages(db: DbClient): Promise<WaitingMessage[]> {
     const note = !automatic ? "You decide when this goes"
       : !connected ? "Goes by itself once email is connected"
       : !m.email ? "No email address, so send it yourself"
+      : nameNeedsACheck(m.full_name) ? "The name looks like a link. Check it, then send it yourself"
       : Date.now() - new Date(m.created_at).getTime() > MAX_AGE_DAYS * 86_400_000 ? "Too old to send by itself. Check it, then send it yourself"
       : error ? "The email did not go. It is tried again, or send it yourself" : "Going by email now";
     return { ...m, automatic, note };

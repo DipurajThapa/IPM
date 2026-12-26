@@ -404,6 +404,13 @@ export async function offboardOwnerManagement(
     if (activeTenancy.rows[0]) {
       throw new Error("ACTIVE_TENANCY_MUST_BE_HANDED_OVER_OR_ENDED");
     }
+    // Money the outgoing owner still has to answer about is settled before the flat changes hands.
+    const unanswered = await tx.query(
+      `SELECT 1 FROM tenant_bills WHERE property_id = $1 AND status = 'waiting'
+       UNION ALL SELECT 1 FROM deposit_obligations d JOIN tenancies t ON t.id = d.tenancy_id WHERE t.property_id = $1 AND d.unused_rent_status = 'waiting'`,
+      [input.propertyId]
+    );
+    if (unanswered.rows[0]) throw new Error("OWNER_ANSWER_WAITING");
     const theirs = await tx.query(`SELECT 1 FROM ownerships WHERE property_id = $1 AND person_id = $2 AND verification_status <> 'rejected'`, [input.propertyId, input.ownerPersonId]);
     if (!theirs.rows[0]) throw new Error("OWNERSHIP_NOT_FOUND");
 

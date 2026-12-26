@@ -1,4 +1,5 @@
 import { keptName } from "@/lib/vault";
+import { nameNeedsACheck } from "@/lib/mail";
 /** Second-pass verification. Each test asserts CORRECT behaviour, so a failure is a finding. */
 import fs from "fs";
 import os from "os";
@@ -343,6 +344,10 @@ describe("files and messages", () => {
     expect(keptName("erase-pending")).toBe("file-erase-pending");
     expect(keptName("docs/erase-pending")).toBe("file-erase-pending");
     expect(keptName("receipt.pdf")).toBe("receipt.pdf");
+  });
+  it("holds a message for a person when the name reads like a link", () => {
+    for (const name of ["Visit http://bad.example", "win a prize at bad.com", "www.bad"]) expect(nameNeedsACheck(name)).toBe(true);
+    for (const name of ["Dr. A. Sen", "Priya Das", null]) expect(nameNeedsACheck(name)).toBe(false);
   });
   it("chases money a second time only when a person says so", () => {
     expect(goesByItself("your_turn", "turn:rent:abc:1")).toBe(true);

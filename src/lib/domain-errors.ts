@@ -80,6 +80,7 @@ export const DOMAIN_ERRORS: Record<string, [status: number, message: string]> = 
   TENANT_BILL_WAITING: [409, "The owner has not answered about a repair the tenant paid for. Ask them first."],
   TENANT_BILL_NOT_OWNERS: [409, "This repair is not down as the owner's cost. Change who pays first."],
   SETTLED_AT_MOVE_OUT: [409, "This payment was counted when the tenancy closed, so it cannot be undone. Tell your manager."],
+  OWNER_ANSWER_WAITING: [409, "The owner still has to answer about money. Get their answer first."],
   WHY_TENANT_PAYS: [422, "Say why the tenant pays: the clause in the agreement, or what was agreed with them."],
   TOO_MANY_FILES: [409, "There are already 30 files here. Call us if you need to add more."],
   TENANT_EMAIL_MISSING: [422, "There is no email for this tenant yet."],
