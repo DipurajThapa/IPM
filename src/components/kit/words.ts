@@ -42,3 +42,5 @@ export function whatsappTo(phone: string, message: string): string {
   const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
   return `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?text=${encodeURIComponent(message)}`;
 }
+
+export const TRADES = ["plumbing", "electrical", "carpentry", "appliance", "painting", "cleaning"].map((t) => [t, say(t)] as const);

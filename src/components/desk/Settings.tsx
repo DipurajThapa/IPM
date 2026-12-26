@@ -2,10 +2,9 @@
 
 import { useDesk } from "@/components/desk/context";
 import { flatName } from "@/components/desk/names";
-import { TRADES } from "@/components/desk/RepairsPart";
 import { Act, Field, Fold, Notice, Part, Pick, RunForm, Tag } from "@/components/kit/ui";
 import { call, text, useLoad } from "@/components/kit/api";
-import { day, moment, say, thisMonth, today } from "@/components/kit/words";
+import { day, moment, say, thisMonth, today, TRADES } from "@/components/kit/words";
 
 interface Task { id: string; complex_name: string; private_unit_ref: string | null; task_type: string; due_date: string; status: string }
 interface Rule { id: string; rule_key: string; version: number; value_json: Record<string, number> }

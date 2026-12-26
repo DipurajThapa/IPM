@@ -8,7 +8,7 @@ import { crmIsConnected } from "@/lib/integrations/zoho-crm";
 import { syncNewLeads } from "@/lib/outbox-handlers";
 import { limitVisitor } from "@/lib/rate-limit";
 import { bookVisit } from "@/lib/visits";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+import { ApiError, getCorrelationId, jsonError, readJson } from "@/lib/api-helpers";
 
 const phone = z.string().trim().regex(/^\+?[\d\s()-]{7,20}$/, "Enter a phone number with at least 7 digits.").optional();
 const publicSchema = z.object({
@@ -48,7 +48,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const body = await req.json();
+    const body = await readJson(req);
     if (body?.propertyId) return await bookForStaff(body, correlationId);
 
     const db = await getDb();

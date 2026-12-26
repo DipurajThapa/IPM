@@ -80,7 +80,7 @@ class PgPoolAdapter implements DbClient {
       await client.query("COMMIT");
       return result;
     } catch (err) {
-      await client.query("ROLLBACK");
+      await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -95,7 +95,9 @@ class PgPoolAdapter implements DbClient {
 export async function createDbClient(options?: { dataDir?: string; databaseUrl?: string }): Promise<DbClient> {
   const databaseUrl = options?.databaseUrl ?? process.env.DATABASE_URL;
   if (databaseUrl) {
-    const pool = new Pool({ connectionString: databaseUrl });
+    const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
+    // Without a listener, one dropped idle connection stops the whole server. The pool opens a new one itself.
+    pool.on("error", (err) => console.error(JSON.stringify({ level: "error", service: "db", timestamp: new Date().toISOString(), message: err.message })));
     return new PgPoolAdapter(pool);
   }
   if (process.env.IPM_ENV === "production") {
@@ -122,6 +124,8 @@ export async function getDb(): Promise<DbClient> {
       await runMigrations(db);
       return db;
     })();
+    // A database that was down on the first request must not stay "down" until someone restarts the site.
+    shared.ipmDb.catch(() => (shared.ipmDb = undefined));
   }
   return shared.ipmDb;
 }
@@ -153,6 +157,9 @@ export async function runMigrations(
     if (applied.has(file)) continue;
     const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
     await db.transaction(async (tx) => {
+      // Two copies of the site can start together. One applies the update; the other waits and then skips it.
+      await tx.query("SELECT pg_advisory_xact_lock(hashtext('ipm_migrations'))");
+      if ((await tx.query("SELECT 1 FROM schema_migrations WHERE version = $1", [file])).rows.length) return;
       await tx.exec(sql);
       await tx.query("INSERT INTO schema_migrations (version) VALUES ($1)", [file]);
     });

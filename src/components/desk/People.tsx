@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ContactRecord } from "@/lib/people-records";
 import { useDesk } from "@/components/desk/context";
-import { Act, Field, Fold, Notice, RunForm, Tag } from "@/components/kit/ui";
+import { Act, Field, Fold, Notice, RunForm, Tag, Pick } from "@/components/kit/ui";
 import { call, messageOf, optional, text } from "@/components/kit/api";
 import { day, say } from "@/components/kit/words";
 
@@ -29,7 +29,7 @@ function Record({ r, again }: { r: ContactRecord; again: () => Promise<void> }) 
             <Field label="Email" name="email" type="email" defaultValue={r.email ?? ""} />
             {r.what === "tenant_enquiry" ? (
               <>
-                <Field label="Size wanted, BHK" name="bhk" type="number" min={1} max={6} defaultValue={r.needs_json?.bhk} />
+                <Pick label="Size wanted" name="bhk" defaultValue={r.needs_json?.bhk ?? ""} options={[["", "Not known"] as const, ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n} BHK`] as const)]} />
                 <Field label="Most rent a month, ₹" name="maxRent" type="number" min={1} defaultValue={r.needs_json?.maxRentInr} />
               </>
             ) : null}

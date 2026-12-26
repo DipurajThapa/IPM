@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+import { ApiError, getCorrelationId, jsonError, readJson } from "@/lib/api-helpers";
 import { answerVisitor } from "@/lib/assistant/answer";
 import { aiIsOn, sendToClaude } from "@/lib/assistant/claude";
 import { crmIsConnected } from "@/lib/integrations/zoho-crm";
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   try {
     const db = await getDb();
     await limitVisitor(db, req, { name: "assistant", max: 40, minutes: 10 });
-    const parsed = schema.safeParse(await req.json());
+    const parsed = schema.safeParse(await readJson(req, 128_000));
     if (!parsed.success) throw new ApiError(422, "VALIDATION_ERROR", "Write a shorter message and send it again.");
     const useAi = aiIsOn() && (await withinTotal(db, { name: "assistant-ai", max: AI_ANSWERS_A_DAY, minutes: MINUTES_IN_DAY }));
     const answer = await answerVisitor(db, parsed.data.messages, { correlationId, send: useAi ? sendToClaude : null });

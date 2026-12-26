@@ -5,9 +5,8 @@ import { useDesk } from "@/components/desk/context";
 import { OwnerSaid } from "@/components/desk/OwnerSaid";
 import { Act, Field, Fold, Pick, RunForm, Tag, Words } from "@/components/kit/ui";
 import { optional, paise, text } from "@/components/kit/api";
-import { day, moment, rupees, say } from "@/components/kit/words";
+import { day, moment, rupees, say, TRADES } from "@/components/kit/words";
 
-export const TRADES = ["plumbing", "electrical", "carpentry", "appliance", "painting", "cleaning"].map((t) => [t, say(t)] as const);
 const URGENCY = ["standard", "urgent", "emergency"].map((p) => [p, say(p)] as const);
 const OVER = ["closed", "cancelled", "resolved"];
 

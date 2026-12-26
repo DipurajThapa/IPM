@@ -9,7 +9,7 @@ import { crmIsConnected } from "@/lib/integrations/zoho-crm";
 import { syncNewLeads } from "@/lib/outbox-handlers";
 import { limitVisitor } from "@/lib/rate-limit";
 import { needsSchema } from "@/lib/renter-needs";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+import { ApiError, getCorrelationId, jsonError, readJson } from "@/lib/api-helpers";
 
 const createLeadSchema = z.object({
   idempotencyKey: z.string().min(8).max(128),
@@ -17,10 +17,10 @@ const createLeadSchema = z.object({
   intent: z.enum(["owner_management", "rent_out", "tenant_enquiry", "vendor_empanelment", "general"]),
   fullName: z.string().trim().min(2, "Enter your name.").max(120),
   email: z.string().trim().email("Enter a full email address, such as name@example.com.").optional().nullable(),
-  phone: z.string().trim().regex(/^\+?[\d\s()-]{7,20}$/, "Enter a phone number with at least 7 digits.").optional().nullable(),
+  phone: z.string().trim().regex(/^\+?[\d\s()-]{7,20}$/, "Enter a phone number with at least 7 digits.").refine((v) => v.replace(/\D/g, "").length >= 7, "Enter a phone number with at least 7 digits.").optional().nullable(),
   locality: z.string().max(120).optional().nullable(),
   propertySummary: z.string().max(500).optional().nullable(),
-  notes: z.string().max(1000).optional().nullable(),
+  notes: z.string().max(1000, "Shorten your message and send it again.").optional().nullable(),
   needs: needsSchema.optional(),
   offers: z.boolean().optional(),
   consentGiven: z.literal(true, { errorMap: () => ({ message: "Tick the box so Ibhan may contact you." }) }),
@@ -29,7 +29,7 @@ const createLeadSchema = z.object({
 export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const body = await req.json();
+    const body = await readJson(req);
     const parsed = createLeadSchema.safeParse(body);
     if (!parsed.success) {
       throw new ApiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid enquiry input.");
@@ -40,6 +40,11 @@ export async function POST(req: Request) {
 
     const db = await getDb();
     await limitVisitor(db, req, { name: "enquiry", max: 20, minutes: 10 });
+    // Only staff may mark an enquiry as one they wrote down themselves.
+    if (parsed.data.source === "manual") {
+      const session = await resolveSession(db, (await cookies()).get("ipm_session")?.value);
+      if (!session || !(await hasScopedAccess(db, session.accountId, ["admin"]))) throw new ApiError(403, "FORBIDDEN", "Sign in as staff to add an enquiry by hand.");
+    }
     const input = { ...parsed.data, correlationId };
     await (input.intent === "tenant_enquiry" ? recordInterest(db, input) : submitEnquiry(db, input));
     if (input.offers && input.intent === "tenant_enquiry") await askForOffers(db, input);

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { acceptInvitation } from "@/lib/auth";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+import { ApiError, getCorrelationId, jsonError, readJson } from "@/lib/api-helpers";
 
 const acceptSchema = z.object({
   token: z.string().min(10),
@@ -12,7 +12,7 @@ const acceptSchema = z.object({
 export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const body = await req.json();
+    const body = await readJson(req);
     const parsed = acceptSchema.safeParse(body);
     if (!parsed.success) {
       throw new ApiError(422, "VALIDATION_ERROR", "Use the full link from Ibhan, and a password of at least 8 characters.");

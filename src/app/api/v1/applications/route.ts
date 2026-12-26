@@ -8,7 +8,7 @@ import { createVaultAdapterFromEnv, uploadPrivateDocument, isWhatItSays } from "
 import { limitVisitor } from "@/lib/rate-limit";
 import { calendarDay } from "@/lib/dates";
 import { detailsDiffer, findPerson } from "@/lib/people";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+import { ApiError, getCorrelationId, jsonError, readJson } from "@/lib/api-helpers";
 
 const MAX_PAPER_CHARS = 7_000_000;
 /** The first bytes each kind of file starts with, so a renamed file is not taken as a paper. */
@@ -69,7 +69,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const body = await req.json();
+    const body = await readJson(req, 24_000_000);
 
     if (body?.action === "decide") {
       const { db, session } = await requireAdmin();

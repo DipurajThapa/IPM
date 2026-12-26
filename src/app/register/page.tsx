@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Home, KeyRound } from "lucide-react";
+import { OwnerCta } from "@/components/forms/OwnerCta";
 import { LINK } from "@/components/kit/look";
 import { BTN } from "@/components/kit/site";
 import { PageHero } from "@/components/ui/PageHero";
@@ -15,7 +16,7 @@ export default function RegisterPage() {
       <Section>
         <div className="grid gap-6 md:grid-cols-2">
           <InfoCard icon={KeyRound} title="I own a flat" text="Tell us about it. We call, see the flat and send a written offer with a link to set up your login.">
-            <Link href="/rent-out" className={BTN}>Tell us about your flat</Link>
+            <OwnerCta />
             <Link href="/property-management" className={LINK}>See what we do</Link>
           </InfoCard>
           <InfoCard icon={Home} title="I need a home" text="Visit and apply without a login. You get one when you move in.">

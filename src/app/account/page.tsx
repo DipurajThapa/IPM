@@ -1,3 +1,4 @@
+import { OwnerCta } from "@/components/forms/OwnerCta";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -34,7 +35,7 @@ export default async function AccountPage() {
           <div>
             <h2 className="text-xl font-bold">No login yet?</h2>
             <p className="mt-2 text-muted">
-              You get one when Ibhan sends you an offer or you move into a flat. Own a flat? <Link href="/rent-out" className={LINK}>Tell us about it</Link>.
+              You get one when Ibhan sends you an offer or you move into a flat. <OwnerCta className={LINK} icon={false} />
               Looking for one? <Link href="/rentals" className={LINK}>See flats for rent</Link>. You do not need a login to visit or apply.
             </p>
           </div>

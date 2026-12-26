@@ -95,6 +95,7 @@ export async function submitEnquiry(
         idempotency_key, source, intent, full_name, email, phone,
         locality, property_summary, notes, consent_given, duplicate_of_lead_id, needs_json, status
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE, $10, $11, $12)
+      ON CONFLICT (idempotency_key) DO NOTHING
       RETURNING id`,
       [
         input.idempotencyKey,
@@ -111,6 +112,12 @@ export async function submitEnquiry(
         input.needs && missingNeeds(needs).length === 0 ? "qualified" : "submitted",
       ]
     );
+
+    // The same send arrived twice at the same moment and the other one saved it.
+    if (!inserted.rows[0]) {
+      const saved = await tx.query<{ id: string }>(`SELECT id FROM leads WHERE idempotency_key = $1`, [input.idempotencyKey]);
+      return { leadId: saved.rows[0].id, deduplicated: true, potentialDuplicateOf };
+    }
 
     const leadId = inserted.rows[0].id;
 

@@ -49,18 +49,37 @@ test.describe("website and signed-in pages in a browser", () => {
     }
     await expect(page.getByRole("heading", { name: "Own a flat in Joka? Let’s talk" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Find flats" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "I own a flat: get a call back" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Looking for a Property Manager?" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Flats for rent in Joka, ready to visit" })).toBeVisible();
     await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_logo_mono_white\.svg/);
 
     // Owner request: message when empty, reference when sent
-    await page.getByRole("button", { name: "Request my call back" }).click();
+    await page.getByRole("button", { name: "Send my request" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Enter your name" })).toBeVisible();
     await page.getByLabel("Your name").fill("Playwright Home Owner");
     await page.getByLabel("Phone or WhatsApp").fill("+91 90000 00001");
     await page.getByLabel(/Ibhan may store/).check();
-    await page.getByRole("button", { name: "Request my call back" }).click();
-    await expect(page.getByRole("heading", { name: "Thank you. We will call you" })).toBeVisible();
+    await page.getByRole("button", { name: "Send my request" }).click();
+    await expect(page.getByRole("heading", { name: "Thank you. We will be in touch" })).toBeVisible();
+
+    // The owner button opens the form where the visitor is, on phone and computer, and gives focus back
+    for (const size of [{ width: 375, height: 812 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.goto("/about");
+      const cta = page.getByRole("main").getByRole("link", { name: "Looking for a Property Manager?" });
+      await cta.click();
+      const popup = page.getByRole("dialog", { name: "Looking for a Property Manager?" });
+      await expect(popup.getByLabel("Your name")).toBeVisible();
+      await popup.getByLabel("Your name").fill("Kept Name");
+      await page.keyboard.press("Escape");
+      await expect(popup).toBeHidden();
+      await expect(cta).toBeFocused();
+      await cta.click();
+      await expect(popup.getByLabel("Your name")).toHaveValue("Kept Name");
+      await popup.getByRole("button", { name: "Close" }).click();
+      await expect(popup).toBeHidden();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
 
     // Every logo and photo loads (scroll first, because lower photos load late)
     for (const img of await page.locator("img").all()) await img.scrollIntoViewIfNeeded();
@@ -93,14 +112,14 @@ test.describe("website and signed-in pages in a browser", () => {
     // /rent-out: Validation error + valid submission
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/rent-out");
-    await page.getByRole("button", { name: "Send request" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Submission Failed" })).toBeVisible();
-
-    await page.fill("#fullName", "Playwright Owner");
-    await page.fill("#email", `pw-owner-${Date.now()}@example.com`);
-    await page.check("#consent");
-    await page.getByRole("button", { name: "Send request" }).click();
-    await expect(page.getByText("Enquiry Received")).toBeVisible();
+    const owner = page.locator("#list-form");
+    await owner.getByRole("button", { name: "Send my request" }).click();
+    await expect(owner.getByRole("alert")).toContainText("Enter your name");
+    await owner.getByLabel("Your name").fill("Playwright Owner");
+    await owner.getByLabel("Email", { exact: true }).fill(`pw-owner-${Date.now()}@example.com`);
+    await owner.getByLabel(/Ibhan may store/).check();
+    await owner.getByRole("button", { name: "Send my request" }).click();
+    await expect(owner.getByRole("heading", { name: "Thank you. We will be in touch" })).toBeVisible();
 
     // /rentals (F14), /about, /blog, /register
     await page.goto("/rentals");
@@ -214,8 +233,7 @@ test.describe("website and signed-in pages in a browser", () => {
     await expect(renter.getByRole("link", { name: "Book a visit" })).toBeInViewport();
     expect(await renter.content()).not.toContain("Q-909");
     const book = renter.locator("form").filter({ has: renter.getByRole("button", { name: "Book this visit" }) });
-    const slot = 'label:has(input[name="startAt"])';
-    await book.locator(slot).first().click();
+    await book.locator('select[name="startAt"]').selectOption({ index: 1 });
     await book.getByLabel("Your name").fill("Test Renter");
     await book.getByLabel("Phone or WhatsApp").fill(`+91 9${String(Date.now()).slice(-9)}`);
     await book.getByRole("checkbox", { name: /Visiting is free/ }).check();
@@ -225,7 +243,8 @@ test.describe("website and signed-in pages in a browser", () => {
     const title = renter.getByRole("heading", { level: 2 }).first();
     const before = await title.textContent();
     await renter.getByText("Move to another time").click();
-    await renter.locator(slot).last().click();
+    await renter.getByLabel(/^Day/).selectOption({ index: 1 });
+    await renter.locator('select[name="startAt"]').selectOption({ index: 1 });
     await renter.getByRole("button", { name: "Move the visit" }).click();
     await expect(renter.getByText("Your visit has moved.")).toBeVisible();
     await expect(title).not.toHaveText(before!);
