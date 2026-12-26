@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Ban, Home, KeyRound, ListChecks } from "lucide-react";
 import { PlainPage } from "@/components/ui/PlainPage";
 
-export const metadata: Metadata = { title: "How we work", alternates: { canonical: "/terms" } };
+export const metadata: Metadata = { title: "How we work", alternates: { canonical: "/terms" }, description: "How Ibhan works with flat owners and renters in Joka, in plain words." };
 
 const PARTS = [
   { icon: KeyRound, title: "For owners", text: "Ibhan manages your flat only after you sign an agreement and we check that the flat is yours. The signed agreement holds the fee and the full terms. You approve the listing, the tenant and every repair price. Only when water or power must be shut off in an emergency do we act first." },
@@ -12,5 +12,5 @@ const PARTS = [
 ];
 
 export default function TermsPage() {
-  return <PlainPage title="How we work with you" intro="A short version in plain words. If it differs from the agreement you sign, the agreement counts." parts={PARTS} />;
+  return <PlainPage path="/terms" title="How we work with you" intro="A short version in plain words. If it differs from the agreement you sign, the agreement counts." parts={PARTS} />;
 }

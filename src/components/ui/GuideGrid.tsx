@@ -14,7 +14,7 @@ export function GuideGrid({ guides }: { guides: typeof GUIDES }) {
             <h3 className="text-lg font-medium leading-snug">
               <Link href={`/blog/${guide.slug}`} className="after:absolute after:inset-0 group-hover:underline">{guide.title}</Link>
             </h3>
-            <p className="mt-2 line-clamp-3 text-[15px] text-muted">{guide.summary}</p>
+            <p className="mt-2 line-clamp-3 text-sm text-muted">{guide.summary}</p>
             <p aria-hidden="true" className="mt-4 flex items-center justify-center gap-2 text-sm font-semibold text-pine"><BookOpen className="h-4 w-4" />Read the guide</p>
           </div>
         </article>

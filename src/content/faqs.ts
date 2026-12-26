@@ -10,7 +10,15 @@ export const OWNER_FAQS: Faq[] = [
   },
   {
     q: "What do your property management services include?",
-    a: "We find and check the tenant, follows up the rent, visits the flat, arranges repairs you approve and deals with the society office for you.",
+    a: "We find and check the tenant, follow up the rent, visit the flat, arrange repairs you approve and deal with the society office for you.",
+  },
+  {
+    q: "What can go wrong if my flat stays empty?",
+    a: "A shut flat can collect damp, leaks go unnoticed, meter and society bills still arrive, and it earns no rent. Regular visits with dated photos catch problems while they are small.",
+  },
+  {
+    q: "Who goes into my flat, and how will I know what happens there?",
+    a: "A named person from Ibhan. We record who holds each key, send dated photos after every visit and one report a month on rent, repairs and what comes next.",
   },
   {
     q: "How much does property management cost?",
@@ -39,6 +47,10 @@ export const OWNER_FAQS: Faq[] = [
 ];
 
 export const RENTER_FAQS: Faq[] = [
+  {
+    q: "How do I find a flat for rent in Joka without wasted visits?",
+    a: "Search by community, size and budget on the Flats for rent page. Each flat shows its rent, deposit and the date it is free, so you only visit the ones that fit.",
+  },
   {
     q: "Can I see the flat before I pay anything?",
     a: "Yes. Someone from Ibhan opens the flat and walks you through it. Please do not send money to anyone for a flat you have not seen.",

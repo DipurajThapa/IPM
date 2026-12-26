@@ -7,12 +7,12 @@ import { BTN } from "@/components/kit/site";
 import { PageHero } from "@/components/ui/PageHero";
 import { InfoCard, Section } from "@/components/ui/Section";
 
-export const metadata: Metadata = { title: "Register as a flat owner or renter in Joka", alternates: { canonical: "/register" } };
+export const metadata: Metadata = { title: "Register as a flat owner or renter in Joka", alternates: { canonical: "/register" }, description: "Register with Ibhan as a flat owner in Joka, or find a flat for rent without a login." };
 
 export default function RegisterPage() {
   return (
     <>
-      <PageHero title="How would you like to start?" intro="Pick the one that sounds like you." image="/images/hero-entrance.jpg" alt="Entrance of an apartment building" />
+      <PageHero path="/register" title="How would you like to start?" intro="Pick the one that sounds like you." image="/images/hero-entrance.webp" alt="Entrance of an apartment building" />
       <Section>
         <div className="grid gap-6 md:grid-cols-2">
           <InfoCard icon={KeyRound} title="I own a flat" text="Tell us about it. We call, see the flat and send a written offer with a link to set up your login.">

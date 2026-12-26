@@ -21,7 +21,7 @@ export function SiteFooter() {
             height={567}
             className="h-16 w-auto"
           />
-          <address className="mt-6 space-y-1.5 text-[15px] not-italic">
+          <address className="mt-6 space-y-1.5 text-sm not-italic">
             <p className="max-w-xs">{SITE.address}</p>
             <p>{SITE.hours}</p>
             <p>
@@ -31,7 +31,7 @@ export function SiteFooter() {
               <a href={`mailto:${SITE.email}`} className="text-ink hover:underline">{SITE.email}</a>
             </p>
           </address>
-          <ul className="mt-5 flex gap-5 text-[15px]">
+          <ul className="mt-5 flex gap-5 text-sm">
             {SOCIAL.map(([href, label]) => (
               <li key={label}>
                 <a href={href} target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">{label}</a>
@@ -42,7 +42,7 @@ export function SiteFooter() {
         {PAGE_GROUPS.map((group) => (
           <div key={group.title}>
             <h2 className="text-base font-semibold tracking-normal text-ink">{group.title}</h2>
-            <ul className="mt-2 text-[15px] [&_a]:inline-block [&_a]:py-1.5">
+            <ul className="mt-2 text-sm [&_a]:inline-block [&_a]:py-1.5">
               {group.links.map(([href, label]) => (
                 <li key={label}>
                   <Link href={href} className="hover:text-ink hover:underline">{label}</Link>
@@ -64,7 +64,7 @@ export function SiteFooter() {
           </p>
         </div>
       </div>
-      <p aria-hidden="true" className="select-none overflow-hidden whitespace-nowrap text-center text-[22vw] font-semibold leading-[0.8] text-ink/[0.05]">ibhan</p>
+      <Image src="/brand/Ibhan_Brand_Asset_Pack_v1.0/01-logo/svg/ibhan_wordmark_light.svg" alt="" width={1237} height={437} className="mx-auto h-auto w-full max-w-[1180px] px-4 pb-6 opacity-10 sm:px-6" />
     </footer>
   );
 }

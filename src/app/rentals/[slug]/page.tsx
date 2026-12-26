@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ListingForms } from "@/components/rentals/ListingForms";
 import { ListingView } from "@/components/rentals/ListingView";
 import { ListingCard, flatWhatsApp, rupees } from "@/components/rentals/ListingCard";
+import { Crumbs } from "@/components/ui/Crumbs";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { Windows } from "@/components/ui/Section";
 import { SITE, siteUrl } from "@/config/site";
@@ -51,9 +51,7 @@ export default async function ListingPage({ params }: Props) {
     <JsonLd data={offer} />
     <ListingView
       listing={listing}
-      top={
-        <Link href="/rentals" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">All flats for rent</Link>
-      }
+      top={<Crumbs path="/rentals" leaf={[`/rentals/${listing.public_slug}`, `${listing.bhk} BHK at ${listing.complex_name}`]} className="py-1.5" />}
       aside={
         <div className="overflow-hidden card">
           <ListingForms listingId={listing.listing_id} slug={listing.public_slug} monthlyRentPaise={Number(listing.monthly_rent_paise)} />

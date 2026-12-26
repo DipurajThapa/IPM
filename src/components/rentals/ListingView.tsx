@@ -57,7 +57,7 @@ export function ListingView({ listing, top, aside, below }: { listing: PublicLis
               <p className="font-figure text-2xl font-semibold">
                 {rupees(listing.monthly_rent_paise)} <span className="font-sans text-sm font-normal text-muted">a month, deposit {rupees(listing.security_deposit_paise)}</span>
               </p>
-              <h1 className="mt-3 text-2xl font-medium leading-[1.3] sm:text-3xl">{listing.headline}</h1>
+              <h1 className="mt-3 text-2xl font-bold leading-[1.3] sm:text-3xl">{listing.headline}</h1>
               <p className="mt-3 flex items-start gap-2 text-muted"><BadgeCheck className="mt-1 h-4 w-4 shrink-0 text-roof" aria-hidden="true" />{name}, {listing.locality}, {listing.city}. Visited by Ibhan.</p>
             </div>
             <dl className="mt-6 grid grid-cols-2 gap-4">

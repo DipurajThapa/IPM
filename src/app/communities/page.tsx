@@ -13,7 +13,7 @@ import { getPublicListings } from "@/lib/rentals";
 
 export const metadata: Metadata = {
   title: "Flats for rent in Diamond Park, Godrej Se7en and other Joka communities",
-  description: `Flats for rent and property management in ${COMPLEXES.join(", ")} and the rest of Joka, Kolkata.`,
+  description: `Renting or owning in ${COMPLEXES.join(", ")}? See free flats, or have Ibhan handle tenant papers, police verification and gate entry.`,
   alternates: { canonical: "/communities" },
 };
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export default async function CommunitiesPage() {
   const flats = await getPublicListings(await getDb());
   return (
     <>
-      <PageHero title="Gated community flats in Joka" intro={`We rent out and manage flats in ${COMPLEXES.join(", ")} and elsewhere in Joka, including tenant papers, police verification and gate entry.`} image="/images/blog-society-entry.webp" alt="Entrance gate and driveway of a gated apartment community" />
+      <PageHero path="/communities" title="Gated community flats in Joka" intro={`We rent out and manage flats in ${COMPLEXES.join(", ")} and elsewhere in Joka, including tenant papers, police verification and gate entry.`} image="/images/blog-society-entry.webp" alt="Entrance gate and driveway of a gated apartment community" />
       <Section title="Choose your community">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {COMPLEXES.map((name) => {

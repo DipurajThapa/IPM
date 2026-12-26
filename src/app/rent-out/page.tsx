@@ -9,8 +9,8 @@ import { OWNER_MESSAGE, whatsappLink } from "@/config/site";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/rent-out" },
-  title: "Rent out your flat in Joka, Kolkata",
-  description: "List your flat for rent in Joka with Ibhan. We photograph it, list it, show it and check the tenant. You choose who moves in.",
+  title: "Rent out your flat in Joka: tenant search and checks",
+  description: "Flat in Joka sitting empty? Ibhan photographs, lists and shows it, then checks each applicant's papers. You approve the rent and choose the tenant.",
 };
 
 const NEXT = [
@@ -23,7 +23,7 @@ const NEXT = [
 export default function RentOutPage() {
   return (
     <>
-      <PageHero title="Rent out your flat in Joka with confidence" intro="We list it, show it and check every applicant. You decide who moves in." image="/images/living-room.jpg" alt="Tidy furnished living room in a flat ready to rent">
+      <PageHero path="/rent-out" title="Rent out your flat in Joka with confidence" intro="An empty flat earns nothing, and viewings eat your weekends. We list it, show it and check every applicant. You decide who moves in." image="/images/living-room.webp" alt="Tidy furnished living room in a flat ready to rent">
         <OwnerCta />
         <a href={whatsappLink(OWNER_MESSAGE)} className={BTN_LINE}><MessageCircle aria-hidden="true" />Chat on WhatsApp</a>
       </PageHero>

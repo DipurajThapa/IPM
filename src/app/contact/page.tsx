@@ -22,7 +22,7 @@ const WAYS = [
 export default function ContactPage() {
   return (
     <>
-      <PageHero title="Talk to us about your flat or your next home" intro="Call, chat or write. We reply during office hours." image="/images/inspector.webp" alt="Ibhan team member checking a flat" />
+      <PageHero path="/contact" title="Talk to us about your flat or your next home" intro="Tell us your situation and what is giving you trouble. Call, chat or write, and we reply during office hours." image="/images/inspector.webp" alt="Ibhan team member checking a flat" />
       <Section>
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {WAYS.map(({ icon, title, value, href }) => (

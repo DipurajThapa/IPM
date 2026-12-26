@@ -5,7 +5,7 @@ import { FIELD_CLASS } from "@/components/forms/lead";
 import { messageOf } from "@/components/kit/api";
 import { BUTTON } from "@/components/kit/look";
 
-const LABEL = "block text-[15px] font-semibold";
+const LABEL = "block text-sm font-semibold";
 export function Notice({ kind, children }: { kind: "ok" | "err"; children: React.ReactNode }) {
   return (
     <p role={kind === "ok" ? "status" : "alert"} className={`rounded-md px-4 py-3 font-medium ${kind === "ok" ? "bg-leaf text-pine" : "bg-[#F8ECEB] text-[#92352C]"}`}>

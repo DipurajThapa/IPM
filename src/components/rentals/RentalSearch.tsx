@@ -31,11 +31,11 @@ export function RentalSearch({ values = {}, full = false, quiet = false }: { val
           <summary className="flex min-h-[44px] w-fit cursor-pointer items-center font-semibold underline underline-offset-4">More choices</summary>
           <div className="mt-2 grid gap-4 sm:grid-cols-3">
             <Choice label="Complex" name="complex" value={values.complex} options={[["", "Any complex"], ...COMPLEXES.map((c): [string, string] => [c, c])]} />
-            <label className="block text-[15px] font-semibold">Free by<input type="date" name="freeBy" defaultValue={values.freeBy} className={SELECT_CLASS} /></label>
+            <label className="block text-sm font-semibold">Free by<input type="date" name="freeBy" defaultValue={values.freeBy} className={SELECT_CLASS} /></label>
             <Choice label="Show first" name="sort" value={values.sort} options={[["", "Free soonest"], ["rent", "Lowest rent"]]} />
           </div>
           <fieldset className="mt-4">
-            <legend className="text-[15px] font-semibold">Must have</legend>
+            <legend className="text-sm font-semibold">Must have</legend>
             <div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3 lg:grid-cols-5">
               {Object.entries(AMENITIES).map(([key, name]) => (
                 <label key={key} className="flex min-h-[44px] items-center gap-2.5"><input type="checkbox" name="has" value={key} defaultChecked={has.includes(key)} className="h-5 w-5 shrink-0 accent-brass" />{name}</label>

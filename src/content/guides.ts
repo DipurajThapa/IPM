@@ -231,7 +231,7 @@ const SOCIETY_RULES: Guide = {
   publishedAt: "2026-04-14T09:00:00.000Z",
   coverImage: "/images/blog-society-entry.webp",
   coverAlt: "Driveway and entrance pergola of a gated residential society",
-  articleImage: "/images/hero-entrance.jpg",
+  articleImage: "/images/hero-entrance.webp",
   articleAlt: "Front steps and wooden entrance doors of an apartment building",
   sections: [
     {

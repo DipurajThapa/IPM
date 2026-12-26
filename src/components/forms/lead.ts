@@ -1,5 +1,5 @@
 export const FIELD_CLASS =
-  "mt-1.5 block min-h-[48px] w-full rounded-md border border-[#A9B2A6] bg-white px-3.5 text-base font-normal text-ink placeholder:text-[#767D73]";
+  "mt-1.5 block min-h-[48px] w-full rounded-md border border-[#A9B2A6] bg-white px-3.5 text-[16px] font-normal text-ink placeholder:text-[#767D73]";
 
 type LeadResult = { ok: true } | { ok: false; message: string };
 
