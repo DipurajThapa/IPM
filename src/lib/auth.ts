@@ -52,6 +52,8 @@ export async function createPersonAndInvitation(
     scopeId?: string | null;
     expiresInHours?: number;
     createdByAccountId?: string | null;
+    /** Ties the link to a known person, whose contact email may since have changed. */
+    personId?: string;
     correlationId: string;
   }
 ): Promise<{ personId: string; invitationId: string; rawToken: string }> {
@@ -60,10 +62,9 @@ export async function createPersonAndInvitation(
   const expiresHours = input.expiresInHours ?? 48;
 
   return db.transaction(async (tx) => {
-    const existingPerson = await tx.query<{ id: string }>(
-      `SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`,
-      [input.email]
-    );
+    const existingPerson = input.personId
+      ? { rows: [{ id: input.personId }] }
+      : await tx.query<{ id: string }>(`SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`, [input.email]);
 
     let personId: string;
     if (existingPerson.rows[0]) {

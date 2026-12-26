@@ -30,7 +30,7 @@ export async function listLogins(db: DbClient, selfAccountId: string): Promise<D
   return res.rows.sort((x, y) => x.fullName.localeCompare(y.fullName));
 }
 
-async function link(db: DbClient, actor: StaffActor, to: { fullName: string; email: string; phone?: string; role: Role; scopeType: ScopeType; scopeId?: string | null }) {
+async function link(db: DbClient, actor: StaffActor, to: { fullName: string; email: string; phone?: string; role: Role; scopeType: ScopeType; scopeId?: string | null; personId?: string }) {
   await expireOldLinks(db, to.email);
   const invite = await createPersonAndInvitation(db, {
     ...to, role: to.role as Exclude<Role, "visitor">, expiresInHours: INVITE_HOURS,
@@ -42,7 +42,11 @@ async function link(db: DbClient, actor: StaffActor, to: { fullName: string; ema
 /** A new colleague, or a new person at a repairer's firm when its organisation is given. */
 export async function inviteLogin(db: DbClient, actor: StaffActor, input: { fullName: string; email: string; phone?: string; organisationId?: string }) {
   // A link to an existing login would replace its password, so a taken email is refused.
-  const taken = await db.query(`SELECT 1 FROM accounts WHERE LOWER(email) = LOWER($1) AND status = 'active'`, [input.email]);
+  const taken = await db.query(
+    `SELECT 1 FROM accounts a JOIN persons p ON p.id = a.person_id
+     WHERE a.status = 'active' AND (LOWER(a.email) = LOWER($1) OR LOWER(p.email) = LOWER($1))`,
+    [input.email]
+  );
   if (taken.rows[0]) throw new Error("EMAIL_HAS_LOGIN");
   const { organisationId, ...person } = input;
   if (!organisationId) return link(db, actor, { ...person, role: "admin", scopeType: "global" });
@@ -60,22 +64,29 @@ async function find(db: DbClient, actor: StaffActor, personId: string): Promise<
 /** A fresh link to choose a new password. Choosing it signs out every old session. */
 export async function resetLogin(db: DbClient, actor: StaffActor, input: { personId: string }) {
   const l = await find(db, actor, input.personId);
-  return link(db, actor, { fullName: l.fullName, email: l.email, role: l.role, scopeType: l.scopeType, scopeId: l.scopeId });
+  return link(db, actor, { personId: l.personId, fullName: l.fullName, email: l.email, role: l.role, scopeType: l.scopeType, scopeId: l.scopeId });
 }
 
 /** Ends staff and repairer access at once. A flat the same person owns or rents stays theirs. */
 export async function removeLogin(db: DbClient, actor: StaffActor, input: { personId: string }) {
   const l = await find(db, actor, input.personId);
-  if (l.you) throw new Error("CANNOT_REMOVE_YOURSELF");
+  const own = await db.query(`SELECT 1 FROM accounts WHERE id = $1 AND person_id = $2`, [actor.accountId, input.personId]);
+  if (own.rows[0]) throw new Error("CANNOT_REMOVE_YOURSELF");
   await db.transaction(async (tx) => {
-    await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE person_id = $1 AND used_at IS NULL AND role IN ${MANAGED}`, [input.personId]);
-    const account = (await tx.query<{ id: string }>(`SELECT id FROM accounts WHERE person_id = $1 AND status = 'active'`, [input.personId])).rows[0];
-    if (account) {
-      await tx.query(`UPDATE role_grants SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL AND role IN ${MANAGED}`, [account.id]);
-      await tx.query(`UPDATE sessions SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL`, [account.id]);
-      const other = await tx.query(`SELECT 1 FROM role_grants WHERE account_id = $1 AND revoked_at IS NULL`, [account.id]);
-      if (!other.rows[0]) await revokeAccountAccess(tx, { targetAccountId: account.id, actorAccountId: actor.accountId, reason: "Removed by staff", correlationId: actor.correlationId });
-    }
-    await recordAudit(tx, { actorAccountId: actor.accountId, entityType: "account", entityId: account?.id ?? input.personId, action: "login.removed", correlationId: actor.correlationId, metadata: { role: l.role } });
+    const accounts = (await tx.query<{ id: string; email: string }>(`SELECT id, email FROM accounts WHERE person_id = $1`, [input.personId])).rows;
+    // By address too, so that no unused link to any of their accounts survives.
+    await tx.query(
+      `UPDATE invitations SET expires_at = NOW() WHERE used_at IS NULL AND role IN ${MANAGED} AND (person_id = $1 OR LOWER(email) = ANY($2::text[]))`,
+      [input.personId, [l.email, ...accounts.map((a) => a.email)].map((e) => e.toLowerCase())]
+    );
+    for (const account of accounts) await endStaffAccess(tx, actor, account.id);
+    await recordAudit(tx, { actorAccountId: actor.accountId, entityType: "account", entityId: accounts[0]?.id ?? input.personId, action: "login.removed", correlationId: actor.correlationId, metadata: { role: l.role } });
   });
+}
+
+async function endStaffAccess(tx: DbClient, actor: StaffActor, accountId: string): Promise<void> {
+  await tx.query(`UPDATE role_grants SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL AND role IN ${MANAGED}`, [accountId]);
+  await tx.query(`UPDATE sessions SET revoked_at = NOW() WHERE account_id = $1 AND revoked_at IS NULL`, [accountId]);
+  const other = await tx.query(`SELECT 1 FROM role_grants WHERE account_id = $1 AND revoked_at IS NULL`, [accountId]);
+  if (!other.rows[0]) await revokeAccountAccess(tx, { targetAccountId: accountId, actorAccountId: actor.accountId, reason: "Removed by staff", correlationId: actor.correlationId });
 }
