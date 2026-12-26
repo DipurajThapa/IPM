@@ -4,7 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Menu, PhoneCall, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { OwnerCta } from "@/components/forms/OwnerCta";
 import { BTN, BTN_LIGHT, WRAP } from "@/components/kit/site";
 
 const NAV_LINKS = [
@@ -45,7 +46,7 @@ export function SiteHeader() {
 
         <div className="hidden items-center gap-5 lg:flex">
           <Link href="/account" className="text-sm font-medium hover:underline">Login</Link>
-          <Link href="/#manage-my-flat" className={`whitespace-nowrap ${over ? BTN_LIGHT : BTN}`}><PhoneCall aria-hidden="true" />Owner call back</Link>
+          <OwnerCta className={`whitespace-nowrap !px-4 ${over ? BTN_LIGHT : BTN}`} icon={false} />
         </div>
 
         <button type="button" aria-label={open ? "Close navigation menu" : "Open navigation menu"} aria-expanded={open}

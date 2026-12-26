@@ -15,6 +15,7 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const S3_TIMEOUT_MS = 30_000;
 
 const STARTS: Record<string, string> = { "image/jpeg": "ffd8ff", "image/png": "89504e47", "image/webp": "52494646", "application/pdf": "25504446" };
 
@@ -136,6 +137,7 @@ export class S3StorageAdapter implements StorageAdapter {
     const signed = this.signRequest("PUT", storageKey, payloadHash);
     const res = await fetch(signed.url, {
       method: "PUT",
+      signal: AbortSignal.timeout(S3_TIMEOUT_MS),
       headers: {
         ...signed.headers,
         "Content-Length": String(data.byteLength),
@@ -149,7 +151,7 @@ export class S3StorageAdapter implements StorageAdapter {
 
   async delete(storageKey: string): Promise<void> {
     const signed = this.signRequest("DELETE", storageKey, crypto.createHash("sha256").update("").digest("hex"));
-    const res = await fetch(signed.url, { method: "DELETE", headers: signed.headers });
+    const res = await fetch(signed.url, { method: "DELETE", headers: signed.headers, signal: AbortSignal.timeout(S3_TIMEOUT_MS) });
     if (!res.ok && res.status !== 404) throw new Error(`S3_DELETE_FAILED: HTTP ${res.status}`);
   }
 
@@ -158,6 +160,7 @@ export class S3StorageAdapter implements StorageAdapter {
     const signed = this.signRequest("GET", storageKey, emptyHash);
     const res = await fetch(signed.url, {
       method: "GET",
+      signal: AbortSignal.timeout(S3_TIMEOUT_MS),
       headers: signed.headers,
     });
     if (res.status === 404) {

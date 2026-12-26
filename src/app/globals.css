@@ -83,6 +83,9 @@ h1, h2 {
   body:has(.contact-bar) {
     padding-bottom: 68px;
   }
+  body:has(.contact-bar-two) {
+    padding-bottom: 124px;
+  }
 }
 
 /* One card, one lift. Every boxed item on the public pages uses these. */

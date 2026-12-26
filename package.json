@@ -15,6 +15,11 @@
     "admin:first": "tsx scripts/create-first-admin.ts",
     "worker:outbox": "tsx src/worker/outbox.ts"
   },
+  "pnpm": {
+    "overrides": {
+      "next>postcss": "^8.5.23"
+    }
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@electric-sql/pglite": "^0.2.17",

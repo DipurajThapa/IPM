@@ -13,7 +13,7 @@ export function OwnerContact() {
         <div>
           <h2 className="text-3xl font-medium leading-tight lg:text-5xl">Own a flat in Joka? Let’s talk</h2>
           <p className="mt-5 max-w-[46ch] text-lg text-white/90">
-            Leave your name and number for a call back. The other answers are optional, one tap each. We see the flat,
+            Leave your name and a phone number or email. The other answers are optional. We see the flat,
             write down the fee and the work, and you decide.
           </p>
           <dl className="mt-9 space-y-5">

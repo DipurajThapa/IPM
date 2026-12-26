@@ -19,18 +19,9 @@ export function TimePicker({ slug }: { slug: string }) {
   if (days.length === 0) return <Notice kind="err">Every hour in the next two weeks is taken. Call us and we will find one.</Notice>;
   const day = days.includes(chosenDay) ? chosenDay : days[0];
   return (
-    <div className="space-y-4">
+    <div className="grid grid-cols-2 gap-3">
       <Pick label="Day" value={day} onChange={(e) => setDay(e.target.value)} options={days.map((d) => [d, d])} />
-      <fieldset key={day}>
-        <legend className="text-[15px] font-semibold">Time</legend>
-        <div className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {data.times.filter((t) => dayOf(t) === day).map((t) => (
-            <label key={t} className="flex min-h-[46px] cursor-pointer items-center justify-center rounded-lg border border-[#A9B2A6] bg-white text-[15px] font-semibold has-[:checked]:border-pine has-[:checked]:bg-pine has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pine">
-              <input type="radio" name="startAt" value={t} required className="sr-only" />{hourOf(t)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Pick key={day} label="Time" name="startAt" required options={[["", "Choose"] as const, ...data.times.filter((t) => dayOf(t) === day).map((t) => [t, hourOf(t)] as const)]} />
     </div>
   );
 }

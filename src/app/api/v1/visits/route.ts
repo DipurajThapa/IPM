@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { limitVisitor } from "@/lib/rate-limit";
 import { closeVisit, freeVisitTimes, getVisit, moveVisit } from "@/lib/visits";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+import { ApiError, getCorrelationId, jsonError, readJson } from "@/lib/api-helpers";
 
 const token = z.string().min(20).max(100);
 const schema = z.discriminatedUnion("action", [
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   try {
     const db = await getDb();
     await limitVisitor(db, req, { name: "visit-link", max: 30, minutes: 10 });
-    const parsed = schema.safeParse(await req.json());
+    const parsed = schema.safeParse(await readJson(req));
     if (!parsed.success) throw new ApiError(422, "VALIDATION_ERROR", "This link is not complete. Open it again from where you saved it.");
     const { data } = parsed;
     const key = { token: data.token };

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen, PhoneCall } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { ArticleBody } from "@/components/blog/ArticleBody";
 import { OwnerContact } from "@/components/home/OwnerContact";
-import { BTN, BTN_LINE } from "@/components/kit/site";
+import { OwnerCta } from "@/components/forms/OwnerCta";
+import { BTN_LINE } from "@/components/kit/site";
 import { GuideGrid } from "@/components/ui/GuideGrid";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { PageHero } from "@/components/ui/PageHero";
@@ -36,7 +37,7 @@ export default async function GuidePage({ params }: Props) {
     <>
       <JsonLd data={{ "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.summary, datePublished: guide.publishedAt, image: `${siteUrl()}${guide.articleImage}`, author: { "@id": `${siteUrl()}/#business` }, publisher: { "@id": `${siteUrl()}/#business` } }} />
       <PageHero title={guide.title} intro={guide.summary} image={guide.articleImage} alt={guide.articleAlt}>
-        <a href="#manage-my-flat" className={BTN}><PhoneCall aria-hidden="true" />Get a call back</a>
+        <OwnerCta />
         <Link href="/blog" className={BTN_LINE}><BookOpen aria-hidden="true" />All guides</Link>
       </PageHero>
       <Section>

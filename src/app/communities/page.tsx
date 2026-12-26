@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { OwnerContact } from "@/components/home/OwnerContact";
 import { LINK } from "@/components/kit/look";
+import { OwnerCta } from "@/components/forms/OwnerCta";
 import { BTN } from "@/components/kit/site";
 import { PageHero } from "@/components/ui/PageHero";
 import { InfoCard, Section } from "@/components/ui/Section";
@@ -31,7 +32,7 @@ export default async function CommunitiesPage() {
             return (
               <InfoCard key={name} icon={Building2} title={`Flats in ${name}`} text={text}>
                 <Link href={free === 0 ? "/rentals#tell-us" : search} className={`${BTN} w-full`} aria-label={`${free === 0 ? "Tell me about flats in" : "See flats in"} ${name}`}>{free === 0 ? "Tell me when free" : "See flats"}</Link>
-                <Link href="#manage-my-flat" className={LINK}>I own a flat here</Link>
+                <OwnerCta className={`${LINK} text-center`} icon={false} />
               </InfoCard>
             );
           })}

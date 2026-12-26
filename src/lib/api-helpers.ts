@@ -12,6 +12,18 @@ export class ApiError extends Error {
   }
 }
 
+/** Reads JSON from a signed-out caller, and stops before a huge body is held in memory. */
+export async function readJson(req: Request, maxBytes = 32_000): Promise<Awaited<ReturnType<Request["json"]>>> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of (req.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    size += part.byteLength;
+    if (size > maxBytes) throw new ApiError(413, "TOO_LARGE", "That is too much to send at once. Shorten it and send it again.");
+    parts.push(part);
+  }
+  return JSON.parse(Buffer.concat(parts).toString("utf8"));
+}
+
 export function getCorrelationId(req?: Request): string {
   return req?.headers.get("x-correlation-id") || crypto.randomUUID();
 }

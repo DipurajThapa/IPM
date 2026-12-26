@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { Check, ClipboardCheck, KeyRound, MessageCircle, PhoneCall, Plus, Search } from "lucide-react";
+import { Check, ClipboardCheck, KeyRound, MessageCircle, Plus, Search } from "lucide-react";
 import { OwnerContact } from "@/components/home/OwnerContact";
 import { SampleReport } from "@/components/home/SampleReport";
-import { BTN, BTN_LINE } from "@/components/kit/site";
+import { OwnerCta } from "@/components/forms/OwnerCta";
+import { BTN_LINE } from "@/components/kit/site";
 import { FaqList } from "@/components/ui/FaqList";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { PageHero } from "@/components/ui/PageHero";
@@ -70,7 +71,7 @@ export default function PropertyManagementPage() {
     <>
       <JsonLd data={faqPage(OWNER_FAQS)} />
       <PageHero title="Rental property management in Joka, Kolkata" intro="Earn from your flat or keep it in good shape, wherever you live. We agree the work, the visits and the fee in writing before we take the keys." image="/images/flat-viewing.webp" alt="Ibhan showing a flat to a couple">
-        <a href="#manage-my-flat" className={BTN}><PhoneCall aria-hidden="true" />Get a call back</a>
+        <OwnerCta />
         <a href={whatsappLink(OWNER_MESSAGE)} className={BTN_LINE}><MessageCircle aria-hidden="true" />Chat on WhatsApp</a>
       </PageHero>
 

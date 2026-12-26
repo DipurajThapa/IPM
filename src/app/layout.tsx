@@ -3,6 +3,7 @@ import "./globals.css";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { Assistant } from "@/components/assistant/Assistant";
+import { OwnerModal } from "@/components/forms/OwnerCta";
 import { ContactBar } from "@/components/layout/ContactBar";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { business } from "@/lib/seo";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteFooter />
         <ContactBar />
         <Assistant />
+        <OwnerModal />
       </body>
     </html>
   );

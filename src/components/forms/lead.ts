@@ -9,6 +9,8 @@ export async function submitLead(payload: Record<string, unknown>): Promise<Lead
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      // Never leave the button on "Sending". The same key goes again, so a retry cannot make a second enquiry.
+      signal: AbortSignal.timeout(20_000),
     });
     const data = await res.json();
     if (!res.ok) return { ok: false, message: data?.error?.message ?? "Your request was not sent. Check the form and send it again." };

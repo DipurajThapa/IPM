@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Camera, ListChecks, MessageCircle, PhoneCall, UserCheck } from "lucide-react";
-import { EnquiryForm } from "@/components/forms/EnquiryForm";
-import { BTN, BTN_LINE } from "@/components/kit/site";
+import { OwnerCta } from "@/components/forms/OwnerCta";
+import { OwnerRequestForm } from "@/components/forms/OwnerRequestForm";
+import { BTN_LINE } from "@/components/kit/site";
 import { PageHero } from "@/components/ui/PageHero";
 import { InfoCard, Section } from "@/components/ui/Section";
 import { OWNER_MESSAGE, whatsappLink } from "@/config/site";
@@ -23,11 +24,11 @@ export default function RentOutPage() {
   return (
     <>
       <PageHero title="Rent out your flat in Joka with confidence" intro="We list it, show it and check every applicant. You decide who moves in." image="/images/living-room.jpg" alt="Tidy furnished living room in a flat ready to rent">
-        <a href="#list-form" className={BTN}><ListChecks aria-hidden="true" />List my flat</a>
+        <OwnerCta />
         <a href={whatsappLink(OWNER_MESSAGE)} className={BTN_LINE}><MessageCircle aria-hidden="true" />Chat on WhatsApp</a>
       </PageHero>
       <Section id="list-form" title="Tell us about your flat" lead="A phone number or email is enough. The rest helps us quote faster.">
-        <EnquiryForm source="website_owner" intent="rent_out" title="Your details" subtitle="Leave a phone number so we can call you." showPropertySummary />
+        <div className="card mx-auto max-w-[640px]"><OwnerRequestForm /></div>
       </Section>
       <Section tint title="What happens next">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{NEXT.map((card) => <InfoCard key={card.title} {...card} />)}</div>

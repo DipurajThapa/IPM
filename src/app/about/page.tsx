@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Building2, FileText, KeyRound, Lock, PhoneCall, Wallet } from "lucide-react";
+import { Building2, FileText, KeyRound, Lock, Wallet } from "lucide-react";
 import { OwnerContact } from "@/components/home/OwnerContact";
-import { BTN, BTN_LINE } from "@/components/kit/site";
+import { OwnerCta } from "@/components/forms/OwnerCta";
+import { BTN_LINE } from "@/components/kit/site";
 import { PageHero } from "@/components/ui/PageHero";
 import { InfoCard, Section } from "@/components/ui/Section";
 import { SITE } from "@/config/site";
@@ -24,7 +25,7 @@ export default function AboutPage() {
   return (
     <>
       <PageHero title="Local property managers in Joka, Kolkata" intro={`Many flats here belong to people who work in other cities or live abroad. We are the person on the ground: based at ${SITE.address}, close to the societies we look after.`} image="/images/society-gate.webp" alt="Flat owner holding keys and talking with the guard at a society gate">
-        <a href="#manage-my-flat" className={BTN}><PhoneCall aria-hidden="true" />Get a call back</a>
+        <OwnerCta />
         <Link href="/rentals" className={BTN_LINE}><Building2 aria-hidden="true" />See flats for rent</Link>
       </PageHero>
       <Section title="Four promises we work by">

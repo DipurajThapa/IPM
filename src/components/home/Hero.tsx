@@ -1,6 +1,6 @@
 import Image from "next/image";
-import { PhoneCall } from "lucide-react";
 import { RentalSearch } from "@/components/rentals/RentalSearch";
+import { OwnerCta } from "@/components/forms/OwnerCta";
 import { BTN_LIGHT, WRAP } from "@/components/kit/site";
 
 /** Full-width photograph with the search bar sitting across its lower edge. */
@@ -17,7 +17,7 @@ export function Hero() {
           <p className="mx-auto mt-5 max-w-[56ch] text-base text-white/90 lg:text-lg">
             Find your next home in a gated community. Or let us rent out and look after the flat you own.
           </p>
-          <p className="mt-7"><a href="#manage-my-flat" className={BTN_LIGHT}><PhoneCall aria-hidden="true" />I own a flat: get a call back</a></p>
+          <p className="mt-7"><OwnerCta className={BTN_LIGHT} /></p>
         </div>
       </div>
       <div className={`${WRAP} relative -mt-16`}>

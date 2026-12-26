@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { authenticateWithPassword } from "@/lib/auth";
 import { clientAddress } from "@/lib/rate-limit";
-import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
+import { ApiError, getCorrelationId, jsonError, readJson } from "@/lib/api-helpers";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -14,7 +14,7 @@ const loginSchema = z.object({
 export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const body = await req.json();
+    const body = await readJson(req);
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       throw new ApiError(422, "VALIDATION_ERROR", "Valid email and password are required.");
