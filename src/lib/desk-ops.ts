@@ -52,7 +52,7 @@ export async function sendToOwner(
 export async function priceRepair(
   db: DbClient,
   actor: StaffActor,
-  input: { requestId: string; vendorId?: string; newVendor?: string; amountPaise: number; scopeText: string }
+  input: { requestId: string; vendorId?: string; newVendor?: string; amountPaise: number; scopeText: string; liability?: "owner" | "tenant" | "ipm" }
 ): Promise<{ workOrderId: string }> {
   return db.transaction(async (tx) => {
     const req = await tx.query<{ property_id: string; category: string }>(
@@ -61,8 +61,18 @@ export async function priceRepair(
     );
     if (!req.rows[0]) throw new Error("NOT_OPEN");
     const { property_id: propertyId, category } = req.rows[0];
+    if (input.liability) await tx.query(`UPDATE service_requests SET liability = $2 WHERE id = $1`, [input.requestId, input.liability]);
 
     let vendorId = input.vendorId;
+    if (!vendorId && input.newVendor) {
+      // A firm already on the list is the same firm, however the name is typed.
+      const same = await tx.query<{ id: string }>(
+        `SELECT v.id FROM vendors v JOIN organisations o ON o.id = v.organisation_id
+         WHERE v.status = 'active' AND LOWER(o.display_name) = LOWER($1) AND $2 = ANY(v.service_categories) LIMIT 1`,
+        [input.newVendor.trim(), category]
+      );
+      vendorId = same.rows[0]?.id;
+    }
     if (!vendorId) {
       if (!input.newVendor) throw new Error("VENDOR_REQUIRED");
       // A new firm is a repairer the site will trust, so only a manager adds one.
@@ -255,7 +265,8 @@ export async function recordDeposit(db: DbClient, actor: StaffActor, input: { te
     );
     if (!res.rows[0]) throw new Error("DEPOSIT_ABOVE_AGREED");
     const used = await tx.query(`SELECT 1 FROM deposit_receipts WHERE LOWER(reference) = LOWER($1) AND undone_at IS NULL`, [input.reference]);
-    if (used.rows[0]) throw new Error("PAYMENT_ALREADY_RECORDED");
+    const rent = await tx.query(`SELECT 1 FROM payments WHERE LOWER(provider_txn_ref) = LOWER($1)`, [input.reference]);
+    if (used.rows[0] || rent.rows[0]) throw new Error("PAYMENT_ALREADY_RECORDED");
     await tx.query(`INSERT INTO deposit_receipts (tenancy_id, amount_paise, reference, recorded_by) VALUES ($1, $2, $3, $4)`, [input.tenancyId, input.amountPaise, input.reference, actor.accountId]);
     await recordAudit(tx, {
       ...by(actor), actorRole: "admin", scopeType: "tenancy", scopeId: input.tenancyId, entityType: "deposit",
@@ -316,12 +327,12 @@ async function newlyFoundTenants(tx: DbClient, input: { propertyId: string; peri
 export async function sendMonthlyReport(db: DbClient, actor: StaffActor, input: { propertyId: string; periodKey: string }): Promise<{ statementId: string }> {
   if (input.periodKey > todayInIndia().slice(0, 7)) throw new Error("DATE_IN_FUTURE");
   return db.transaction(async (tx) => {
-    const res = await tx.query<{ owner_person_id: string; fee_type: string; fee_value: number; placement: string }>(
-      `SELECT owner_person_id, fee_type, fee_value::float8 AS fee_value, placement_fee_paise::text AS placement FROM management_agreements WHERE property_id = $1 AND status = 'active'`,
-      [input.propertyId]
+    const res = await tx.query<{ owner_person_id: string; fee_type: string; fee_value: number; placement: string; before: boolean }>(
+      `SELECT $2 < TO_CHAR(effective_from, 'YYYY-MM') AS before, owner_person_id, fee_type, fee_value::float8 AS fee_value, placement_fee_paise::text AS placement FROM management_agreements WHERE property_id = $1 AND status = 'active'`,
+      [input.propertyId, input.periodKey]
     );
     const agreement = res.rows[0];
-    if (!agreement) throw new Error("NOT_MANAGED_YET");
+    if (!agreement || agreement.before) throw new Error("NOT_MANAGED_YET");
     const found = await newlyFoundTenants(tx, input);
     const { statementId } = await generateOwnerStatement(tx, {
       ...input,

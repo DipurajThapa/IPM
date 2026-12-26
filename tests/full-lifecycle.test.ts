@@ -510,6 +510,17 @@ describe("one flat from readiness to move-out", () => {
       correlationId: "p-q-1",
     });
 
+    await submitAndDecideQuote(db, {
+      workOrderId: woElec,
+      vendorId: elecVendor,
+      revision: 1,
+      amountPaise: 50000,
+      scopeText: "Check the wiring",
+      approverAccountId: adminAccountId,
+      decision: "approved",
+      correlationId: "e-q-1",
+    });
+
     // T21: Self-QA prohibited
     const techInv = await createPersonAndInvitation(db, {
       fullName: "Raju Plumber",
@@ -633,7 +644,8 @@ describe("one flat from readiness to move-out", () => {
       actorAccountId: adminAccountId,
       correlationId: "p-exit-1",
     });
-    expect(exitRes.refundBalancePaise).toBe(4200000);
+    // The January rent was paid and they left before it began, so it goes back with the deposit.
+    expect(exitRes.refundBalancePaise).toBe(4200000 + 2200000);
     expect((await getPublicListings(db)).length).toBe(0);
   });
 });

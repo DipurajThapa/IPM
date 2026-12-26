@@ -4,6 +4,7 @@ export interface Guide {
   summary: string;
   category: string;
   publishedAt: string;
+  updatedAt?: string;
   coverImage: string;
   coverAlt: string;
   /** The picture on the guide's own page. The cover is only used in the list of guides. */
@@ -293,7 +294,7 @@ const JOKA_CORRIDOR_GUIDE: Guide = {
   slug: "joka-metro-corridor-and-gated-societies-guide",
   title: "Joka and the Purple Line corridor: a flat owner's guide",
   summary:
-    "Verified connectivity on the Joka to Majerhat Metro, nearby schools and hospitals, rental demand drivers, and property care across Joka gated societies.",
+    "Connectivity on the Joka to Majerhat Metro, nearby schools and hospitals, rental demand drivers, and property care across Joka gated societies.",
   category: "Joka Community Guides",
   publishedAt: "2026-02-20T09:00:00.000Z",
   coverImage: "/images/card-maintenance.webp",
@@ -305,7 +306,7 @@ const JOKA_CORRIDOR_GUIDE: Guide = {
       heading: "",
       paragraphs: [
         "Most property owners in Joka bought inside large gated complexes along Diamond Harbour Road and adjacent internal lanes while working outside Kolkata or in other parts of the city. How easily a tenant or family reaches central Kolkata, schools, and hospitals shapes both upkeep needs and rental demand.",
-        "This guide covers verified transport links, local institutions, housing formats in Joka (700104), and practical routines for owners who do not live on site.",
+        "This guide covers transport links, local institutions, housing formats in Joka (700104), and practical routines for owners who do not live on site.",
       ],
     },
     {

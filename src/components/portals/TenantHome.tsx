@@ -4,16 +4,16 @@ import { AlertCircle, Home as HomeIcon, IndianRupee, ListChecks, Wrench } from "
 import { DashShell, Feed, Profile, Summary, type Event } from "@/components/kit/dash";
 import { DepositFacts } from "@/components/portals/DepositFacts";
 import { ReportProblem } from "@/components/portals/ReportProblem";
-import { useLoad } from "@/components/kit/api";
+import { call, useLoad } from "@/components/kit/api";
 import { LINK } from "@/components/kit/look";
-import { Facts, PageState, Part, Tag } from "@/components/kit/ui";
+import { Act, Facts, PageState, Part, Tag } from "@/components/kit/ui";
 import { day, moment, month, rupees, say, today } from "@/components/kit/words";
 import { SITE } from "@/config/site";
 
 interface Tenancy { id: string; property_id: string; complex_name: string; start_date: string; end_date: string; monthly_rent_paise: number; security_deposit_paise: number; status: string; lives_here: boolean; agreement_document_id: string | null; next_rent_paise: number | null; next_rent_from: string | null;
-  deposit_received_paise: number; deposit_deducted_paise: number; deposit_disputed_paise: number; deposit_to_return_paise: number }
+  deposit_received_paise: number; deposit_deducted_paise: number; deposit_disputed_paise: number; deposit_to_return_paise: number; advance_due_back_paise: number }
 interface Charge { id: string; tenancy_id: string; category: string; period_key: string; due_date: string; amount_paise: number; paid_paise: number; status: string }
-interface Request { id: string; category: string; description: string; status: string; resolution_notes: string | null; created_at: string; coming_at?: string | null }
+interface Request { id: string; category: string; description: string; status: string; resolution_notes: string | null; created_at: string; coming_at?: string | null; can_reopen?: boolean; bill_status?: string | null; bill_paise?: number | null }
 
 const DONE = ["closed", "resolved", "cancelled"];
 
@@ -99,7 +99,7 @@ export function TenantHome() {
           <ul className="divide-y divide-line">
             {asked.map((r) => (
               <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 py-4">
-                <div><p><span className="font-semibold">{say(r.category)}:</span> {r.description}</p><p className="text-muted">Sent {day(r.created_at)}</p>{r.resolution_notes ? <p>{r.resolution_notes}</p> : null}</div>
+                <div><p><span className="font-semibold">{say(r.category)}:</span> {r.description}</p><p className="text-muted">Sent {day(r.created_at)}</p>{r.resolution_notes ? <p>{r.resolution_notes}</p> : null}{r.bill_status ? <p>{rupees(r.bill_paise)} you paid: {{ waiting: "waiting for the owner", approved: "comes off your rent", declined: "the owner said no, call us", paid_back: "goes back with your deposit" }[r.bill_status]}.</p> : null}{r.can_reopen ? <div className="mt-2"><Act label="It is not fixed" run={async () => { await call("/api/v1/requests", { action: "not_fixed", requestId: r.id }); await requests.reload(); }} /></div> : null}</div>
                 <Tag>{DONE.includes(r.status) ? "Done" : r.coming_at ? `Repairer coming ${moment(r.coming_at)}` : "With Ibhan"}</Tag>
               </li>
             ))}

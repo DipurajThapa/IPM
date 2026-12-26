@@ -11,10 +11,12 @@ import { day, moment, rupees, say, TRADES } from "@/components/kit/words";
 const URGENCY = ["standard", "urgent", "emergency"].map((p) => [p, say(p)] as const);
 const OVER = ["closed", "cancelled", "resolved"];
 
+const PAYERS = [["owner", "The owner"], ["tenant", "The tenant"], ["ipm", "Ibhan"]] as const;
+
 function PriceForm({ r }: { r: Repair }) {
   const { desk, act } = useDesk();
   const trade = desk.vendors.filter((v) => v.trades.includes(r.category));
-  const run = (d: FormData) => act("price_repair", { requestId: r.request_id, vendorId: optional(d, "vendorId"), newVendor: optional(d, "newVendor"), amountPaise: paise(d, "amount"), scopeText: text(d, "scope") }, "Price sent to the owner.");
+  const run = (d: FormData) => act("price_repair", { requestId: r.request_id, vendorId: optional(d, "vendorId"), newVendor: optional(d, "newVendor"), amountPaise: paise(d, "amount"), scopeText: text(d, "scope"), liability: text(d, "payer") }, "Price sent to the owner.");
   return (
     <RunForm button="Send the price to the owner" run={run}>
       <div className="grid gap-4 sm:grid-cols-3">
@@ -22,6 +24,7 @@ function PriceForm({ r }: { r: Repair }) {
         {desk.manager ? <Field label="Name, if new" name="newVendor" maxLength={120} /> : null}
         <Field label="Price, ₹" name="amount" type="number" min={1} step="any" required />
       </div>
+      <div className="max-w-xs"><Pick label="Who pays" name="payer" options={r.tenancy_id ? PAYERS : PAYERS.filter(([p]) => p !== "tenant")} defaultValue={r.liability ?? "owner"} /></div>
       <Words label="What they will do" name="scope" required minLength={3} maxLength={1000} />
     </RunForm>
   );
@@ -43,11 +46,13 @@ function RepairItem({ r }: { r: Repair }) {
       {r.owner_note ? <p className="mt-2">Owner&apos;s note: {r.owner_note}</p> : null}
       {r.resolution_notes ? <p className="mt-2">{r.resolution_notes}</p> : null}
       {r.bill_ids.length ? <p className="mt-2 flex flex-wrap gap-4">{r.bill_ids.map((id, i) => <a key={id} href={`/api/v1/documents/${id}`} target="_blank" rel="noopener noreferrer" className={LINK}>Repairer&apos;s bill{r.bill_ids.length > 1 ? ` ${i + 1}` : ""}</a>)}</p> : null}
+      {r.bill_status ? <p className="mt-2">The tenant paid {rupees(r.bill_paise)}, bill {r.bill_number}. {{ waiting: "Waiting for the owner to approve it.", approved: "The owner approved it, so it comes off the rent.", declined: "The owner said no to it.", paid_back: "It goes back to the tenant with the deposit." }[r.bill_status]}</p> : null}
+      {r.bill_status === "waiting" ? <OwnerSaid target="tenant_bill" id={r.bill_id!} /> : null}
       {over ? null : (
         <div className="mt-4">
           {r.quote_status === "submitted" ? <OwnerSaid target="quote" id={r.quote_id!} /> : null}
           <Fold title={r.quote_id ? "Change the repairer or price" : "Get a price"} open={!r.quote_id || r.quote_status === "rejected"}><PriceForm r={r} /></Fold>
-          {approved && r.work_order_id ? (
+          {approved && r.work_order_id && r.work_status !== "completed" ? (
             <Fold title="The work is finished" open>
               <RunForm button="Save the bill and close" run={(d) => act("finish_repair", { workOrderId: r.work_order_id, invoiceNumber: text(d, "bill"), amountPaise: paise(d, "amount"), notes: text(d, "notes") }, "Repair closed. It goes on this month's report.")}>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -58,6 +63,8 @@ function RepairItem({ r }: { r: Repair }) {
               </RunForm>
             </Fold>
           ) : null}
+          {r.tenancy_id ? <Fold title="The tenant already paid for this"><RunForm button="Ask the owner to approve it" look="plain" run={(d) => act("tenant_paid", { requestId: r.request_id, amountPaise: paise(d, "amount"), billNumber: text(d, "bill") }, "Sent to the owner. It comes off the rent once they say yes.")}><div className="grid gap-4 sm:grid-cols-2"><Field label="What the tenant paid, ₹" name="amount" type="number" min={1} step="any" required /><Field label="Bill number" name="bill" required maxLength={60} /></div></RunForm></Fold> : null}
+          {r.work_order_id ? <Fold title="Cancel this repair"><RunForm button="Cancel the repair" look="plain" run={(d) => act("cancel_repair", { requestId: r.request_id, reason: text(d, "reason") }, "Repair cancelled.")}><Words label="Why" name="reason" required minLength={3} maxLength={1000} /></RunForm></Fold> : null}
           {r.work_order_id ? null : <Fold title="It fixed itself, or needs no work"><RunForm button="Close without a repair" look="plain" run={(d) => post("/api/v1/requests", { action: "close", requestId: r.request_id, resolutionNotes: text(d, "notes") }, "Closed.")}><Words label="What happened" name="notes" required minLength={3} /></RunForm></Fold>}
         </div>
       )}

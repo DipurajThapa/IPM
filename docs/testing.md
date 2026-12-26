@@ -14,6 +14,7 @@
 | `follow-up-and-consent.test.ts` | Permission for offers, stopping, follow-up calls, erasing a person |
 | `rules.test.ts` | Part-month rent, dates, unit numbers, owners with several flats |
 | `public-forms-safety.test.ts` | What a stranger can and cannot do through public forms |
+| `audit-fixes.test.ts` | Faults found by the December audit |
 | `assistant.test.ts` | The assistant, with and without the AI service |
 | `web-api.test.ts` | The whole journey over the web routes, including refusals |
 | `e2e/browser.spec.ts` | Public pages, the four signed-in areas, and a renter on a phone |

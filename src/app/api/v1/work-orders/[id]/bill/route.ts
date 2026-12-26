@@ -16,7 +16,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
     if (!parsed.success || !z.string().uuid().safeParse(id).success) throw new ApiError(422, "VALIDATION_ERROR", "Choose the bill as a photo or PDF.");
     const mine = await db.query(
       `SELECT 1 FROM work_orders wo JOIN vendors v ON v.id = wo.vendor_id
-       JOIN role_grants rg ON rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL
+       JOIN role_grants rg ON rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())
         AND ((rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id) OR (rg.scope_type = 'work_order' AND rg.scope_id = wo.id))
        WHERE wo.id = $1 AND wo.status <> 'cancelled' AND EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved')`,
       [id, session.accountId]

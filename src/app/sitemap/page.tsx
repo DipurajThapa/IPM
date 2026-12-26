@@ -5,17 +5,22 @@ import { LINK } from "@/components/kit/look";
 import { PageHero } from "@/components/ui/PageHero";
 import { InfoCard, Section } from "@/components/ui/Section";
 import { LEGAL_PAGES, PAGE_GROUPS } from "@/config/pages";
-import { GUIDES } from "@/content/guides";
+import { getDb } from "@/db/client";
+import { publicGuides } from "@/lib/guides";
 
 export const metadata: Metadata = { title: "Site map", alternates: { canonical: "/sitemap" }, description: "Every page on the Ibhan website: flats for rent, help for owners, guides and contact." };
 
 /** One for each group, in the order they are listed. */
 const ICONS = [KeyRound, Home, Building2, BookOpen, Info];
 
-export default function SiteMapPage() {
+// Staff can publish or hide a guide at any time.
+export const dynamic = "force-dynamic";
+
+export default async function SiteMapPage() {
+  const guides = await publicGuides(await getDb());
   const groups = [
     ...PAGE_GROUPS.map((g) => ({ title: g.title, links: g.links as readonly (readonly [string, string])[] })),
-    { title: "Guides", links: GUIDES.map((g) => [`/blog/${g.slug}`, g.title] as const) },
+    { title: "Guides", links: guides.map((g) => [`/blog/${g.slug}`, g.title] as const) },
     { title: "About this site", links: [["/", "Home"] as const, ...LEGAL_PAGES] },
   ];
   return (

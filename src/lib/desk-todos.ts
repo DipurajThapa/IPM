@@ -42,15 +42,18 @@ function applicantTodos(f: FlatFile): Todo[] {
   });
 }
 
-function repairTodos(f: FlatFile): Todo[] {
+function repairTodos(f: FlatFile, now: number): Todo[] {
   return f.repairs.flatMap((r): Todo[] => {
     if (["closed", "cancelled", "resolved"].includes(r.status)) return [];
+    const late = r.sla_due_at && new Date(r.sla_due_at).getTime() < now;
+    const flag = `${late ? (now - new Date(r.sla_due_at!).getTime() > DAY ? "Overdue more than a day, the manager must chase it. " : "Overdue. ") : ""}${r.priority === "emergency" ? "Emergency. " : ""}`;
     const what = r.description.slice(0, 60);
-    if (r.work_status === "declined") return [{ text: `The repairer cannot come. Choose another: ${what}`, part: "repairs" }];
-    if (!r.quote_id || r.quote_status === "rejected") return [{ text: `Get a price: ${what}`, part: "repairs" }];
-    if (r.quote_status === "submitted") return [{ text: `Waiting for the owner to approve the price: ${what}`, part: "repairs", waiting: true }];
-    if (r.work_status === "qa_pending") return [{ text: `The repairer says it is done. Check and record the bill: ${what}`, part: "repairs" }];
-    return [{ text: `Get it done and record the bill: ${what}`, part: "repairs" }];
+    if (r.status === "reopened" && r.work_status === "completed") return [{ text: `${flag}Not fixed. Get a new price: ${what}`, part: "repairs" }];
+    if (r.work_status === "declined") return [{ text: `${flag}The repairer cannot come. Choose another: ${what}`, part: "repairs" }];
+    if (!r.quote_id || r.quote_status === "rejected" || r.quote_status === "superseded") return [{ text: `${flag}Get a price: ${what}`, part: "repairs" }];
+    if (r.quote_status === "submitted") return [{ text: `${flag}Waiting for the owner to approve the price: ${what}`, part: "repairs", waiting: true }];
+    if (r.work_status === "qa_pending") return [{ text: `${flag}The repairer says it is done. Check and record the bill: ${what}`, part: "repairs" }];
+    return [{ text: `${flag}Get it done and record the bill: ${what}`, part: "repairs" }];
   });
 }
 
@@ -63,7 +66,8 @@ export function flatTodos(f: FlatFile, now = Date.now()): Todo[] {
     const listing = listingTodo(f, now);
     if (listing) todos.push(listing);
   }
-  todos.push(...applicantTodos(f), ...repairTodos(f));
+  todos.push(...applicantTodos(f), ...repairTodos(f, now));
+  for (const r of f.repairs) if (r.bill_status === "waiting") todos.push({ text: "Waiting for the owner to approve what the tenant paid for a repair", part: "repairs", waiting: true });
 
   const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   if (f.tenancy?.status === "move_in_pending") return [...todos, { text: `Waiting for the owner to confirm ${f.tenancy.tenant_name ?? "the tenant"}`, part: "tenant", waiting: true }];

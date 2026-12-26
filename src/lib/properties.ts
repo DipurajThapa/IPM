@@ -129,6 +129,17 @@ export async function addOwnershipRecord(
   }
 ): Promise<{ ownershipId: string }> {
   return db.transaction(async (tx) => {
+    // Adding the same person to the same flat again keeps the one record.
+    const same = await tx.query<{ id: string }>(
+      `SELECT id FROM ownerships WHERE property_id = $1 AND person_id = $2 AND relationship_type = $3
+         AND verification_status <> 'rejected' AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
+      [input.propertyId, input.personId, input.relationshipType]
+    );
+    if (same.rows[0]) {
+      await tx.query(`UPDATE ownerships SET evidence_document_id = COALESCE($2, evidence_document_id) WHERE id = $1`, [same.rows[0].id, input.evidenceDocumentId ?? null]);
+      return { ownershipId: same.rows[0].id };
+    }
+
     const res = await tx.query<{ id: string }>(
       `INSERT INTO ownerships (
         property_id, person_id, relationship_type, authority_scope, evidence_document_id
@@ -316,6 +327,7 @@ export async function activateManagementAgreement(
 
     const ag = agRes.rows[0];
     if (!ag) throw new Error("AGREEMENT_NOT_FOUND");
+    if (ag.status === "terminated") throw new Error("AGREEMENT_NOT_OPEN");
     if (!ag.signed_document_id) {
       throw new Error("SIGNED_AGREEMENT_REQUIRED");
     }
@@ -392,6 +404,8 @@ export async function offboardOwnerManagement(
     if (activeTenancy.rows[0]) {
       throw new Error("ACTIVE_TENANCY_MUST_BE_HANDED_OVER_OR_ENDED");
     }
+    const theirs = await tx.query(`SELECT 1 FROM ownerships WHERE property_id = $1 AND person_id = $2 AND verification_status <> 'rejected'`, [input.propertyId, input.ownerPersonId]);
+    if (!theirs.rows[0]) throw new Error("OWNERSHIP_NOT_FOUND");
 
     const agRes = await tx.query<{ id: string }>(
       `UPDATE management_agreements

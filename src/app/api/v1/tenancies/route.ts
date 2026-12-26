@@ -89,7 +89,7 @@ export async function GET(req: Request) {
                   (SELECT r.new_rent_paise FROM tenancy_renewals r WHERE r.tenancy_id = t.id AND r.status = 'approved' AND r.starts_on > (NOW() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY r.starts_on LIMIT 1) AS next_rent_paise,
                   (SELECT r.starts_on::text FROM tenancy_renewals r WHERE r.tenancy_id = t.id AND r.status = 'approved' AND r.starts_on > (NOW() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY r.starts_on LIMIT 1) AS next_rent_from,
                   COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise, COALESCE(dep.approved_deductions_paise, 0)::bigint AS deposit_deducted_paise,
-                  COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise
+                  COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise, COALESCE(dep.advance_due_back_paise, 0)::bigint AS advance_due_back_paise
            FROM tenancies t
            JOIN properties p ON p.id = t.property_id
            JOIN complexes c ON c.id = p.complex_id

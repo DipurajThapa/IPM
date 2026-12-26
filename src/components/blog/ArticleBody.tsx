@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Guide } from "@/content/guides";
 
-const LINK_PATTERN = /\[([^\]]+)\]\((\/(?![/\\])[^)\s]*|https:\/\/[^)\s]+)\)/g;
+// One pair of brackets may sit inside an address. Only site pages, web addresses and email links are allowed.
+const LINK_PATTERN = /\[([^\]]+)\]\(((?:\/(?![/\\])|https?:\/\/|mailto:)(?:[^()\s]|\([^()\s]*\))*)\)/g;
 const BULLET_PATTERN = /^[•-]\s+/;
 const LINK_CLASS =
   "font-medium text-pine underline decoration-brass underline-offset-4 hover:decoration-pine";
@@ -28,7 +29,7 @@ function withLinks(text: string): ReactNode[] {
 /** Groups neighbouring "• item" lines so they become one real list. */
 function groupBlocks(paragraphs: string[]): Array<string | string[]> {
   const blocks: Array<string | string[]> = [];
-  for (const line of paragraphs.flatMap((text) => text.split(/\n(?=[•-]\s)/))) {
+  for (const line of paragraphs.flatMap((text) => text.split(/\n(?=[•-]\s)|(?<=^[•-]\s.*)\n/m))) {
     if (!BULLET_PATTERN.test(line)) {
       blocks.push(line);
       continue;

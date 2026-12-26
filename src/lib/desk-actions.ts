@@ -1,3 +1,4 @@
+import { recordTenantBill } from "@/lib/tenant-bills";
 import { z } from "zod";
 import type { DbClient } from "@/db/client";
 import { calendarDay as day } from "@/lib/dates";
@@ -13,7 +14,7 @@ import { recordOwnerAnswer } from "@/lib/owner-decisions";
 import { attachSignedAgreement, createOwnerLink, createTenantLink, prepareOwnerOffer, type StaffActor, addRep, removeRep } from "@/lib/owner-onboarding";
 import { activateManagementAgreement, addPropertyAsset, offboardOwnerManagement, updateKeyCustody, verifyOwnership } from "@/lib/properties";
 import { proposeRenewal } from "@/lib/rent";
-import { offboardVendor } from "@/lib/service-ops";
+import { cancelServiceRequest, offboardVendor } from "@/lib/service-ops";
 import { recordTenancyNotice, reversePayment } from "@/lib/tenancy-finance";
 import { AMENITY_KEYS } from "@/config/amenities";
 
@@ -81,13 +82,15 @@ export const DESK_ACTIONS = {
   move_keys: action(z.object({ assetId: id, propertyId: id, custodyHolder: z.string().trim().min(2).max(80) }), (db, a, i) => updateKeyCustody(db, { ...i, ...by(a) })),
   send_to_owner: action(z.object({ target: z.enum(["listing", "application"]), id, summary: z.string().trim().max(1000).optional() }), desk.sendToOwner),
   owner_answer: action(
-    z.object({ target: z.enum(["quote", "application", "listing", "renewal", "tenant"]), id, decision: z.enum(["approved", "declined"]), note, version: z.number().int().optional() }),
+    z.object({ target: z.enum(["quote", "application", "listing", "renewal", "tenant", "tenant_bill"]), id, decision: z.enum(["approved", "declined"]), note, version: z.number().int().optional() }),
     recordOwnerAnswer
   ),
   price_repair: action(
-    z.object({ requestId: id, vendorId: id.optional(), newVendor: z.string().trim().min(2).max(120).optional(), amountPaise: price, scopeText: note }),
+    z.object({ requestId: id, vendorId: id.optional(), newVendor: z.string().trim().min(2).max(120).optional(), amountPaise: price, scopeText: note, liability: z.enum(["owner", "tenant", "ipm"]).optional() }),
     desk.priceRepair
   ),
+  cancel_repair: action(z.object({ requestId: id, reason: note }), (db, a, i) => cancelServiceRequest(db, { ...i, ...by(a) })),
+  tenant_paid: action(z.object({ requestId: id, amountPaise: price, billNumber: z.string().trim().min(1, "Enter the bill number.").max(60) }), (db, a, i) => recordTenantBill(db, { ...i, ...by(a) })),
   finish_repair: action(z.object({ workOrderId: id, invoiceNumber: z.string().trim().min(1, "Enter the bill number.").max(60), amountPaise: price, notes: note }), desk.finishRepair),
   record_visit: action(
     z.object({ propertyId: id, inspectionType: z.enum(["readiness", "preventive"]), condition: z.enum(["good", "fair", "defect", "urgent_defect"]), notes: note, photoIds }),

@@ -10,7 +10,7 @@ import { SITE } from "@/config/site";
 
 interface Job { id: string; trade: string; scope_summary: string; status: string; scheduled_start: string | null; complex_name: string; approved: boolean; bills: number }
 
-const OPEN = ["assigned", "accepted", "scheduled"];
+const OPEN = ["assigned", "accepted", "scheduled", "rework"];
 
 function JobItem({ job, reload, canAnswer }: { job: Job; reload: () => Promise<void>; canAnswer: boolean }) {
   const sendBill = async (d: FormData) => { await call(`/api/v1/work-orders/${job.id}/bill`, await readPaper(files(d, "bill")[0])); await reload(); };

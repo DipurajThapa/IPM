@@ -2,6 +2,7 @@ import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { todayInIndia } from "@/lib/dates";
 import { generateRentCharge } from "@/lib/tenancy-finance";
+import { settleTenantBills } from "@/lib/tenant-bills";
 
 interface Actor { actorAccountId: string | null; correlationId: string }
 interface Terms { start: string; end: string; rentPaise: number; dueDay: number; changes: { from: string; rentPaise: number }[] }
@@ -97,10 +98,16 @@ export async function chargeMonthsOwed(db: DbClient, tenancyId?: string): Promis
     [tenancyId ?? null]
   );
   for (const t of due.rows) await chargeRent(db, { tenancyId: t.id, periodKey: t.month, actorAccountId: null, correlationId: `rent-due:${t.id}:${t.month}` });
+  // A month newly written down may be covered by a repair the tenant already paid for.
+  const credit = await db.query<{ id: string }>(`SELECT DISTINCT tenancy_id AS id FROM tenant_bills WHERE status = 'approved' AND ($1::uuid IS NULL OR tenancy_id = $1::uuid)`, [tenancyId ?? null]);
+  for (const t of credit.rows) await db.transaction((tx) => settleTenantBills(tx, { tenancyId: t.id, actorAccountId: null, correlationId: `rent-credit:${t.id}` }));
 }
 
-/** The tenant has left: the month they left in is charged by the day, later months not at all. Money already paid stays. */
-export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyId: string; leftOn: string }): Promise<void> {
+/**
+ * The tenant has left: the month they left in is charged by the day, later months not at all.
+ * Returns the rent paid beyond that, which goes back to the tenant.
+ */
+export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyId: string; leftOn: string }): Promise<number> {
   const terms = await loadTerms(tx, input.tenancyId);
   const leftMonth = input.leftOn.slice(0, 7);
   const later = await tx.query<{ id: string; period_key: string; amount: string; paid: string }>(
@@ -109,9 +116,12 @@ export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyI
      FROM charges ch WHERE ch.tenancy_id = $1 AND ch.category = 'rent' AND ch.period_key >= $2 AND ch.status <> 'waived'`,
     [input.tenancyId, leftMonth]
   );
+  let advance = 0;
   for (const c of later.rows) {
     const [amount, paid] = [Number(c.amount), Number(c.paid)];
-    const owed = Math.max(c.period_key === leftMonth && terms.start <= todayInIndia() ? rentForMonth(terms, leftMonth).amountPaise : 0, paid);
+    const due = c.period_key === leftMonth && terms.start <= todayInIndia() ? rentForMonth(terms, leftMonth).amountPaise : 0;
+    advance += Math.max(paid - due, 0);
+    const owed = Math.max(due, paid);
     if (owed >= amount) continue;
     // A month nobody owes anything for is marked waived, because a charge cannot be zero.
     await tx.query(
@@ -128,6 +138,13 @@ export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyI
       action: "charge.lowered_after_leaving", correlationId: input.correlationId, metadata: { from: amount, to: owed },
     });
   }
+  // The owner's report must not keep rent that is being given back.
+  if (advance > 0) await tx.query(
+    `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
+     VALUES ('rent_returned', $1, $2, $1, 'rent_collected', 'debit', $3, $4)`,
+    [input.tenancyId, terms.propertyId, advance, input.actorAccountId]
+  );
+  return advance;
 }
 
 /** Asks the owner about a renewal. Nothing about the tenancy changes until they say yes. */

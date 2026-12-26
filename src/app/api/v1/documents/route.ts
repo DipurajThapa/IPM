@@ -55,7 +55,12 @@ export async function POST(req: Request) {
         authorized = await hasScopedAccess(db, session.accountId, ["vendor_manager", "technician"], {
           scopeType: "work_order",
           scopeId: parsed.data.ownerEntityId,
-        });
+        }) || (await db.query(
+          `SELECT 1 FROM work_orders w JOIN vendors v ON v.id = w.vendor_id AND v.status = 'active'
+             JOIN role_grants rg ON rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id
+           WHERE w.id = $1 AND rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())`,
+          [parsed.data.ownerEntityId, session.accountId]
+        )).rows.length > 0;
       }
       if (!authorized) {
         throw new ApiError(403, "FORBIDDEN", "Not authorised to attach documents to this entity.");

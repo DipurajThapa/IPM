@@ -21,13 +21,14 @@ export interface Tenancy { id: string; property_id: string; tenant_name: string 
 /** Someone staff entered as living there, whom the owner did not confirm. */
 export interface RefusedTenant { property_id: string; tenant_name: string | null; owner_note: string | null }
 /** A tenancy that has ended, and what became of its deposit. */
-export interface PastTenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; deposit_received_paise: number; deposit_deducted_paise: number; deposit_disputed_paise: number; deposit_to_return_paise: number; deposit_returned_on: string | null; agreement_document_id: string | null }
+export interface PastTenancy { id: string; property_id: string; tenant_name: string | null; start_date: string; end_date: string; deposit_received_paise: number; deposit_deducted_paise: number; deposit_disputed_paise: number; deposit_to_return_paise: number; advance_due_back_paise: number; deposit_returned_on: string | null; agreement_document_id: string | null }
 export interface Renewal { id: string; property_id: string; tenancy_id: string; starts_on: string; new_end_date: string; new_rent_paise: number; status: string; owner_note: string | null }
-export interface Payment { id: string; reference: string; amount_paise: number; received_at: string }
+export interface Payment { id: string; system: boolean; reference: string; amount_paise: number; received_at: string }
 export interface RentMonth { id: string; property_id: string; tenancy_id: string; period_key: string; due_date: string; amount_paise: number; status: string; paid_paise: number; paid_at: When | null; payments: Payment[] }
 export interface Repair {
   bill_ids: string[];
-  request_id: string; property_id: string; category: string; description: string; priority: string; status: string; created_at: When; resolution_notes: string | null;
+  request_id: string; property_id: string; category: string; description: string; priority: string; status: string; created_at: When; sla_due_at: When | null; resolution_notes: string | null;
+  tenancy_id: string | null; liability: string | null; bill_id: string | null; bill_paise: number | null; bill_number: string | null; bill_status: string | null;
   work_order_id: string | null; work_status: string | null; work_start: When | null; work_note: string | null; vendor_name: string | null;
   quote_id: string | null; quote_paise: number | null; quote_scope: string | null; quote_status: string | null; owner_note: string | null;
 }
@@ -95,7 +96,7 @@ const QUERIES = {
               WHERE t.property_id = ${IN} AND t.status IN ('signed', 'move_in_pending', 'active', 'notice')`,
   past: `SELECT t.id, t.property_id, per.full_name AS tenant_name, t.start_date::text, t.end_date::text, t.agreement_document_id,
            COALESCE(dep.received_paise, 0)::bigint AS deposit_received_paise, COALESCE(dep.approved_deductions_paise, 0)::bigint AS deposit_deducted_paise,
-           COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise,
+           COALESCE(dep.disputed_paise, 0)::bigint AS deposit_disputed_paise, COALESCE(dep.refunded_paise, 0)::bigint AS deposit_to_return_paise, COALESCE(dep.advance_due_back_paise, 0)::bigint AS advance_due_back_paise,
            (dep.returned_at AT TIME ZONE 'Asia/Kolkata')::date::text AS deposit_returned_on
          FROM tenancies t LEFT JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.party_role = 'primary_tenant' LEFT JOIN persons per ON per.id = tp.person_id
          LEFT JOIN deposit_obligations dep ON dep.tenancy_id = t.id
@@ -112,11 +113,12 @@ const QUERIES = {
   rent: `SELECT ch.id, ch.property_id, ch.tenancy_id, ch.period_key, ch.due_date::text, ch.amount_paise, ch.status,
            COALESCE(SUM(pa.allocated_paise) FILTER (WHERE NOT pa.is_reversed), 0)::bigint AS paid_paise,
            MAX(pay.received_at) FILTER (WHERE NOT pa.is_reversed) AS paid_at,
-           COALESCE(JSON_AGG(JSON_BUILD_OBJECT('id', pay.id, 'reference', pay.provider_txn_ref, 'amount_paise', pa.allocated_paise, 'received_at', pay.received_at) ORDER BY pay.received_at)
+           COALESCE(JSON_AGG(JSON_BUILD_OBJECT('id', pay.id, 'system', pay.provider IN ('repair_credit', 'deposit'), 'reference', CASE pay.provider WHEN 'repair_credit' THEN 'a repair the tenant paid for' WHEN 'deposit' THEN 'taken from the deposit' ELSE pay.provider_txn_ref END, 'amount_paise', pa.allocated_paise, 'received_at', pay.received_at) ORDER BY pay.received_at)
              FILTER (WHERE pay.id IS NOT NULL AND NOT pa.is_reversed), '[]') AS payments
          FROM charges ch LEFT JOIN payment_allocations pa ON pa.charge_id = ch.id LEFT JOIN payments pay ON pay.id = pa.payment_id
          WHERE ch.property_id = ${IN} AND ch.category = 'rent' AND ch.status <> 'waived' GROUP BY ch.id ORDER BY ch.period_key DESC`,
-  repairs: `SELECT sr.id AS request_id, sr.property_id, sr.category, sr.description, sr.priority, sr.status, sr.created_at, sr.resolution_notes,
+  repairs: `SELECT sr.id AS request_id, sr.property_id, sr.category, sr.description, sr.priority, sr.status, sr.created_at, sr.sla_due_at, sr.resolution_notes, sr.tenancy_id, sr.liability,
+              tb.id AS bill_id, tb.amount_paise AS bill_paise, tb.bill_number, tb.status AS bill_status,
               wo.id AS work_order_id, wo.status AS work_status, wo.scheduled_start AS work_start, wo.cancel_reason AS work_note, org.display_name AS vendor_name,
               q.id AS quote_id, q.amount_paise AS quote_paise, q.scope_text AS quote_scope, q.status AS quote_status, q.owner_note,
               ARRAY(SELECT d.id::text FROM documents d WHERE d.owner_entity_type = 'work_order' AND d.owner_entity_id = wo.id AND d.classification = 'invoice' AND d.deleted_at IS NULL ORDER BY d.created_at) AS bill_ids
@@ -126,6 +128,7 @@ const QUERIES = {
               ORDER BY w.created_at DESC LIMIT 1) wo ON TRUE
             LEFT JOIN vendors v ON v.id = wo.vendor_id LEFT JOIN organisations org ON org.id = v.organisation_id
             LEFT JOIN LATERAL (SELECT * FROM quotes WHERE work_order_id = wo.id ORDER BY revision DESC LIMIT 1) q ON TRUE
+            LEFT JOIN LATERAL (SELECT * FROM tenant_bills WHERE request_id = sr.id ORDER BY created_at DESC LIMIT 1) tb ON TRUE
             WHERE sr.property_id = ${IN} ORDER BY sr.created_at DESC`,
   applicants: `SELECT a.id, a.property_id, per.full_name AS applicant_name, per.phone, per.email, a.proposed_rent_paise, a.proposed_move_in::text, a.status,
                  a.owner_summary, a.sent_to_owner_at, a.owner_decision, a.owner_note, a.reservation_expires_at, a.contact_note, a.version, a.asked_deposit_paise,

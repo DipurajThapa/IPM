@@ -61,7 +61,7 @@ export async function GET(req: Request) {
            FROM work_orders wo
            JOIN properties p ON p.id = wo.property_id
            JOIN complexes c ON c.id = p.complex_id
-           JOIN role_grants rg ON rg.account_id = $1 AND rg.revoked_at IS NULL
+           JOIN role_grants rg ON rg.account_id = $1 AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())
            WHERE (rg.scope_type = 'work_order' AND rg.scope_id = wo.id)
               OR (rg.scope_type = 'organisation' AND EXISTS (
                   SELECT 1 FROM vendors v WHERE v.id = wo.vendor_id AND v.organisation_id = rg.scope_id
@@ -111,7 +111,7 @@ export async function POST(req: Request) {
     }
     const res = await submitCompletionAndQa(db, {
       workOrderId: d.workOrderId,
-      submittedByAccountId: d.submittedByAccountId ?? session.accountId,
+      submittedByAccountId: d.submittedByAccountId ?? null,
       qaReviewerAccountId: session.accountId,
       qaOutcome: d.qaOutcome,
       notes: d.notes,
