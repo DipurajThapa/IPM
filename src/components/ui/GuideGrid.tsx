@@ -1,10 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
-import type { GUIDES } from "@/content/guides";
+import type { Guide } from "@/content/guides";
 
 /** Guide cards, used on the home page and the guides page. */
-export function GuideGrid({ guides }: { guides: typeof GUIDES }) {
+export function GuideGrid({ guides }: { guides: Guide[] }) {
   return (
     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {guides.map((guide) => (

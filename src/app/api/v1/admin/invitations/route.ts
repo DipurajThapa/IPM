@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/session-guard";
+import { requireAdmin, requireManager } from "@/lib/session-guard";
 import { createPersonAndInvitation } from "@/lib/auth";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
@@ -22,6 +22,8 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       throw new ApiError(422, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid invitation input.");
     }
+
+    if (["admin", "vendor_manager", "technician"].includes(parsed.data.role)) await requireManager();
 
     const res = await createPersonAndInvitation(db, {
       ...parsed.data,

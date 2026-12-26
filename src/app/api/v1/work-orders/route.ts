@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin, requireAnyRole, requireSession } from "@/lib/session-guard";
-import { hasScopedAccess } from "@/lib/auth";
+import { hasAnyActiveRole, hasScopedAccess } from "@/lib/auth";
 import {
   answerJob,
   createAndAssignWorkOrder,
@@ -56,7 +56,8 @@ export async function GET(req: Request) {
       : await db.query(
           `SELECT wo.id, wo.request_id, wo.property_id, wo.trade, wo.scope_summary,
                   wo.status, wo.scheduled_start, wo.scheduled_end, c.name AS complex_name,
-                  EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved') AS approved
+                  EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved') AS approved,
+                  (SELECT COUNT(*)::int FROM documents d WHERE d.owner_entity_type = 'work_order' AND d.owner_entity_id = wo.id AND d.classification = 'invoice' AND d.deleted_at IS NULL) AS bills
            FROM work_orders wo
            JOIN properties p ON p.id = wo.property_id
            JOIN complexes c ON c.id = p.complex_id
@@ -69,7 +70,7 @@ export async function GET(req: Request) {
           [session.accountId]
         );
 
-    return NextResponse.json({ workOrders: res.rows, correlationId });
+    return NextResponse.json({ workOrders: res.rows, canAnswer: await hasAnyActiveRole(db, session.accountId, ["vendor_manager"]), correlationId });
   } catch (err) {
     return jsonError(err, correlationId);
   }

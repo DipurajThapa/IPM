@@ -11,25 +11,23 @@ import { JsonLd } from "@/components/ui/JsonLd";
 import { PageHero } from "@/components/ui/PageHero";
 import { Section } from "@/components/ui/Section";
 import { siteUrl } from "@/config/site";
-import { GUIDES } from "@/content/guides";
+import { getDb } from "@/db/client";
+import { publicGuides } from "@/lib/guides";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return GUIDES.map(({ slug }) => ({ slug }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const guide = GUIDES.find((g) => g.slug === slug);
+  const guide = (await publicGuides(await getDb())).find((g) => g.slug === slug);
   return { title: guide?.title, description: guide?.summary, alternates: { canonical: `/blog/${slug}` } };
 }
 
 export default async function GuidePage({ params }: Props) {
   const { slug } = await params;
-  const guide = GUIDES.find((g) => g.slug === slug);
+  const guides = await publicGuides(await getDb());
+  const guide = guides.find((g) => g.slug === slug);
   if (!guide) notFound();
   const date = new Date(guide.publishedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
@@ -46,7 +44,7 @@ export default async function GuidePage({ params }: Props) {
           <ArticleBody sections={guide.sections} />
         </article>
       </Section>
-      <Section dark title="Read next"><GuideGrid guides={GUIDES.filter((g) => g.slug !== slug).slice(0, 3)} /></Section>
+      <Section dark title="Read next"><GuideGrid guides={guides.filter((g) => g.slug !== slug).slice(0, 3)} /></Section>
       <OwnerContact />
     </>
   );

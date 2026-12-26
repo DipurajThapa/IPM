@@ -1,8 +1,8 @@
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
-import { createPersonAndInvitation } from "@/lib/auth";
+import { createPersonAndInvitation, STAFF_ROLES } from "@/lib/auth";
 import { savePerson, type PersonDetails } from "@/lib/people";
-import { addOwnershipRecord, createComplex, createPropertyDraft } from "@/lib/properties";
+import { addOwnershipRecord, createComplex, createPropertyDraft, verifyOwnership } from "@/lib/properties";
 
 export const INVITE_HOURS = 7 * 24;
 
@@ -58,7 +58,7 @@ async function findOrCreateFlat(tx: DbClient, actor: StaffActor, input: OfferInp
 
 async function linkOwner(tx: DbClient, actor: StaffActor, propertyId: string, personId: string): Promise<void> {
   const owners = await tx.query<{ person_id: string }>(
-    `SELECT person_id FROM ownerships WHERE property_id = $1 AND verification_status <> 'rejected'`,
+    `SELECT person_id FROM ownerships WHERE property_id = $1 AND relationship_type = 'owner' AND verification_status <> 'rejected'`,
     [propertyId]
   );
   if (owners.rows.some((o) => o.person_id === personId)) return;
@@ -73,7 +73,7 @@ async function linkOwner(tx: DbClient, actor: StaffActor, propertyId: string, pe
 }
 
 export async function expireOldLinks(tx: DbClient, email: string): Promise<void> {
-  await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE LOWER(email) = LOWER($1) AND used_at IS NULL AND expires_at > NOW()`, [email]);
+  await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE LOWER(email) = LOWER($1) AND used_at IS NULL AND expires_at > NOW() AND role NOT IN ${STAFF_ROLES}`, [email]);
 }
 
 /** An owner who already has a login keeps their password. The new flat is added to it. A new owner gets a private link. */
@@ -164,7 +164,7 @@ export async function createOwnerLink(db: DbClient, actor: StaffActor, propertyI
   const owner = await db.query<{ full_name: string; email: string }>(
     `SELECT per.full_name, COALESCE(a.email, per.email) AS email
      FROM ownerships o JOIN persons per ON per.id = o.person_id LEFT JOIN accounts a ON a.person_id = per.id
-     WHERE o.property_id = $1 AND o.verification_status <> 'rejected'
+     WHERE o.property_id = $1 AND o.relationship_type = 'owner' AND o.verification_status <> 'rejected'
      ORDER BY o.created_at DESC LIMIT 1`,
     [propertyId]
   );
@@ -181,6 +181,39 @@ export async function createOwnerLink(db: DbClient, actor: StaffActor, propertyI
     correlationId: actor.correlationId,
   });
   return { inviteToken: invite.rawToken };
+}
+
+/** Someone the owner has asked to act for them, such as a relative nearby. They see the flat and can answer for the owner. */
+export async function addRep(db: DbClient, actor: StaffActor, input: { propertyId: string; fullName: string; email: string; phone?: string }): Promise<{ inviteToken: string | null }> {
+  return db.transaction(async (tx) => {
+    const owner = await tx.query(`SELECT 1 FROM ownerships WHERE property_id = $1 AND relationship_type = 'owner' AND verification_status = 'verified'`, [input.propertyId]);
+    if (!owner.rows[0]) throw new Error("OWNER_NOT_CHECKED");
+    const known = await tx.query<{ person_id: string }>(`SELECT person_id FROM accounts WHERE LOWER(email) = LOWER($1) AND status = 'active'`, [input.email]);
+    let personId = known.rows[0]?.person_id;
+    let inviteToken: string | null = null;
+    if (!personId) {
+      await expireOldLinks(tx, input.email);
+      const invite = await createPersonAndInvitation(tx, {
+        fullName: input.fullName, email: input.email, phone: input.phone, role: "owner_rep", scopeType: "property", scopeId: input.propertyId,
+        expiresInHours: INVITE_HOURS, createdByAccountId: actor.accountId, correlationId: actor.correlationId,
+      });
+      [personId, inviteToken] = [invite.personId, invite.rawToken];
+    }
+    const had = await tx.query<{ id: string; relationship_type: string; verification_status: string }>(
+      `SELECT id, relationship_type, verification_status FROM ownerships WHERE property_id = $1 AND person_id = $2`,
+      [input.propertyId, personId]
+    );
+    if (had.rows.some((o) => o.relationship_type === "owner" || o.verification_status !== "rejected")) throw new Error("REP_ALREADY_THERE");
+    const ownershipId = had.rows[0]?.id ?? (await addOwnershipRecord(tx, { propertyId: input.propertyId, personId, relationshipType: "authorised_rep", actorAccountId: actor.accountId, correlationId: actor.correlationId })).ownershipId;
+    await verifyOwnership(tx, { ownershipId, decision: "verified", verifierAccountId: actor.accountId, correlationId: actor.correlationId });
+    return { inviteToken };
+  });
+}
+
+export async function removeRep(db: DbClient, actor: StaffActor, input: { ownershipId: string }): Promise<void> {
+  const rep = await db.query(`SELECT 1 FROM ownerships WHERE id = $1 AND relationship_type = 'authorised_rep'`, [input.ownershipId]);
+  if (!rep.rows[0]) throw new Error("LOGIN_NOT_FOUND");
+  await verifyOwnership(db, { ownershipId: input.ownershipId, decision: "rejected", verifierAccountId: actor.accountId, correlationId: actor.correlationId });
 }
 
 /** Lets a tenant sign in to see their rent and report repairs. Works again as a password reset. */

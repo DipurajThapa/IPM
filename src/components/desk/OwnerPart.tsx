@@ -43,6 +43,31 @@ function AgreementSteps({ flat, a }: { flat: FlatFile; a: Agreement }) {
   );
 }
 
+function Reps({ flat }: { flat: FlatFile }) {
+  const { act, giveLink } = useDesk();
+  async function add(d: FormData) {
+    const phone = text(d, "phone") || undefined;
+    const { inviteToken } = await act<{ inviteToken: string | null }>("add_rep", { propertyId: flat.id, fullName: text(d, "fullName"), email: text(d, "email"), phone }, "Added.");
+    if (inviteToken) giveLink({ token: inviteToken, phone, email: text(d, "email"), say: "Open this link to set your password and see the flat you look after with Ibhan:" });
+  }
+  return (
+    <Fold title={`Someone acting for the owner (${flat.reps.length})`}>
+      <p className="mb-3 max-w-[60ch] text-muted">Add a person only when the owner has asked for it. They see the flat and can say yes or no for the owner.</p>
+      <ul className="mb-4 space-y-3">
+        {flat.reps.filter((r) => r.verification_status !== "rejected").map((r) => (
+          <li key={r.ownership_id} className="flex flex-wrap items-center justify-between gap-3">
+            <span><span className="font-semibold">{r.full_name}</span>, {[r.phone, r.email].filter(Boolean).join(", ")}</span>
+            <Act label="Remove" sure={`${r.full_name} can no longer open this flat.`} run={() => act("remove_rep", { ownershipId: r.ownership_id }, "Removed.")} />
+          </li>
+        ))}
+      </ul>
+      <RunForm button="Add this person" look="plain" run={add}>
+        <div className="grid gap-4 sm:grid-cols-3"><Field label="Name" name="fullName" required minLength={2} /><Field label="Email" name="email" type="email" required /><Field label="Phone" name="phone" type="tel" /></div>
+      </RunForm>
+    </Fold>
+  );
+}
+
 function Keys({ flat }: { flat: FlatFile }) {
   const { act } = useDesk();
   return (
@@ -89,7 +114,7 @@ export function OwnerPart({ flat }: { flat: FlatFile }) {
   const { owner, agreement: a } = flat;
   async function newLink() {
     const { inviteToken } = await act<{ inviteToken: string }>("owner_link", { propertyId: flat.id }, "New link made. It is at the top of this page.");
-    giveLink({ token: inviteToken, phone: owner?.phone, say: "Open this link to set your password and see your flat with Ibhan:" });
+    giveLink({ token: inviteToken, phone: owner?.phone, email: owner?.email, say: "Open this link to set your password and see your flat with Ibhan:" });
   }
   return (
     <>
@@ -107,6 +132,7 @@ export function OwnerPart({ flat }: { flat: FlatFile }) {
       {owner ? <div className="mt-5"><Act label={owner.has_login ? "Password reset link" : "New login link"} run={newLink} /></div> : null}
       <div className="mt-6">
         {a?.status === "active" ? null : <Fold title={a ? "Change the offer" : "Prepare an offer"} open={!a}><OfferForm flat={flat} /></Fold>}
+        {owner?.verification_status === "verified" ? <Reps flat={flat} /> : null}
         <Keys flat={flat} />
         <Papers flat={flat} />
         {a?.status === "active" ? (

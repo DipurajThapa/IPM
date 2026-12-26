@@ -19,7 +19,7 @@ function Visit({ v, now }: { v: DeskVisit; now: number }) {
   const close = (outcome: string, done: string) => post(URL, { action: "close", visitId: v.id, outcome }, done);
   async function newLink() {
     const { manageToken } = await post<{ manageToken: string }>(URL, { action: "new_link", visitId: v.id }, "New link made. It is at the top of this page.");
-    giveLink({ path: "/visit", token: manageToken, phone: v.phone, say: "Open this link to move or cancel your visit:" });
+    giveLink({ path: "/visit", token: manageToken, phone: v.phone, email: v.email, say: "Open this link to move or cancel your visit:" });
   }
   return (
     <li className="border-t border-line py-6 first:border-t-0">
@@ -33,6 +33,7 @@ function Visit({ v, now }: { v: DeskVisit; now: number }) {
       <div className="mt-4 flex flex-wrap items-start gap-2">
         {v.phone ? <a href={`tel:${v.phone.replace(/[^\d+]/g, "")}`} className={BUTTON.main}>Call {v.phone}</a> : null}
         {v.phone ? <a href={whatsappTo(v.phone, `Hello ${v.full_name ?? ""}, this is Ibhan about your visit on ${moment(v.start_at)}.`)} target="_blank" rel="noopener noreferrer" className={BUTTON.plain}>WhatsApp</a> : null}
+        {v.email ? <a href={`mailto:${v.email}?subject=${encodeURIComponent("Your visit with Ibhan")}&body=${encodeURIComponent(`Hello ${v.full_name ?? ""}, this is Ibhan about your visit on ${moment(v.start_at)}.`)}`} className={BUTTON.plain}>Email</a> : null}
         {booked && past ? <Act label="They came" run={() => close("attended", "Saved. A follow-up message is ready under Today.")} /> : null}
         {booked && past ? <Act label="They did not come" run={() => close("missed", "Saved. A follow-up message is ready under Today.")} /> : null}
         {booked && !past ? <Act label="Cancel the visit" sure="The hour becomes free and a message is written for the renter." run={() => close("cancelled", "Visit cancelled. Tell the renter from Today.")} /> : null}

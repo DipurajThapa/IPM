@@ -62,7 +62,7 @@ export function OfferForm({ lead, flat }: { lead?: DeskLead; flat?: FlatFile }) 
       feeType: byPercent ? "percentage" : "fixed_paise", feeValue: byPercent ? Number(data.get("fee")) : paise(data, "fee"),
       placementFeePaise: paise(data, "placement"), notes: optional(data, "notes"),
     }, "The offer is ready and on the owner's page. Let them know."));
-    if (result.inviteToken) giveLink({ token: result.inviteToken, phone, say: "Your offer from Ibhan is ready. Open this link to read it and set your password:" });
+    if (result.inviteToken) giveLink({ token: result.inviteToken, phone, email: text(data, "email"), say: "Your offer from Ibhan is ready. Open this link to read it and set your password:" });
     openFlat(result.propertyId);
   }
 

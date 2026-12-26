@@ -1,5 +1,5 @@
 import type { DbClient } from "@/db/client";
-import { hasScopedAccess } from "@/lib/auth";
+import { isManager } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 
 function escapeCsv(val: unknown): string {
@@ -27,7 +27,7 @@ export async function exportAuthorisedCsv(
     correlationId: string;
   }
 ): Promise<{ filename: string; csv: string }> {
-  const isAdmin = await hasScopedAccess(db, input.requestingAccountId, ["admin"]);
+  const isAdmin = await isManager(db, input.requestingAccountId);
 
   if (input.type === "admin_audit") {
     if (!isAdmin) throw new Error("FORBIDDEN");

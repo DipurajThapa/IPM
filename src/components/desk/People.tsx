@@ -8,7 +8,7 @@ import { call, messageOf, optional, text } from "@/components/kit/api";
 import { day, say } from "@/components/kit/words";
 
 function Record({ r, again }: { r: ContactRecord; again: () => Promise<void> }) {
-  const { act } = useDesk();
+  const { act, desk } = useDesk();
   const key = { kind: r.kind, recordId: r.id };
   const correct = async (d: FormData) => {
     await act("correct_contact", { ...key, fullName: text(d, "fullName"), email: optional(d, "email"), phone: optional(d, "phone"), bhk: Number(d.get("bhk")) || undefined, maxRentInr: Number(d.get("maxRent")) || undefined }, "Details saved.");
@@ -41,7 +41,7 @@ function Record({ r, again }: { r: ContactRecord; again: () => Promise<void> }) 
           <Act label={r.offers ? "Stop offers about other flats" : "They asked to hear about flats"} run={async () => { await act("set_offers", { leadId: r.id, wanted: !r.offers }, r.offers ? "No more offers will be written for them." : "They will be on the list when a flat fits."); await again(); }} />
         </div>
       ) : null}
-      <div className="mt-3">
+      <div className="mt-3" hidden={!desk.manager}>
         <Act label="Erase this person" sure="Their name, phone, email and notes are removed from every record, and this cannot be undone. Remove them in Zoho by hand too." run={async () => { await act("erase_contact", key, "Erased."); await again(); }} />
       </div>
     </li>

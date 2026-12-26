@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/session-guard";
+import { requireAdmin, requireManager } from "@/lib/session-guard";
 import { DEFAULT_RULES, listActiveRules, upsertRuleConfig } from "@/lib/rules";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const { db, session } = await requireAdmin();
+    const { db, session } = await requireManager();
     const body = await req.json();
     const parsed = upsertSchema.safeParse(body);
     if (!parsed.success) {

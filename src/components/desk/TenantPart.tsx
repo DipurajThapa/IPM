@@ -63,7 +63,7 @@ function Running({ flat, t }: { flat: FlatFile; t: Tenancy }) {
   const depositLeft = Number(t.security_deposit_paise) - Number(t.deposit_received_paise);
   async function link() {
     const { inviteToken } = await act<{ inviteToken: string }>("tenant_link", { tenancyId: t.id }, "New link made. It is at the top of this page.");
-    giveLink({ token: inviteToken, phone: t.tenant_phone ?? undefined, say: "Open this link to set your password. You can see your rent and report repairs there:" });
+    giveLink({ token: inviteToken, phone: t.tenant_phone ?? undefined, email: t.tenant_email, say: "Open this link to set your password. You can see your rent and report repairs there:" });
   }
   return (
     <>

@@ -3,6 +3,7 @@
 import type { FlatFile, Repair } from "@/lib/flats";
 import { useDesk } from "@/components/desk/context";
 import { OwnerSaid } from "@/components/desk/OwnerSaid";
+import { LINK } from "@/components/kit/look";
 import { Act, Field, Fold, Pick, RunForm, Tag, Words } from "@/components/kit/ui";
 import { optional, paise, text } from "@/components/kit/api";
 import { day, moment, rupees, say, TRADES } from "@/components/kit/words";
@@ -41,6 +42,7 @@ function RepairItem({ r }: { r: Repair }) {
       {r.work_status === "qa_pending" ? <p className="mt-2">The repairer says the work is finished. Check it, then record the bill.</p> : null}
       {r.owner_note ? <p className="mt-2">Owner&apos;s note: {r.owner_note}</p> : null}
       {r.resolution_notes ? <p className="mt-2">{r.resolution_notes}</p> : null}
+      {r.bill_ids.length ? <p className="mt-2 flex flex-wrap gap-4">{r.bill_ids.map((id, i) => <a key={id} href={`/api/v1/documents/${id}`} target="_blank" rel="noopener noreferrer" className={LINK}>Repairer&apos;s bill{r.bill_ids.length > 1 ? ` ${i + 1}` : ""}</a>)}</p> : null}
       {over ? null : (
         <div className="mt-4">
           {r.quote_status === "submitted" ? <OwnerSaid target="quote" id={r.quote_id!} /> : null}

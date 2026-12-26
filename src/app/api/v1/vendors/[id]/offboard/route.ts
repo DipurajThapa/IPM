@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/session-guard";
+import { requireManager } from "@/lib/session-guard";
 import { offboardVendor } from "@/lib/service-ops";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 
@@ -16,7 +16,7 @@ export async function POST(
   const correlationId = getCorrelationId(req);
   try {
     const { id } = await context.params;
-    const { db, session } = await requireAdmin();
+    const { db, session } = await requireManager();
     const body = await req.json();
     const parsed = schema.safeParse(body);
     if (!parsed.success) {

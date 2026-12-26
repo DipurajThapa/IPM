@@ -37,6 +37,7 @@ function CallBack({ f }: { f: FollowUp }) {
       <div className="flex flex-wrap gap-2">
         {f.phone ? <a href={`tel:${f.phone.replace(/[^\d+]/g, "")}`} className={BUTTON.main}>Call</a> : null}
         {f.phone ? <a href={whatsappTo(f.phone, `Hello ${f.full_name}, this is Ibhan Property Management.`)} target="_blank" rel="noopener noreferrer" className={BUTTON.plain}>WhatsApp</a> : null}
+        {f.email ? <a href={`mailto:${f.email}?subject=${encodeURIComponent("Ibhan Property Management")}&body=${encodeURIComponent(`Hello ${f.full_name}, this is Ibhan Property Management.`)}`} className={BUTTON.plain}>Email</a> : null}
         {OUTCOMES.map(([outcome, label]) => <Act key={outcome} label={label} run={() => act("close_follow_up", { followUpId: f.id, outcome }, outcome === "no_answer" ? "It comes back in two days." : "Done.")} />)}
       </div>
     </li>
