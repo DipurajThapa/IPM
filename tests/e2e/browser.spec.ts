@@ -49,7 +49,7 @@ test.describe("website and signed-in pages in a browser", () => {
     }
     await expect(page.getByRole("heading", { name: "Own a flat in Joka? Let’s talk" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Find flats" })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("link", { name: "Looking for a Property Manager?" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Property Manager" }).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Flats for rent in Joka, ready to visit" })).toBeVisible();
     await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_wordmark_dark\.svg/);
 
@@ -66,9 +66,9 @@ test.describe("website and signed-in pages in a browser", () => {
     for (const size of [{ width: 375, height: 812 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await page.goto("/about");
-      const cta = page.getByRole("main").getByRole("link", { name: "Looking for a Property Manager?" });
+      const cta = page.getByRole("main").getByRole("link", { name: "Property Manager" }).first();
       await cta.click();
-      const popup = page.getByRole("dialog", { name: "Looking for a Property Manager?" });
+      const popup = page.getByRole("dialog", { name: "Property Manager" });
       await expect(popup.getByLabel("Your name")).toBeVisible();
       await popup.getByLabel("Your name").fill("Kept Name");
       await page.keyboard.press("Escape");

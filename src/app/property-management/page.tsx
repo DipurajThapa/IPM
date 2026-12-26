@@ -77,10 +77,10 @@ export default function PropertyManagementPage() {
         <a href={whatsappLink(OWNER_MESSAGE)} className={BTN_LINE}><MessageCircle aria-hidden="true" />Chat on WhatsApp</a>
       </PageHero>
 
-      <OwnerStory tint />
+      <OwnerStory />
 
       {SERVICES.map((service, i) => (
-        <Section key={service.id} id={service.id} tint={i % 2 === 1} title={service.title} lead={service.intro}>
+        <Section key={service.id} id={service.id} dark={i % 2 === 1} title={service.title} lead={service.intro}>
           <Image src={service.image} alt={service.alt} width={1600} height={600} sizes="(max-width: 1180px) 100vw, 1130px" className="arch-wide reveal mb-6 aspect-[2/1] w-full object-cover lg:aspect-[3/1]" />
           <div className="grid gap-6 md:grid-cols-3">
             {service.groups.map(([title, items], n) => (
@@ -92,7 +92,7 @@ export default function PropertyManagementPage() {
         </Section>
       ))}
 
-      <Section title="Clear fees, agreed in writing">
+      <Section dark title="Clear fees, agreed in writing">
         <div className="grid gap-6 lg:grid-cols-2">
           {FEES.map(({ title, note, icon, items }) => (
             <InfoCard key={title} icon={icon} title={title} text={note}>
@@ -102,8 +102,8 @@ export default function PropertyManagementPage() {
         </div>
       </Section>
 
-      <Section tint title="What you receive each month" lead="A plain report you can read in a minute."><SampleReport /></Section>
-      <Section title="Questions owners ask"><FaqList items={OWNER_FAQS} /></Section>
+      <Section title="What you receive each month" lead="A plain report you can read in a minute."><SampleReport /></Section>
+      <Section dark title="Questions owners ask"><FaqList items={OWNER_FAQS} /></Section>
 
       <OwnerContact />
     </>

@@ -1,3 +1,4 @@
+import { RenterStory } from "@/components/home/HomeSections";
 import { Crumbs } from "@/components/ui/Crumbs";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -97,7 +98,7 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
               </div>
             ) : (
               <div className="rounded-2xl bg-white p-6 shadow-card">
-                <h2 className="text-xl font-semibold">{filtered ? "No flat matches that search" : "No flat is free this week"}</h2>
+                <h2 className="text-xl font-bold">{filtered ? "No flat matches that search" : "No flat is free this week"}</h2>
                 <p className="mt-2 text-muted">
                   Ask to be told when one comes in. You can also{" "}
                   <a href={whatsappLink(RENTER_MESSAGE)} className="font-semibold text-pine underline underline-offset-4">send a WhatsApp</a>{" "}
@@ -113,10 +114,12 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
+      <RenterStory />
+
       <section id="tell-us" className="scroll-mt-20 border-t border-line bg-white">
         <div className="mx-auto grid max-w-[1180px] gap-10 px-4 py-16 sm:px-6 lg:gap-16 lg:py-24">
           <div>
-            <h2 className="text-2xl font-semibold leading-[1.2]">Renting with us</h2>
+            <h2 className="text-2xl font-bold leading-[1.2]">Renting with us</h2>
             <div className="mt-8"><FaqList items={RENTER_FAQS} /></div>
           </div>
           <EnquiryForm

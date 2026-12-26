@@ -76,7 +76,7 @@ export function ListingForms(props: Props) {
   return (
     <div>
       <section id="book-visit" className="scroll-mt-28 p-6 sm:p-8">
-        <h2 className="mb-5 text-xl font-semibold">Book a visit</h2>
+        <h2 className="mb-5 text-xl font-bold">Book a visit</h2>
         <BookVisit {...props} booked={setWho} />
       </section>
       <details className="border-t border-line">

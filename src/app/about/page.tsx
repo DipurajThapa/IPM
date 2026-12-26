@@ -28,7 +28,7 @@ export default function AboutPage() {
         <OwnerCta />
         <Link href="/rentals" className={BTN_LINE}><Building2 aria-hidden="true" />See flats for rent</Link>
       </PageHero>
-      <Section title="Four promises we work by">
+      <Section dark title="Four promises we work by">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{RULES.map((card) => <InfoCard key={card.title} {...card} />)}</div>
       </Section>
       <OwnerContact />

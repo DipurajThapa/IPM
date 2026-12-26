@@ -60,7 +60,7 @@ export function ListingCard({ listing, row = false }: { listing: PublicListing; 
         {listing.photo_ids.length > 1 ? <span className="absolute bottom-2.5 right-2.5 rounded-lg bg-ink/75 px-2.5 py-0.5 text-xs text-white">{listing.photo_ids.length} photos</span> : null}
       </div>
       <div className="flex grow flex-col justify-center gap-3 p-5">
-        <h3 className="text-base font-medium">
+        <h3 className="text-base font-bold">
           <Link href={href} className="after:absolute after:inset-0 group-hover:underline">{name}</Link>
         </h3>
         <ul className="flex flex-wrap gap-x-4 gap-y-1 border-b border-line pb-3 text-sm text-muted">

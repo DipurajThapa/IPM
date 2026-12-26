@@ -11,7 +11,7 @@ export function GuideGrid({ guides }: { guides: typeof GUIDES }) {
         <article key={guide.slug} className="card card-hover reveal group relative overflow-hidden">
           <Image src={guide.coverImage} alt={guide.coverAlt} width={800} height={500} sizes="(max-width: 639px) 100vw, 380px" className="aspect-[16/10] w-full object-cover" />
           <div className="p-6 text-center">
-            <h3 className="text-lg font-medium leading-snug">
+            <h3 className="text-lg font-bold leading-snug">
               <Link href={`/blog/${guide.slug}`} className="after:absolute after:inset-0 group-hover:underline">{guide.title}</Link>
             </h3>
             <p className="mt-2 line-clamp-3 text-sm text-muted">{guide.summary}</p>

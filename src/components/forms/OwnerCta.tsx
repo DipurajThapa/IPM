@@ -7,7 +7,7 @@ import { PhoneCall, X } from "lucide-react";
 import { OwnerRequestForm } from "@/components/forms/OwnerRequestForm";
 import { BTN } from "@/components/kit/site";
 
-export const OWNER_CTA = "Looking for a Property Manager?";
+export const OWNER_CTA = "Property Manager";
 const OPEN = "ipm:owner-form";
 
 /** The one owner button. It opens the pop-up; without script it goes to the form on the home page. */

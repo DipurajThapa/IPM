@@ -32,7 +32,7 @@ export default function HomePage() {
       <OwnerStory />
       <Services />
       <HowItWorks />
-      <Section tint title="One clear report, every month" lead="Rent, visits, repairs and your next decision on one page. If something is urgent, we ring you first.">
+      <Section title="One clear report, every month" lead="Rent, visits, repairs and your next decision on one page. If something is urgent, we ring you first.">
         <SampleReport />
       </Section>
       <GuideCards />

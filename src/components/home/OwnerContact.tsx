@@ -11,7 +11,7 @@ export function OwnerContact() {
       <div className="absolute inset-0 bg-ink/70" />
       <div className={`${WRAP} relative grid gap-10 py-16 lg:grid-cols-2 lg:gap-16 lg:py-24`}>
         <div>
-          <h2 className="text-3xl font-medium leading-tight lg:text-5xl">Own a flat in Joka? Let’s talk</h2>
+          <h2 className="text-3xl font-bold leading-tight lg:text-5xl">Own a flat in Joka? Let’s talk</h2>
           <p className="mt-5 max-w-[46ch] text-lg text-white/90">
             Leave your name and a phone number or email. The other answers are optional. We see the flat,
             write down the fee and the work, and you decide.

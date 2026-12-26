@@ -29,7 +29,7 @@ function Photos({ ids, name }: { ids: string[]; name: string }) {
 
 const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="card mt-6 p-6 sm:p-7">
-    <h2 className="text-lg font-medium">{title}</h2>
+    <h2 className="text-lg font-bold">{title}</h2>
     {children}
   </section>
 );

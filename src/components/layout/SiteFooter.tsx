@@ -41,7 +41,7 @@ export function SiteFooter() {
         </div>
         {PAGE_GROUPS.map((group) => (
           <div key={group.title}>
-            <h2 className="text-base font-semibold tracking-normal text-ink">{group.title}</h2>
+            <h2 className="text-base font-bold tracking-normal text-ink">{group.title}</h2>
             <ul className="mt-2 text-sm [&_a]:inline-block [&_a]:py-1.5">
               {group.links.map(([href, label]) => (
                 <li key={label}>
