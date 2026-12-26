@@ -18,8 +18,8 @@ function PriceForm({ r }: { r: Repair }) {
   return (
     <RunForm button="Send the price to the owner" run={run}>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Pick label="Repairer" name="vendorId" options={[...trade.map((v) => [v.id, v.name] as const), ["", "Someone new"]]} />
-        <Field label="Name, if new" name="newVendor" maxLength={120} />
+        <Pick label="Repairer" name="vendorId" options={[...trade.map((v) => [v.id, v.name] as const), ...(desk.manager ? [["", "Someone new"] as const] : [])]} />
+        {desk.manager ? <Field label="Name, if new" name="newVendor" maxLength={120} /> : null}
         <Field label="Price, ₹" name="amount" type="number" min={1} step="any" required />
       </div>
       <Words label="What they will do" name="scope" required minLength={3} maxLength={1000} />

@@ -1,5 +1,6 @@
 import { loadOwnerFlats } from "@/lib/flats";
-import { addOwnershipRecord, createComplex, createPropertyDraft } from "@/lib/properties";
+import { addOwnershipRecord, createComplex, createPropertyDraft, verifyOwnership } from "@/lib/properties";
+import { addRep } from "@/lib/owner-onboarding";
 import { registerAndApproveVendor } from "@/lib/service-ops";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createDbClient, runMigrations, type DbClient } from "@/db/client";
@@ -91,6 +92,20 @@ describe("manager and daily work levels, representatives and guides", () => {
     await addOwnershipRecord(db, { propertyId, personId: rep.personId, relationshipType: "authorised_rep", ...by });
     const [flat] = await loadOwnerFlats(db, rep);
     expect(flat.owner?.person_id).toBe(rep.personId);
+  });
+
+  it("ends a representative with the owner they acted for", async () => {
+    const me = { accountId: (await accept((await inviteFirstAdmin(db, { fullName: "First Staff", email: "first@example.com" })).rawToken)).accountId, correlationId: "c" };
+    const by = { actorAccountId: me.accountId, correlationId: "c" };
+    const { complexId } = await createComplex(db, { name: "Rep House", locality: "Joka", addressLine: "Joka", ...by });
+    const { propertyId } = await createPropertyDraft(db, { complexId, privateUnitRef: "R-2", bhk: 2, furnishing: "unfurnished", ...by });
+    const owner = await createPersonAndInvitation(db, { fullName: "Old Owner", email: "old@example.com", role: "owner", scopeType: "property", scopeId: propertyId, correlationId: "c" });
+    const { ownershipId } = await addOwnershipRecord(db, { propertyId, personId: owner.personId, relationshipType: "owner", ...by });
+    await verifyOwnership(db, { ownershipId, decision: "verified", verifierAccountId: me.accountId, correlationId: "c" });
+    const rep = await accept((await addRep(db, me, { propertyId, fullName: "Cousin", email: "cousin@example.com" })).inviteToken!);
+    expect(await loadOwnerFlats(db, rep)).toHaveLength(1);
+    await verifyOwnership(db, { ownershipId, decision: "rejected", verifierAccountId: me.accountId, correlationId: "c" });
+    expect(await loadOwnerFlats(db, rep)).toHaveLength(0);
   });
 
   it("shows a new guide only when published, and can hide a built-in one", async () => {

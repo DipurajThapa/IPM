@@ -192,6 +192,17 @@ async function closeAccess(tx: DbClient, o: { property_id: string; person_id: st
   );
 }
 
+/** Someone acting for an owner stops doing so when that owner's link to the flat ends. */
+async function endReps(tx: DbClient, propertyId: string): Promise<void> {
+  const reps = await tx.query<{ property_id: string; person_id: string }>(
+    `UPDATE ownerships SET verification_status = 'rejected', version = version + 1, updated_at = NOW()
+     WHERE property_id = $1 AND relationship_type = 'authorised_rep' AND verification_status <> 'rejected'
+     RETURNING property_id, person_id`,
+    [propertyId]
+  );
+  for (const rep of reps.rows) await closeAccess(tx, rep);
+}
+
 export async function verifyOwnership(
   db: DbClient,
   input: {
@@ -202,7 +213,7 @@ export async function verifyOwnership(
   }
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const res = await tx.query<{ id: string; property_id: string; person_id: string }>(
+    const res = await tx.query<{ id: string; property_id: string; person_id: string; relationship_type: string }>(
       `UPDATE ownerships
        SET verification_status = $2,
            verified_by = $3,
@@ -210,12 +221,14 @@ export async function verifyOwnership(
            version = version + 1,
            updated_at = NOW()
        WHERE id = $1
-       RETURNING id, property_id, person_id`,
+       RETURNING id, property_id, person_id, relationship_type`,
       [input.ownershipId, input.decision, input.verifierAccountId]
     );
     if (!res.rows[0]) throw new Error("OWNERSHIP_NOT_FOUND");
-    if (input.decision === "rejected") await closeAccess(tx, res.rows[0]);
-    else await openAccess(tx, res.rows[0].id);
+    if (input.decision === "rejected") {
+      await closeAccess(tx, res.rows[0]);
+      if (res.rows[0].relationship_type === "owner") await endReps(tx, res.rows[0].property_id);
+    } else await openAccess(tx, res.rows[0].id);
 
     await recordAudit(tx, {
       actorAccountId: input.verifierAccountId,
@@ -420,6 +433,7 @@ export async function offboardOwnerManagement(
        RETURNING rg.id`,
       [input.ownerPersonId, input.propertyId]
     );
+    await endReps(tx, input.propertyId);
 
     await recordAudit(tx, {
       actorAccountId: input.actorAccountId,
