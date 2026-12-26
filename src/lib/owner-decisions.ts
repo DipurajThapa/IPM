@@ -2,6 +2,7 @@ import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { applyRenewal } from "@/lib/rent";
 import { confirmEarlierTenant } from "@/lib/tenancy-finance";
+import { settleTenantBills } from "@/lib/tenant-bills";
 
 export interface OwnerActor {
   accountId: string;
@@ -78,9 +79,20 @@ const TARGETS = {
     save: `UPDATE tenancies SET status = CASE WHEN $2 = 'approved' THEN 'active' ELSE 'voided' END, owner_note = $3, version = version + 1, updated_at = NOW()
            WHERE id = $1 AND $4::uuid IS NOT NULL AND status = 'move_in_pending' RETURNING id`,
   },
+  tenant_bill: {
+    find: `SELECT property_id, NULL::int AS version FROM tenant_bills WHERE id = $1 FOR UPDATE`,
+    save: `UPDATE tenant_bills SET status = $2, owner_note = $3, decided_by = $4, decided_at = NOW() WHERE id = $1 AND status = 'waiting' RETURNING id`,
+  },
+  // Rent for days the tenant did not use. The id is the tenancy's.
+  unused_rent: {
+    find: `SELECT property_id, NULL::int AS version FROM tenancies WHERE id = $1 FOR UPDATE`,
+    save: `UPDATE deposit_obligations SET unused_rent_status = $2, unused_rent_note = $3, unused_rent_decided_by = $4 WHERE tenancy_id = $1 AND unused_rent_status = 'waiting' RETURNING id`,
+  },
 } as const;
 
 export type DecisionTarget = keyof typeof TARGETS;
+/** The one list the owner and staff screens accept, so a new question cannot be left out of either. */
+export const DECISION_TARGETS = Object.keys(TARGETS) as [DecisionTarget, ...DecisionTarget[]];
 
 interface DecisionInput {
   target: DecisionTarget;
@@ -107,11 +119,39 @@ async function decide(db: DbClient, actor: OwnerActor, input: DecisionInput): Pr
     if (!found.rows[0]) throw new Error("FORBIDDEN");
     const { property_id: propertyId, version } = found.rows[0];
     if (actor.role !== "admin" && !(await isVerifiedOwner(tx, actor, propertyId))) throw new Error("FORBIDDEN");
+    // A question left from an earlier owner's time is not the new owner's to answer.
+    if (actor.role !== "admin" && (input.target === "tenant_bill" || input.target === "unused_rent")) {
+      const earlier = await tx.query(
+        `SELECT 1 FROM tenancies t JOIN management_agreements a ON a.property_id = t.property_id AND a.status = 'terminated' AND a.owner_person_id <> $2
+         WHERE t.id = COALESCE((SELECT tenancy_id FROM tenant_bills WHERE id = $1), $1) AND t.created_at < a.effective_until`,
+        [input.id, actor.personId]
+      );
+      if (earlier.rows[0]) throw new Error("FORBIDDEN");
+    }
     if (version !== null && version !== input.version && (actor.role !== "admin" || input.version !== undefined)) throw new Error("VERSION_CONFLICT");
     const saved = await tx.query(TARGETS[input.target].save, [input.id, input.decision, input.note?.trim() || null, actor.accountId]);
     if (!saved.rows[0]) throw new Error("ALREADY_ANSWERED");
     if (input.target === "renewal" && input.decision === "approved") await applyRenewal(tx, input.id, { actorAccountId: actor.accountId, correlationId: actor.correlationId });
     if (input.target === "tenant") await confirmEarlierTenant(tx, { tenancyId: input.id, decision: input.decision, correlationId: actor.correlationId });
+    if (input.target === "tenant_bill" && input.decision === "approved") {
+      // The repair is the owner's cost from the day they agree to it.
+      const bill = await tx.query<{ tenancy_id: string }>(
+        `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
+         SELECT 'tenant_bill', id, property_id, tenancy_id, 'vendor_payable', 'debit', amount_paise, $2 FROM tenant_bills WHERE id = $1
+         RETURNING tenancy_id`,
+        [input.id, actor.accountId]
+      );
+      await settleTenantBills(tx, { tenancyId: bill.rows[0].tenancy_id, actorAccountId: actor.accountId, correlationId: actor.correlationId });
+    }
+    if (input.target === "unused_rent" && input.decision === "approved") {
+      await tx.query(`UPDATE deposit_obligations SET refunded_paise = refunded_paise + unused_rent_paise, advance_due_back_paise = advance_due_back_paise + unused_rent_paise WHERE tenancy_id = $1`, [input.id]);
+      // The owner's report must not keep rent that is being given back.
+      await tx.query(
+        `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
+         SELECT 'rent_returned', tenancy_id, $2, tenancy_id, 'rent_collected', 'debit', unused_rent_paise, $3 FROM deposit_obligations WHERE tenancy_id = $1`,
+        [input.id, propertyId, actor.accountId]
+      );
+    }
     await audit(tx, actor, propertyId, input.target, input.id, `${input.target}.owner_${input.decision}`, { note: input.note ?? null });
   });
 }

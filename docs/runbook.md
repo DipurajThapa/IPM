@@ -12,6 +12,7 @@ Copy `.env.staging.example` or `.env.production.example`. Never commit the fille
 | `IPM_VAULT_DIR` or the five `S3_*` values | Production | Private storage for photos and papers. |
 | `CLIENT_ADDRESS_HEADER` | Depends on host | Visitor address for rate limits. |
 | `ANTHROPIC_API_KEY` | No | Turns on the full assistant. |
+| `RESEND_API_KEY`, `MAIL_FROM` | No | Emails the automatic messages. Without both, staff send every message. Run the worker every few minutes. |
 | `ZOHO_*` | No | Copies enquiries to Zoho CRM. Without it every enquiry is still saved. |
 
 A container build is in `Dockerfile`. With local storage, keep `/var/lib/ipm/vault` on a permanent disk.

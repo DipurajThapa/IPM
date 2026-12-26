@@ -21,7 +21,13 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const guide = (await publicGuides(await getDb())).find((g) => g.slug === slug);
-  return { title: guide?.title, description: guide?.summary, alternates: { canonical: `/blog/${slug}` } };
+  if (!guide) return {};
+  const card = { title: guide.title, description: guide.summary, images: [guide.articleImage] };
+  return {
+    title: guide.title, description: guide.summary, alternates: { canonical: `/blog/${slug}` },
+    openGraph: { ...card, type: "article", url: `/blog/${slug}`, publishedTime: guide.publishedAt, modifiedTime: guide.updatedAt },
+    twitter: { ...card, card: "summary_large_image" },
+  };
 }
 
 export default async function GuidePage({ params }: Props) {
@@ -29,11 +35,11 @@ export default async function GuidePage({ params }: Props) {
   const guides = await publicGuides(await getDb());
   const guide = guides.find((g) => g.slug === slug);
   if (!guide) notFound();
-  const date = new Date(guide.publishedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  const date = new Date(guide.publishedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
   return (
     <>
-      <JsonLd data={{ "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.summary, datePublished: guide.publishedAt, image: `${siteUrl()}${guide.articleImage}`, author: { "@id": `${siteUrl()}/#business` }, publisher: { "@id": `${siteUrl()}/#business` } }} />
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.summary, datePublished: guide.publishedAt, dateModified: guide.updatedAt ?? guide.publishedAt, image: `${siteUrl()}${guide.articleImage}`, author: { "@id": `${siteUrl()}/#business` }, publisher: { "@id": `${siteUrl()}/#business` } }} />
       <PageHero path="/blog" leaf={[`/blog/${slug}`, guide.title]} title={guide.title} intro={guide.summary} image={guide.articleImage} alt={guide.articleAlt}>
         <OwnerCta />
         <Link href="/blog" className={BTN_LINE}><BookOpen aria-hidden="true" />All guides</Link>

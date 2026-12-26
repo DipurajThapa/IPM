@@ -35,7 +35,7 @@ export async function GET(req: Request) {
       db.query<{ due_paise: string }>(
         `SELECT COALESCE(SUM(ch.amount_paise - COALESCE(
                   (SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)), 0)::text AS due_paise
-         FROM charges ch WHERE ch.status IN ('due', 'partial', 'overdue')`
+         FROM charges ch WHERE ch.status IN ('due', 'partial', 'overdue') AND ch.due_date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date`
       ),
     ]);
 

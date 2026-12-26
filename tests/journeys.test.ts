@@ -198,6 +198,13 @@ describe("owner, renter and repairer journeys", () => {
     }));
   });
 
+  // The days of this month paid for but not lived in. The owner says whether they go back.
+  const unusedRent = () => {
+    const [y, m] = day(0).split("-").map(Number);
+    return firstRent() - Math.round(2_500_000 / new Date(Date.UTC(y, m, 0)).getUTCDate() / 100) * 100;
+  };
+  const backToTenant = () => 4_700_000 + unusedRent();
+
   it("counts part-paid rent, and refunds the deposit that was really received", async () => {
     const month = day(0).slice(0, 7);
     const first = firstRent();
@@ -256,7 +263,9 @@ describe("owner, renter and repairer journeys", () => {
     await desk("fee_paid", { statementId: report.id, reference: "UTR-9" });
     expect((await loadOwnerFlats(db, owner))[0].reports[0].status).toBe("settled");
     await expect(desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 5_000_001 })).rejects.toThrow("DEDUCTION_ABOVE_DEPOSIT");
-    expect(await desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 300_000 })).toEqual({ refundBalancePaise: 4_700_000 });
+    expect(await desk("move_tenant_out", { tenancyId, condition: "good", notes: "Left clean.", keysReturned: true, approvedDeductionsPaise: 300_000, leftOn: day(0) })).toEqual({ refundBalancePaise: 4_700_000, unusedRentPaise: unusedRent() });
+    // Nothing to ask about on the last day of a month.
+    if (unusedRent()) await decideAsOwner(db, owner, { target: "unused_rent", id: tenancyId, decision: "approved" });
     expect((await flat()).tenancy).toBeNull();
     const grants = await db.query(`SELECT 1 FROM role_grants WHERE role = 'tenant' AND scope_id = $1 AND revoked_at IS NULL`, [tenancyId]);
     expect(grants.rows).toEqual([]);
@@ -268,7 +277,7 @@ describe("owner, renter and repairer journeys", () => {
   it("lets the flat again, with a new yes from the owner at every step", async () => {
     const left = (await loadOwnerFlats(db, owner))[0].past[0];
     // Postgres sends large numbers back as text.
-    expect([left.tenant_name, Number(left.deposit_deducted_paise), Number(left.deposit_to_return_paise)]).toEqual(["Keen Person", 300_000, 4_700_000]);
+    expect([left.tenant_name, Number(left.deposit_deducted_paise), Number(left.deposit_to_return_paise)]).toEqual(["Keen Person", 300_000, backToTenant()]);
     // Their login still opens the home page, where the deposit settlement is.
     const party = (await db.query<{ person_id: string }>(`SELECT person_id FROM tenancy_parties WHERE tenancy_id = $1`, [tenancyId])).rows[0];
     expect(await pageRoles(db, crypto.randomUUID(), party.person_id)).toEqual(["tenant"]);

@@ -34,6 +34,16 @@
 - Rent and deposit go straight to the owner by bank transfer. Ibhan only records them.
 - Removed listing photos are kept, not erased.
 - A listing never shows the flat or unit number.
+- No repair date, finished work or bill before the owner says yes. One live bill per job.
+- A repair the owner refuses, or that is no longer needed, is cancelled by staff.
+- A replacement repairer's price needs a new yes.
+- Money may be recorded up to 90 days before a tenancy starts.
+- Staff choose who pays for a repair: the owner, the tenant or Ibhan. Costs are not split. A tenant pays only with a written reason from the agreement or what was agreed.
+- When a tenant has paid an owner's repair, the owner approves the bill and it comes off the rent owed, then the coming months.
+- At move-out, unpaid rent comes off the deposit and counts as paid. Whole months paid ahead go back with the deposit. Unused days of the month they left go back only if the owner says yes.
+- A manager is told of a repair more than a day past its deadline. The tenant can reopen a closed repair for 7 days.
+- A tenant gets one late-rent reminder covering everything owed, 1, 7 and 15 days after the latest month fell late.
+- Photos, PDFs and receipts can be added to a repair, a tenancy and a monthly report by the people on that record. Whoever added a file, or staff, can remove it. A repairer sees the flat number only while an approved job is open. A new owner cannot open files from an earlier owner's time.
 
 ## Enquiries and consent
 
@@ -48,7 +58,8 @@
 
 ## Messages
 
-The site writes visit messages, offers of matching flats, and notes telling an owner, tenant or repairer that it is their turn. Staff send them by hand, because no sending service is connected.
+The site writes visit messages, offers of matching flats, notes telling an owner, tenant or repairer that it is their turn, and short news for owners and tenants. The full list is in `test-matrix.md`. 
+Automatic: visit messages, news, "your turn" notes and the first rent reminder. Manual: the second and third rent reminders, notice to leave and offers of flats. Automatic ones are emailed once an email account is connected; until then, and for anyone with only a phone number, staff send them by hand. Anything older than three days waits for staff.
 
 ## Assistant
 

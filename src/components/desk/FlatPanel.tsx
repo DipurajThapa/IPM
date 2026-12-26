@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { useDesk } from "@/components/desk/context";
 import { flatTodos, type FlatPart } from "@/lib/desk-todos";
 import type { FlatFile } from "@/lib/flats";
 import { ApplicantsPart } from "@/components/desk/ApplicantsPart";
@@ -31,6 +33,8 @@ const jump = (part: FlatPart) => {
 };
 
 export function FlatPanel({ flat, back }: { flat: FlatFile; back: () => void }) {
+  const { part } = useDesk();
+  useEffect(() => { if (part) jump(part); }, [part]);
   const todos = flatTodos(flat);
   return (
     <div className="mt-4">

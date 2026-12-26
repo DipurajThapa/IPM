@@ -89,6 +89,11 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
     await tx.query(`UPDATE communications SET idempotency_key = 'erased:' || id WHERE lead_id = ANY($1::uuid[]) OR person_id = ANY($2::uuid[])`, [leads, persons]);
     await tx.query(`UPDATE applications SET contact_note = NULL, owner_summary = NULL WHERE applicant_person_id = ANY($1::uuid[])`, [persons]);
     await tx.query(`UPDATE documents SET deleted_at = NOW(), original_filename = 'erase-pending' WHERE owner_entity_type = 'application' AND owner_entity_id IN (SELECT id FROM applications WHERE applicant_person_id = ANY($1::uuid[]))`, [persons]);
+    // Photos and receipts on their tenancy and repairs, and anything they added elsewhere, go too.
+    const theirTenancies = `SELECT tenancy_id FROM tenancy_parties WHERE person_id = ANY($1::uuid[]) AND party_role = 'primary_tenant'`;
+    await tx.query(`UPDATE documents SET deleted_at = COALESCE(deleted_at, NOW()), original_filename = 'erase-pending' WHERE owner_entity_type IN ('tenancy', 'request', 'statement')
+      AND (uploaded_by IN (SELECT id FROM accounts WHERE person_id = ANY($1::uuid[])) OR owner_entity_id IN (${theirTenancies})
+        OR owner_entity_id IN (SELECT id FROM service_requests WHERE tenancy_id IN (${theirTenancies})))`, [persons]);
     await tx.query(`UPDATE consent_records SET contact_key = 'erased', action = 'withdrawn', stop_token = NULL WHERE lead_id = ANY($1::uuid[])`, [leads]);
     // Each kind of call task points at its own record: the enquiry, a visit, an application or a tenancy.
     // Ones pointing elsewhere are matched by contact and name, the same way the records above are.
@@ -111,7 +116,7 @@ export async function eraseContact(db: DbClient, actor: StaffActor, input: { kin
 export async function purgeErasedFiles(db: DbClient, vault?: StorageAdapter): Promise<void> {
   const due = (await db.query<{ id: string; storage_key: string }>(
     // Whoever uploads picks the file name, so the name alone is never enough: only erasing hides an application paper.
-    `SELECT id, storage_key FROM documents WHERE original_filename = 'erase-pending' AND owner_entity_type = 'application' AND deleted_at IS NOT NULL LIMIT 50`)).rows;
+    `SELECT id, storage_key FROM documents WHERE original_filename = 'erase-pending' AND owner_entity_type IN ('application', 'tenancy', 'request', 'statement') AND deleted_at IS NOT NULL LIMIT 50`)).rows;
   if (due.length === 0) return;
   const store = vault ?? createVaultAdapterFromEnv();
   for (const doc of due) {

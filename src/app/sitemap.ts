@@ -14,7 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const guides = await publicGuides(db);
   return [
     ...PUBLIC_PATHS.map((path) => ({ url: `${siteUrl()}${path}` })),
-    ...guides.map((g) => ({ url: `${siteUrl()}/blog/${g.slug}`, lastModified: g.publishedAt })),
+    ...guides.map((g) => ({ url: `${siteUrl()}/blog/${g.slug}`, lastModified: g.updatedAt ?? g.publishedAt })),
     ...flats.map((f) => ({ url: `${siteUrl()}/rentals/${f.public_slug}` })),
   ];
 }

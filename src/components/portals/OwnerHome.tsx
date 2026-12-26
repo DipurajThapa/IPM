@@ -7,6 +7,7 @@ import { OwnerDecisions, waitingFor } from "@/components/portals/OwnerDecisions"
 import { DepositFacts } from "@/components/portals/DepositFacts";
 import { ReportProblem } from "@/components/portals/ReportProblem";
 import { files, saveFiles, useLoad } from "@/components/kit/api";
+import { Files } from "@/components/kit/files";
 import { LINK } from "@/components/kit/look";
 import { Facts, Field, Fold, PageState, Part, PhotoRow, RunForm, Tag } from "@/components/kit/ui";
 import { day, fee, moment, month, rupees, say, today, visits } from "@/components/kit/words";
@@ -56,7 +57,7 @@ function Rent({ rent }: { rent: RentMonth[] }) {
   if (rent.length === 0) return <p className="text-muted">No rent is due yet.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm sm:text-base [&_td]:pr-2 [&_th]:pr-2">
+      <table className="w-full text-left text-sm sm:text-base [&_td]:pr-2 [&_th]:pr-2 [&_td]:[overflow-wrap:normal]">
         <thead><tr className="border-b border-line text-muted"><th className="py-2 font-medium">Month</th><th className="font-medium">Rent</th><th className="font-medium">Paid to you</th><th className="font-medium">Status</th></tr></thead>
         <tbody>
           {rent.slice(0, 12).map((r) => {
@@ -84,7 +85,8 @@ function Reports({ reports }: { reports: Report[] }) {
       {reports.map((r) => (
         <li key={r.id} className="py-4">
           <p className="mb-2 text-lg font-semibold">{month(r.period_key)}</p>
-          <Facts rows={[["Rent paid to you", rupees(r.gross_rent_collected_paise)], ["Repairs you approved", rupees(r.approved_expenses_paise)], ["Ibhan's fee", `${rupees(r.management_fee_paise)}${Number(r.management_fee_paise) ? (paid(r) ? ", paid" : ", to pay") : ""}`], ...(Number(r.placement_fee_paise) ? [["Fee for finding your tenant", `${rupees(r.placement_fee_paise)}${paid(r) ? ", paid" : ", to pay"}`] as const] : []), ["Left after repairs and fee", rupees(r.net_payable_paise)]]} />
+          <Facts rows={[["Rent paid to you", rupees(r.gross_rent_collected_paise)], ["Repairs you approved", rupees(r.approved_expenses_paise)], ["Ibhan's fee", `${rupees(r.management_fee_paise)}${Number(r.management_fee_paise) ? (paid(r) ? ", paid" : ", to pay") : ""}`], ...(Number(r.placement_fee_paise) ? [["Fee for finding your tenant", `${rupees(r.placement_fee_paise)}${paid(r) ? ", paid" : ", to pay"}`] as const] : []), ["Left after repairs and fee", rupees(r.net_payable_paise)]]} />{Number(r.gross_rent_collected_paise) < 0 ? <p className="mt-2 text-muted">Rent shows below zero because money went back to a tenant after an earlier report.</p> : null}
+          <Files of="statement" id={r.id} title="Bills and receipts" />
         </li>
       ))}
     </ul>
@@ -96,7 +98,7 @@ function RepairNote({ r }: { r: FlatFile["repairs"][number] }) {
   const stage = over ? "Done" : r.quote_status === "approved" ? (r.work_start ? `Coming ${moment(r.work_start)}` : "You approved the price") : r.quote_status === "submitted" ? "Waiting for your answer" : "Getting a price";
   return (
     <li className="flex flex-wrap items-start justify-between gap-2 py-4">
-      <div><p><span className="font-semibold">{say(r.category)}:</span> {r.description}</p><p className="text-muted">Reported {day(r.created_at)}{r.vendor_name ? `. ${r.vendor_name}` : ""}{r.quote_paise ? `, ${rupees(r.quote_paise)}` : ""}</p>{over && r.resolution_notes ? <p>{r.resolution_notes}</p> : null}</div>
+      <div><p><span className="font-semibold">{say(r.category)}:</span> {r.description}</p><p className="text-muted">Reported {day(r.created_at)}{r.vendor_name ? `. ${r.vendor_name}` : ""}{r.quote_paise ? `, ${rupees(r.quote_paise)}` : ""}</p>{r.liability === "tenant" ? <p className="text-muted">Your tenant pays: {r.liability_reason}</p> : null}{over && r.resolution_notes ? <p>{r.resolution_notes}</p> : null}<Files of="request" id={r.request_id} /></div>
       <Tag>{stage}</Tag>
     </li>
   );
@@ -126,6 +128,8 @@ function Flat({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
             {f.renewal?.status === "approved" ? <p className="mt-4">You agreed to renew until {day(f.renewal.new_end_date)}, at {rupees(f.renewal.new_rent_paise)} a month from {day(f.renewal.starts_on)}.</p> : null}
             {f.tenancy && f.tenancy.status !== "move_in_pending" ? <p className="mt-4 text-muted">Deposit with you: {rupees(f.tenancy.deposit_received_paise)} of {rupees(f.tenancy.security_deposit_paise)}.</p> : null}
             {f.past[0] && Number(f.past[0].deposit_received_paise) ? <div className="mt-6"><h3 className="mb-3 text-lg font-bold">Deposit of {f.past[0].tenant_name ?? "your last tenant"}, who has left</h3><DepositFacts t={f.past[0]} back="For you to return" /></div> : null}
+            {f.past[0] ? <Files of="tenancy" id={f.past[0].id} title={`Receipts for ${f.past[0].tenant_name ?? "your last tenant"}`} /> : null}
+            {f.tenancy && f.tenancy.status !== "move_in_pending" ? <Files of="tenancy" id={f.tenancy.id} title="Rent and deposit receipts" /> : null}
           </Part>
           <Part id={`${f.id}-visits`} title="Visits to your flat">
             {f.visits.length === 0 ? <p className="text-muted">Photos and a note appear here after each visit.</p> : (

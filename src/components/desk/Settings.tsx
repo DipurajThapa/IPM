@@ -153,7 +153,7 @@ function ZohoQueue() {
   return (
     <Part title="Zoho CRM">
       {error ? <Notice kind="err">{error}</Notice> : <p className="mb-4">{desk.crmConnected ? "Connected." : "Not connected. Enquiries wait here safely until the Zoho keys are added to the server."} {stuck.length ? `${stuck.length} waiting to go across.` : "Nothing is waiting."}</p>}
-      <ul className="mb-4 space-y-1 text-muted">{stuck.slice(0, 8).map((o) => <li key={o.id}>{moment(o.occurred_at)}, tried {o.attempts} times{o.last_error ? `: ${o.last_error}` : ""}</li>)}</ul>
+      <ul className="mb-4 space-y-1 text-muted">{stuck.filter((o) => o.attempts > 0).slice(0, 8).map((o) => <li key={o.id}>{moment(o.occurred_at)}, tried {o.attempts} times{o.last_error ? `: ${o.last_error}` : ""}</li>)}</ul>
       <Act label="Send waiting items now" run={async () => { await call("/api/v1/admin/overview", {}); await reload(); }} />
     </Part>
   );

@@ -87,9 +87,6 @@ h1, h2 {
   body:has(.contact-bar) {
     padding-bottom: 68px;
   }
-  body:has(.contact-bar-two) {
-    padding-bottom: 124px;
-  }
 }
 
 /* One card, one lift. Every boxed item on the public pages uses these. */
@@ -173,6 +170,11 @@ button.bg-pine:hover {
 /* Signed-in pages carry their own menu, so the public header and footer step aside. */
 body:has(.dash) .site-chrome {
   display: none;
+}
+
+/* A jump must not land under the tab row that stays at the top of a phone. */
+@media (max-width: 1023px) {
+  .dash [id] { scroll-margin-top: 72px; }
 }
 
 /* One very long word typed into a form must not push a phone page sideways. */

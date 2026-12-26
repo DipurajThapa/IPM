@@ -1,4 +1,5 @@
 import type { FlatFile } from "@/lib/flats";
+import { month } from "@/components/kit/words";
 
 const DAY = 24 * 60 * 60 * 1000;
 const VISIT_GAP_DAYS: Record<string, number> = { fortnightly: 14, monthly: 31 };
@@ -42,15 +43,18 @@ function applicantTodos(f: FlatFile): Todo[] {
   });
 }
 
-function repairTodos(f: FlatFile): Todo[] {
+function repairTodos(f: FlatFile, now: number): Todo[] {
   return f.repairs.flatMap((r): Todo[] => {
     if (["closed", "cancelled", "resolved"].includes(r.status)) return [];
+    const late = r.sla_due_at && new Date(r.sla_due_at).getTime() < now;
+    const flag = `${late ? (now - new Date(r.sla_due_at!).getTime() > DAY ? "Overdue more than a day, the manager must chase it. " : "Overdue. ") : ""}${r.priority === "emergency" ? "Emergency. " : ""}`;
     const what = r.description.slice(0, 60);
-    if (r.work_status === "declined") return [{ text: `The repairer cannot come. Choose another: ${what}`, part: "repairs" }];
-    if (!r.quote_id || r.quote_status === "rejected") return [{ text: `Get a price: ${what}`, part: "repairs" }];
-    if (r.quote_status === "submitted") return [{ text: `Waiting for the owner to approve the price: ${what}`, part: "repairs", waiting: true }];
-    if (r.work_status === "qa_pending") return [{ text: `The repairer says it is done. Check and record the bill: ${what}`, part: "repairs" }];
-    return [{ text: `Get it done and record the bill: ${what}`, part: "repairs" }];
+    if (r.status === "reopened" && r.work_status === "completed") return [{ text: `${flag}Not fixed. Get a new price: ${what}`, part: "repairs" }];
+    if (r.work_status === "declined") return [{ text: `${flag}The repairer cannot come. Choose another: ${what}`, part: "repairs" }];
+    if (!r.quote_id || r.quote_status === "rejected" || r.quote_status === "superseded") return [{ text: `${flag}Get a price: ${what}`, part: "repairs" }];
+    if (r.quote_status === "submitted") return [{ text: `${flag}Waiting for the owner to approve the price: ${what}`, part: "repairs", waiting: true }];
+    if (r.work_status === "qa_pending") return [{ text: `${flag}The repairer says it is done. Check and record the bill: ${what}`, part: "repairs" }];
+    return [{ text: `${flag}Get it done and record the bill: ${what}`, part: "repairs" }];
   });
 }
 
@@ -63,7 +67,8 @@ export function flatTodos(f: FlatFile, now = Date.now()): Todo[] {
     const listing = listingTodo(f, now);
     if (listing) todos.push(listing);
   }
-  todos.push(...applicantTodos(f), ...repairTodos(f));
+  todos.push(...applicantTodos(f), ...repairTodos(f, now));
+  for (const r of f.repairs) if (r.bill_status === "waiting") todos.push({ text: "Waiting for the owner to approve what the tenant paid for a repair", part: "repairs", waiting: true });
 
   const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   if (f.tenancy?.status === "move_in_pending") return [...todos, { text: `Waiting for the owner to confirm ${f.tenancy.tenant_name ?? "the tenant"}`, part: "tenant", waiting: true }];
@@ -71,11 +76,12 @@ export function flatTodos(f: FlatFile, now = Date.now()): Todo[] {
   if (f.tenancy && f.tenancy.end_date < today) todos.push({ text: "The agreement has ended. Renew it or record the move-out", part: "tenant" });
   else if (f.tenancy && f.tenancy.end_date <= new Date(now + 30 * DAY).toISOString().slice(0, 10) && !f.renewal) todos.push({ text: "The agreement ends within a month. Renew it or plan the move-out", part: "tenant" });
   for (const r of f.rent) {
-    if (r.due_date < today && Number(r.paid_paise) < Number(r.amount_paise)) todos.push({ text: `Rent for ${r.period_key} is late. Call the tenant`, part: "tenant" });
+    if (r.due_date < today && Number(r.paid_paise) < Number(r.amount_paise)) todos.push({ text: `Rent for ${month(r.period_key)} is late. Call the tenant`, part: "tenant" });
   }
   if (f.tenancy && Number(f.tenancy.deposit_received_paise) < Number(f.tenancy.security_deposit_paise)) todos.push({ text: "Record the deposit once the owner has it", part: "tenant" });
   for (const t of f.past) {
-    if (Number(t.deposit_to_return_paise) > 0 && !t.deposit_returned_on) todos.push({ text: `Record the deposit given back to ${t.tenant_name ?? "the last tenant"}`, part: "tenant" });
+    if (t.unused_rent_status === "waiting") todos.push({ text: `Owner to decide on unused rent for ${t.tenant_name ?? "the last tenant"}`, part: "tenant", waiting: true });
+    else if (Number(t.deposit_to_return_paise) > 0 && !t.deposit_returned_on) todos.push({ text: `Record the deposit given back to ${t.tenant_name ?? "the last tenant"}`, part: "tenant" });
   }
   if (f.renewal?.status === "waiting") todos.push({ text: "Waiting for the owner to answer on the renewal", part: "tenant", waiting: true });
   if (f.renewal?.status === "declined") todos.push({ text: "The owner said no to the renewal. Talk to them and the tenant", part: "tenant" });

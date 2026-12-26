@@ -63,14 +63,14 @@ export async function completeInspectionAndAssessReadiness(
 ): Promise<{ readinessStatus: string }> {
   return db.transaction(async (tx) => {
     const inspRes = await tx.query<{ property_id: string; inspection_type: string; defects: boolean; urgent: boolean }>(
-      `UPDATE inspections i SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE i.id = $1
+      `UPDATE inspections i SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE i.id = $1 AND i.status <> 'completed'
        RETURNING i.property_id, i.inspection_type,
          EXISTS (SELECT 1 FROM inspection_items it WHERE it.inspection_id = i.id AND it.condition_rating IN ('defect', 'urgent_defect')) AS defects,
          EXISTS (SELECT 1 FROM inspection_items it WHERE it.inspection_id = i.id AND it.condition_rating = 'urgent_defect') AS urgent`,
       [input.inspectionId]
     );
     const insp = inspRes.rows[0];
-    if (!insp) throw new Error("INSPECTION_NOT_FOUND");
+    if (!insp) throw new Error("NOT_OPEN");
     const forReadiness = insp.inspection_type === "readiness";
     const found = insp.urgent || (forReadiness && insp.defects) ? "remediation_required" : forReadiness ? "ready" : null;
 
@@ -115,6 +115,8 @@ export async function createListingDraft(
 ): Promise<{ listingId: string }> {
   return db.transaction(async (tx) => {
     await requireNoPrivateDetail(tx, input.propertyId, [input.headline, input.description, input.publicSlug]);
+    const live = await tx.query(`SELECT 1 FROM listings WHERE property_id = $1 AND publication_state IN ('draft', 'review', 'published', 'paused', 'reserved')`, [input.propertyId]);
+    if (live.rows[0]) throw new Error("ANOTHER_LISTING_LIVE");
     const res = await tx.query<{ id: string }>(
       `INSERT INTO listings (
         property_id, public_slug, headline, description,
@@ -564,6 +566,8 @@ export async function decideVerificationCase(
   );
   const vc = cur.rows[0];
   if (!vc) throw new Error("VERIFICATION_NOT_FOUND");
+  // A decided check is not overwritten. Start a new one if something changed.
+  if (["passed", "failed", "verified", "rejected"].includes(vc.status)) throw new Error("ALREADY_ANSWERED");
   if (vc.expires_at && new Date(vc.expires_at).getTime() <= Date.now()) {
     await db.query(`UPDATE verification_cases SET status = 'expired', updated_at = NOW() WHERE id = $1`, [vc.id]);
     throw new Error("VERIFICATION_EXPIRED");
@@ -610,7 +614,10 @@ export async function resolveRemediationAndReady(
          SELECT 1 FROM inspections later JOIN inspection_items it ON it.inspection_id = later.id
          WHERE later.property_id = i.property_id AND later.status = 'completed' AND later.completed_at >= i.completed_at
            AND (it.condition_rating = 'urgent_defect' OR (later.id = i.id AND it.condition_rating = 'defect'))) AS defects
-       FROM inspections i WHERE i.property_id = $1 AND i.status = 'completed' AND i.inspection_type = 'readiness' ORDER BY i.completed_at DESC LIMIT 1`,
+       FROM inspections i WHERE i.property_id = $1 AND i.status = 'completed' AND i.inspection_type = 'readiness'
+         /* a visit from before the last tenant left says nothing about the flat now */
+         AND i.completed_at > COALESCE((SELECT MAX(t.updated_at) FROM tenancies t WHERE t.property_id = $1 AND t.status = 'ended'), '-infinity'::timestamptz)
+       ORDER BY i.completed_at DESC LIMIT 1`,
       [input.propertyId]
     );
     if (!latestInsp.rows[0]) throw new Error("COMPLETED_INSPECTION_REQUIRED");

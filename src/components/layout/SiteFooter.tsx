@@ -58,7 +58,7 @@ export function SiteFooter() {
             © {new Date().getFullYear()} Ibhan Property Management. Photos on this site are illustrations made with AI,
             except on a flat&apos;s own page, where they show that flat.
           </p>
-          <p className="flex shrink-0 gap-5">
+          <p className="flex flex-wrap gap-x-5 gap-y-2 whitespace-nowrap">
             {LEGAL_PAGES.map(([href, label]) => <Link key={href} href={href} className="hover:text-ink hover:underline">{label}</Link>)}
             <Link href="/account" className="hover:text-ink hover:underline">Owner and tenant login</Link>
           </p>

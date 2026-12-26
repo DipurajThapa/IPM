@@ -3,6 +3,7 @@ import { SITE } from "@/config/site";
 import { recordAudit } from "@/lib/audit";
 import { generateOpaqueToken, hashToken } from "@/lib/auth";
 import { recordInterest, phoneKey, type LeadSource } from "@/lib/leads";
+import { withdraw } from "@/lib/notices";
 import { queueNotification } from "@/lib/notifications";
 import { scheduleAppointment } from "@/lib/rentals";
 import { checkVisitTime, VISIT_LENGTH, visitSlots, visitTimeText } from "@/lib/visit-times";
@@ -233,6 +234,8 @@ export async function newVisitLink(db: DbClient, id: string): Promise<{ manageTo
 
 /** One reminder for each visit in the next day. Running it again adds nothing. */
 export async function queueVisitReminders(db: DbClient): Promise<void> {
+  // A reminder nobody sent is no use once the visit has started.
+  await withdraw(db, `c.id IN (SELECT m.id FROM communications m JOIN appointments a ON m.idempotency_key LIKE 'visit:' || a.id || ':reminder%' WHERE a.start_at < NOW())`);
   const due = await db.query<VisitRow>(
     `${VISIT_SQL} WHERE a.status = 'scheduled' AND a.lead_id IS NOT NULL AND a.start_at BETWEEN NOW() AND $1::timestamptz`,
     [new Date(Date.now() + DAY).toISOString()]

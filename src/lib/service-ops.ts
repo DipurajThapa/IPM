@@ -3,6 +3,11 @@ import { recordAudit } from "@/lib/audit";
 import { hasScopedAccess } from "@/lib/auth";
 import { DEFAULT_RULES, getActiveRule } from "@/lib/rules";
 
+async function slaHoursFor(db: DbClient, priority: string): Promise<number> {
+  const slaMap = await getActiveRule<Record<string, number>>(db, "sla_hours_by_priority", { ...DEFAULT_RULES.sla_hours_by_priority });
+  return slaMap[priority] ?? 72;
+}
+
 export async function createServiceRequest(
   db: DbClient,
   input: {
@@ -43,14 +48,25 @@ export async function createServiceRequest(
   }
 
   const priority = input.priority ?? "standard";
-  const slaMap = await getActiveRule<Record<string, number>>(
-    db,
-    "sla_hours_by_priority",
-    { ...DEFAULT_RULES.sla_hours_by_priority }
-  );
-  const slaHours = slaMap[priority] ?? 72;
+  const slaHours = await slaHoursFor(db, priority);
 
   return db.transaction(async (tx) => {
+    // A second tap, or the same problem sent again, joins the repair already open.
+    const open = await tx.query<{ id: string }>(
+      `SELECT id FROM service_requests WHERE property_id = $1 AND tenancy_id IS NOT DISTINCT FROM $2::uuid AND category = $3
+         AND LOWER(TRIM(description)) = LOWER(TRIM($4)) AND status NOT IN ('closed', 'cancelled', 'resolved') LIMIT 1`,
+      [input.propertyId, input.tenancyId ?? null, input.category, input.description]
+    );
+    if (open.rows[0]) {
+      // Sent again as more urgent: the open repair takes the higher urgency and the earlier deadline.
+      await tx.query(
+        `UPDATE service_requests SET priority = $2, sla_due_at = LEAST(sla_due_at, NOW() + ($3 || ' hours')::interval), updated_at = NOW()
+         WHERE id = $1 AND ARRAY_POSITION(ARRAY['preventive', 'standard', 'urgent', 'emergency'], $2::text) > ARRAY_POSITION(ARRAY['preventive', 'standard', 'urgent', 'emergency'], priority)`,
+        [open.rows[0].id, priority, String(slaHours)]
+      );
+      return { requestId: open.rows[0].id };
+    }
+
     const res = await tx.query<{ id: string }>(
       `INSERT INTO service_requests (
         property_id, tenancy_id, requester_account_id, category, description, priority, sla_due_at
@@ -143,6 +159,12 @@ export async function createAndAssignWorkOrder(
       throw new Error("VENDOR_TRADE_MISMATCH");
     }
 
+    const open = await tx.query(
+      `SELECT 1 FROM service_requests WHERE id = $1 AND property_id = $2 AND status NOT IN ('closed', 'cancelled')`,
+      [input.requestId, input.propertyId]
+    );
+    if (!open.rows[0]) throw new Error("NOT_OPEN");
+
     if (input.technicianId && input.scheduledStart && input.scheduledEnd) {
       const conflict = await tx.query<{ id: string }>(
         `SELECT id FROM work_orders
@@ -206,7 +228,10 @@ export async function answerJob(
       `UPDATE work_orders wo SET status = CASE WHEN $5 THEN 'qa_pending' WHEN $3::timestamptz IS NULL THEN 'declined' ELSE 'scheduled' END,
          scheduled_start = CASE WHEN $5 THEN wo.scheduled_start ELSE $3::timestamptz END,
          scheduled_end = CASE WHEN $5 THEN wo.scheduled_end ELSE $3::timestamptz + INTERVAL '1 hour' END, cancel_reason = $4, version = version + 1, updated_at = NOW()
-       WHERE wo.id = $1 AND wo.status IN ('assigned', 'accepted', 'scheduled') AND EXISTS (
+       WHERE wo.id = $1 AND wo.status IN ('assigned', 'accepted', 'scheduled', 'rework')
+         /* A repairer may say no at any time, but no date or finished work before the owner said yes. */
+         AND ((NOT $5 AND $3::timestamptz IS NULL) OR EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved'))
+         AND EXISTS (
          SELECT 1 FROM vendors v JOIN role_grants rg ON rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id
          WHERE v.id = wo.vendor_id AND v.status = 'active' AND rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL
            AND (rg.effective_until IS NULL OR rg.effective_until > NOW()))
@@ -317,6 +342,14 @@ export async function submitCompletionAndQa(
   }
 
   return db.transaction(async (tx) => {
+    const wo = await tx.query<{ approved: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved') AS approved FROM work_orders wo
+       WHERE wo.id = $1 AND wo.status NOT IN ('draft', 'declined', 'completed', 'cancelled') FOR UPDATE`,
+      [input.workOrderId]
+    );
+    if (!wo.rows[0]) throw new Error("NOT_OPEN");
+    if (!wo.rows[0].approved) throw new Error("OWNER_APPROVAL_REQUIRED");
+
     const evRes = await tx.query<{ id: string }>(
       `INSERT INTO completion_evidences (
         work_order_id, submitted_by, notes, qa_status, qa_reviewer_account_id, reviewed_at
@@ -370,12 +403,13 @@ export async function closeServiceRequest(
       throw new Error("OPEN_WORK_ORDERS_EXIST");
     }
 
-    await tx.query(
+    const closed = await tx.query(
       `UPDATE service_requests
        SET status = 'closed', resolution_notes = $2, version = version + 1, updated_at = NOW()
-       WHERE id = $1`,
+       WHERE id = $1 AND status NOT IN ('closed', 'cancelled') RETURNING id`,
       [input.requestId, input.resolutionNotes]
     );
+    if (!closed.rows[0]) throw new Error("NOT_OPEN");
 
     await recordAudit(tx, {
       actorAccountId: input.actorAccountId,
@@ -383,6 +417,39 @@ export async function closeServiceRequest(
       entityId: input.requestId,
       action: "service_request.closed",
       correlationId: input.correlationId,
+    });
+  });
+}
+
+/** The owner said no, or the work is no longer needed: the job, its price and the repair end together. */
+export async function cancelServiceRequest(
+  db: DbClient,
+  input: { requestId: string; reason: string; actorAccountId: string; correlationId: string }
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const res = await tx.query(
+      `UPDATE service_requests SET status = 'cancelled', resolution_notes = $2, version = version + 1, updated_at = NOW()
+       WHERE id = $1 AND status NOT IN ('closed', 'cancelled') RETURNING id`,
+      [input.requestId, input.reason]
+    );
+    if (!res.rows[0]) throw new Error("NOT_OPEN");
+    await tx.query(
+      `UPDATE quotes q SET status = 'superseded' FROM work_orders w
+       WHERE w.id = q.work_order_id AND w.request_id = $1 AND w.status <> 'completed' AND q.status IN ('submitted', 'approved')`,
+      [input.requestId]
+    );
+    await tx.query(
+      `UPDATE work_orders SET status = 'cancelled', cancel_reason = $2, version = version + 1, updated_at = NOW()
+       WHERE request_id = $1 AND status NOT IN ('completed', 'cancelled')`,
+      [input.requestId, input.reason]
+    );
+    await recordAudit(tx, {
+      actorAccountId: input.actorAccountId,
+      entityType: "service_request",
+      entityId: input.requestId,
+      action: "service_request.cancelled",
+      correlationId: input.correlationId,
+      metadata: { reason: input.reason },
     });
   });
 }
@@ -399,8 +466,9 @@ export async function approveVendorInvoice(
   }
 ): Promise<{ invoiceId: string }> {
   return db.transaction(async (tx) => {
-    const woRes = await tx.query<{ status: string; property_id: string }>(
-      `SELECT status, property_id FROM work_orders WHERE id = $1 AND vendor_id = $2 LIMIT 1`,
+    const woRes = await tx.query<{ status: string; property_id: string; liability: string | null }>(
+      `SELECT w.status, w.property_id, sr.liability FROM work_orders w JOIN service_requests sr ON sr.id = w.request_id
+       WHERE w.id = $1 AND w.vendor_id = $2 LIMIT 1 FOR UPDATE OF w`,
       [input.workOrderId, input.vendorId]
     );
     const wo = woRes.rows[0];
@@ -412,9 +480,17 @@ export async function approveVendorInvoice(
       `SELECT amount_paise::text FROM quotes WHERE work_order_id = $1 AND status = 'approved' LIMIT 1`,
       [input.workOrderId]
     );
-    if (qRes.rows[0] && input.amountPaise > Number(qRes.rows[0].amount_paise)) {
+    if (!qRes.rows[0]) throw new Error("OWNER_APPROVAL_REQUIRED");
+    if (input.amountPaise > Number(qRes.rows[0].amount_paise)) {
       throw new Error("INVOICE_EXCEEDS_APPROVED_QUOTE");
     }
+    const billed = await tx.query(
+      `SELECT 1 FROM vendor_invoices WHERE status <> 'rejected' AND (work_order_id = $1 OR (vendor_id = $2 AND LOWER(invoice_number) = LOWER($3))) LIMIT 1`,
+      [input.workOrderId, input.vendorId, input.invoiceNumber]
+    );
+    if (billed.rows[0]) throw new Error("ALREADY_BILLED");
+    // Only the owner's share comes off the owner's report. A tenant's or Ibhan's cost is kept apart.
+    const account = ["tenant", "ipm"].includes(wo.liability ?? "") ? `${wo.liability}_repair_cost` : "vendor_payable";
 
     const invRes = await tx.query<{ id: string }>(
       `INSERT INTO vendor_invoices (vendor_id, work_order_id, invoice_number, amount_paise, status, approved_by)
@@ -424,8 +500,8 @@ export async function approveVendorInvoice(
 
     await tx.query(
       `INSERT INTO ledger_entries (source_type, source_id, property_id, account_code, direction, amount_paise, created_by)
-       VALUES ('vendor_invoice', $1, $2, 'vendor_payable', 'debit', $3, $4)`,
-      [invRes.rows[0].id, wo.property_id, input.amountPaise, input.actorAccountId]
+       VALUES ('vendor_invoice', $1, $2, $5, 'debit', $3, $4)`,
+      [invRes.rows[0].id, wo.property_id, input.amountPaise, input.actorAccountId, account]
     );
 
     await recordAudit(tx, {
@@ -538,12 +614,7 @@ export async function triageServiceRequest(
     correlationId: string;
   }
 ): Promise<{ slaDueAt: string }> {
-  const slaMap = await getActiveRule<Record<string, number>>(
-    db,
-    "sla_hours_by_priority",
-    { ...DEFAULT_RULES.sla_hours_by_priority }
-  );
-  const slaHours = slaMap[input.priority] ?? 72;
+  const slaHours = await slaHoursFor(db, input.priority);
 
   return db.transaction(async (tx) => {
     const res = await tx.query<{ id: string; sla_due_at: string }>(
@@ -551,7 +622,7 @@ export async function triageServiceRequest(
        SET priority = $2,
            liability = $3,
            liability_reason = $4,
-           sla_due_at = NOW() + ($5 || ' hours')::interval,
+           sla_due_at = created_at + ($5 || ' hours')::interval,
            status = CASE WHEN status = 'submitted' THEN 'triaged' ELSE status END,
            version = version + 1,
            updated_at = NOW()
@@ -594,6 +665,10 @@ export async function reopenServiceRequest(
       [input.requestId, input.reason]
     );
     if (!res.rows[0]) throw new Error("REQUEST_NOT_REOPENABLE");
+    // The clock starts again, so the old deadline does not count against the second visit.
+    const due = await tx.query<{ priority: string }>(`SELECT priority FROM service_requests WHERE id = $1`, [input.requestId]);
+    await tx.query(`UPDATE service_requests SET sla_due_at = NOW() + ($2 || ' hours')::interval WHERE id = $1`,
+      [input.requestId, String(await slaHoursFor(tx, due.rows[0].priority))]);
 
     await recordAudit(tx, {
       actorAccountId: input.actorAccountId,
@@ -604,6 +679,21 @@ export async function reopenServiceRequest(
       metadata: { reason: input.reason },
     });
   });
+}
+
+/** The tenant who reported it can say within a week of closing that it is not fixed. */
+export const CAN_REOPEN = `(sr.status = 'closed' AND EXISTS (SELECT 1 FROM audit_events e WHERE e.entity_type = 'service_request' AND e.entity_id = sr.id
+  AND e.action = 'service_request.closed' AND e.occurred_at > NOW() - INTERVAL '7 days'))`;
+
+export async function reopenAsTenant(db: DbClient, input: { requestId: string; personId: string; actorAccountId: string; correlationId: string }): Promise<void> {
+  const mine = await db.query(
+    `SELECT 1 FROM service_requests sr JOIN tenancies t ON t.id = sr.tenancy_id AND t.status IN ('active', 'notice')
+       JOIN tenancy_parties tp ON tp.tenancy_id = t.id AND tp.person_id = $2
+     WHERE sr.id = $1 AND ${CAN_REOPEN}`,
+    [input.requestId, input.personId]
+  );
+  if (!mine.rows[0]) throw new Error("REQUEST_NOT_REOPENABLE");
+  await reopenServiceRequest(db, { ...input, reason: "The tenant says it is not fixed" });
 }
 
 /**
@@ -683,6 +773,13 @@ export async function offboardVendor(
       );
       unassignedOrders = unRes.rows.length;
     }
+
+    // A price was agreed with the old firm, so whoever takes over needs a new one approved.
+    await tx.query(
+      `UPDATE quotes q SET status = 'superseded' FROM work_orders w
+       WHERE w.id = q.work_order_id AND q.vendor_id = $1 AND q.status IN ('submitted', 'approved') AND w.status <> 'completed'`,
+      [vendor.id]
+    );
 
     await recordAudit(tx, {
       actorAccountId: input.actorAccountId,

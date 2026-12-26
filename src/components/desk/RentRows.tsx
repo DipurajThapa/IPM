@@ -23,8 +23,8 @@ export function RentRows({ rent }: { rent: RentMonth[] }) {
             </div>
             {r.payments.map((p) => (
               <div key={p.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 text-muted">
-                <span>{rupees(p.amount_paise)} on {day(p.received_at)}, reference {p.reference}</span>
-                <Act label="Undo this payment" sure="Use this for a payment typed by mistake. Everything it paid shows as due again." run={() => act("undo_payment", { paymentId: p.id, reason: "Typed by mistake" }, "Payment undone. The rent shows as due again.")} />
+                <span>{rupees(p.amount_paise)} on {day(p.received_at)}, {p.system ? p.reference : `reference ${p.reference}`}</span>
+                {p.system ? null : <Act label="Undo this payment" sure="Use this for a payment typed by mistake. Everything it paid shows as due again." run={() => act("undo_payment", { paymentId: p.id, reason: "Typed by mistake" }, "Payment undone. The rent shows as due again.")} />}
               </div>
             ))}
           </li>

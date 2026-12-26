@@ -57,6 +57,17 @@ export async function queueNotification(
       [input.idempotencyKey]
     );
     if (existing.rows[0]) {
+      // Taken off the list because it stopped being true. True again, so it goes back. A staff "skip" stays skipped.
+      await tx.query(
+        `UPDATE notification_deliveries SET status = 'queued', error_message = NULL
+         WHERE communication_id = $1 AND status = 'suppressed' AND error_message = 'withdrawn' RETURNING id`,
+        [existing.rows[0].id]
+      );
+      // Not sent yet, so it says what is true now: the amount owed may have changed.
+      await tx.query(
+        `UPDATE communications SET body_preview = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM notification_deliveries WHERE communication_id = $1 AND status = 'queued')`,
+        [existing.rows[0].id, input.bodyPreview]
+      );
       return { communicationId: existing.rows[0].id, suppressed: false };
     }
 

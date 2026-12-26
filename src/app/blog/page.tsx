@@ -19,7 +19,7 @@ export default async function BlogPage() {
   return (
     <>
       <PageHero path="/blog" title="Guides to owning and renting in Joka" intro="Checklists and plain advice from the ground, for owners, NRI owners and renters." image="/images/owner-video-call.webp" alt="Flat owner abroad on a video call about their flat" />
-      <Section dark><GuideGrid guides={guides} /></Section>
+      <Section dark><h2 className="sr-only">All guides</h2><GuideGrid guides={guides} /></Section>
     </>
   );
 }
