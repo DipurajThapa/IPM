@@ -12,7 +12,7 @@ export const Windows = () => (
 /** `action` sits at the top right on wide screens, and under the lead where there is no room beside the title. */
 export function Section({ title, lead, action, dark = false, id, children }: { title?: string; lead?: string; action?: ReactNode; dark?: boolean; id?: string; children: ReactNode }) {
   return (
-    <section id={id} className={`scroll-mt-20 lg:scroll-mt-[88px] ${dark ? "bg-gradient-to-br from-pine to-ink text-white" : ""}`}>
+    <section id={id} className={`scroll-mt-20 lg:scroll-mt-[88px] ${dark ? "bg-pine text-white" : ""}`}>
       <div className={SECTION}>
         {title ? (
           <header className="reveal relative mb-12 text-center">

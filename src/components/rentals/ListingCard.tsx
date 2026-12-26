@@ -25,7 +25,7 @@ export function PhotoPlaceholder({ className = "" }: { className?: string }) {
   return (
     <div className={`flex flex-col items-center justify-center bg-leaf text-roof ${className}`}>
       <svg viewBox="0 0 60 48" className="h-12 w-auto" aria-hidden="true">
-        <path d="M2 24 30 3l28 21v7L30 10 2 31z" fill="#536B58" />
+        <path d="M2 24 30 3l28 21v7L30 10 2 31z" fill="#4654CC" />
         <path d="M22 26h7v7h-7zM31 26h7v7h-7zM22 35h7v7h-7zM31 35h7v7h-7z" fill="#D4943A" />
       </svg>
       <p className="mt-3 text-sm font-medium">Photos coming. Ask us for them on WhatsApp.</p>
