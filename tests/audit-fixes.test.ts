@@ -1,5 +1,6 @@
 import { keptName } from "@/lib/vault";
-import { nameNeedsACheck } from "@/lib/mail";
+import { needsACheck } from "@/lib/mail";
+import { SITE, siteUrl } from "@/config/site";
 /** Second-pass verification. Each test asserts CORRECT behaviour, so a failure is a finding. */
 import fs from "fs";
 import os from "os";
@@ -345,9 +346,12 @@ describe("files and messages", () => {
     expect(keptName("docs/erase-pending")).toBe("file-erase-pending");
     expect(keptName("receipt.pdf")).toBe("receipt.pdf");
   });
-  it("holds a message for a person when the name reads like a link", () => {
-    for (const name of ["Visit http://bad.example", "win a prize at bad.com", "www.bad"]) expect(nameNeedsACheck(name)).toBe(true);
-    for (const name of ["Dr. A. Sen", "Priya Das", null]) expect(nameNeedsACheck(name)).toBe(false);
+  it("holds a message for a person when anything in it reads like a link", () => {
+    const zeroWidth = String.fromCharCode(0x200b);
+    for (const text of ["Visit http://bad.example", "win a prize at bad.com", `bad.${zeroWidth}com`, "bad\uFF0Ecom", "A repair is late: pay at www.bad", `${siteUrl()}.bad.com`]) {
+      expect(needsACheck("News from Ibhan", text)).toBe(true);
+    }
+    expect(needsACheck("News from Ibhan", `Hello Dr. A. Sen. Sign in: ${siteUrl()}/account Ibhan, ${SITE.email}, +91 96119 87667`, null)).toBe(false);
   });
   it("chases money a second time only when a person says so", () => {
     expect(goesByItself("your_turn", "turn:rent:abc:1")).toBe(true);
