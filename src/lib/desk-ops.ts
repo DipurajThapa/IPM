@@ -1,3 +1,4 @@
+import { isManager } from "@/lib/auth";
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { todayInIndia } from "@/lib/dates";
@@ -64,6 +65,8 @@ export async function priceRepair(
     let vendorId = input.vendorId;
     if (!vendorId) {
       if (!input.newVendor) throw new Error("VENDOR_REQUIRED");
+      // A new firm is a repairer the site will trust, so only a manager adds one.
+      if (!(await isManager(tx, actor.accountId))) throw new Error("MANAGER_ONLY");
       ({ vendorId } = await registerAndApproveVendor(tx, {
         legalName: input.newVendor,
         displayName: input.newVendor,

@@ -80,7 +80,7 @@ async function main() {
     });
     const own = await acceptInvitation(db, {
       rawToken: ownInv.rawToken,
-      password: "E2eOwnerPassword!123",
+      password: "c",
       correlationId: "e2e-seed-6",
     });
 

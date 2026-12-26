@@ -167,7 +167,7 @@ export async function loadFlatFiles(db: DbClient, propertyIds: string[], ownerPe
     const self = linked.find((o) => o.person_id === ownerPersonId);
     // Someone acting for the owner sees the owner's agreement and reports.
     const actsForOwner = self?.relationship_type === "authorised_rep" && self.verification_status === "verified";
-    const principal = !ownerPersonId || actsForOwner ? linked.find((o) => o.relationship_type === "owner") : self;
+    const principal = !ownerPersonId || actsForOwner ? linked.find((o) => o.relationship_type === "owner" && (!ownerPersonId || o.verification_status === "verified")) : self;
     const mine = <T extends { property_id: string }>(rows: T[]) => rows.filter((r) => r.property_id === flat.id);
     return {
       ...flat,
