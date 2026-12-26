@@ -33,7 +33,7 @@ export function SiteHeader() {
   const over = pathname === "/" && !open;
 
   return (
-    <header className={`z-40 w-full ${pathname === "/" ? "absolute" : "sticky top-0 border-b border-line"} ${over ? "text-white" : "bg-white"}`}>
+    <header className={`site-chrome z-40 w-full ${pathname === "/" ? "absolute" : "sticky top-0 border-b border-line"} ${over ? "text-white" : "bg-white"}`}>
       <div className={`${WRAP} flex h-[76px] items-center justify-between gap-4 lg:h-[92px]`}>
         <Link href="/" onClick={close} className="shrink-0">
           {/* "light" is for light backgrounds, "dark" is the off-white one for the photo. */}

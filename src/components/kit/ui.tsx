@@ -122,8 +122,8 @@ export function Act({ label, run, sure, look = "plain" }: { label: string; run: 
 
 export function Part({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} tabIndex={-1} className="part mt-6 scroll-mt-28 border-t border-line py-8 outline-none first:mt-0 first:border-t-0 [.part+&]:mt-0">
-      <h2 className="mb-4 text-2xl font-bold">{title}</h2>
+    <section id={id} tabIndex={-1} className="mt-4 scroll-mt-4 rounded-2xl bg-white p-5 shadow-card first:mt-0">
+      <h2 className="mb-4 text-xl font-bold">{title}</h2>
       {children}
     </section>
   );
@@ -140,7 +140,7 @@ export function Facts({ rows }: { rows: (readonly [string, React.ReactNode])[] }
 }
 
 export function Tag({ children, strong }: { children: React.ReactNode; strong?: boolean }) {
-  return <span className={`inline-block whitespace-nowrap rounded px-2.5 py-1 text-sm font-semibold ${strong ? "bg-[#FAF2EA] text-[#7A4B0E]" : "bg-leaf text-pine"}`}>{children}</span>;
+  return <span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold ${strong ? "bg-[#FAF2EA] text-[#7A4B0E]" : "bg-leaf text-pine"}`}>{children}</span>;
 }
 
 /** Private photos, opened full size in a new tab. */

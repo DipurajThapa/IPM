@@ -11,7 +11,7 @@ const SOCIAL = [
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-line bg-white text-muted">
+    <footer className="site-chrome border-t border-line bg-white text-muted">
       <div className="mx-auto grid max-w-[1180px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
         <div className="md:col-span-3 lg:col-span-1">
           <Image
