@@ -1,7 +1,9 @@
 "use client";
 
 import type { FlatFile, RentMonth, Report } from "@/lib/flats";
-import { OwnerDecisions } from "@/components/portals/OwnerDecisions";
+import { Camera, FileText, Home, IndianRupee, Wrench, ClipboardCheck, BellRing, ListChecks } from "lucide-react";
+import { DashShell, Feed, Profile, Summary, type Event, type MenuGroup } from "@/components/kit/dash";
+import { OwnerDecisions, waitingFor } from "@/components/portals/OwnerDecisions";
 import { DepositFacts } from "@/components/portals/DepositFacts";
 import { ReportProblem } from "@/components/portals/ReportProblem";
 import { files, saveFiles, useLoad } from "@/components/kit/api";
@@ -34,7 +36,7 @@ function Starting({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
   ];
   const add = async (data: FormData) => { await saveFiles("verification_evidence", f.id, files(data, "file")); await reload(); };
   return (
-    <Part title="Getting started">
+    <Part id={`${f.id}-start`} title="Getting started">
       <ol className="space-y-3">
         {steps.map(([name, done, hint], i) => (
           <li key={name} className="grid grid-cols-[36px_1fr] gap-3">
@@ -104,32 +106,40 @@ function Flat({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
   const running = f.agreement?.status === "active";
   const rentPapers = new Set([f.tenancy, ...f.past].map((t) => t?.agreement_document_id));
   return (
-    <article className="mt-8 border-t-4 border-roof pt-6">
-      <h2 className="text-3xl font-bold">{[f.unit, f.complex_name].filter(Boolean).join(", ")}</h2>
-      <p className="mt-1 text-lg text-muted">{status(f)}</p>
+    <article className="space-y-4">
+      <header className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-5 shadow-card">
+        {f.listing?.photo_ids[0] ? (
+          // eslint-disable-next-line @next/next/no-img-element -- private file from our own store
+          <img src={`/api/v1/documents/${f.listing.photo_ids[0]}`} alt="Your flat" width={160} height={112} className="h-28 w-40 rounded-xl object-cover" />
+        ) : <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-xl bg-leaf text-pine"><Home className="h-7 w-7" /></span>}
+        <div className="min-w-0 flex-1">
+          <h2 className="text-2xl font-bold">{name(f)}</h2>
+          <p className="mt-1 text-muted">{status(f)}</p>
+        </div>
+      </header>
       <OwnerDecisions f={f} reload={reload} />
       <Starting f={f} reload={reload} />
       {running ? (
         <>
-          <Part title="Rent">
+          <Part id={`${f.id}-rent`} title="Rent">
             <Rent rent={f.rent} />
             {f.renewal?.status === "approved" ? <p className="mt-4">You agreed to renew until {day(f.renewal.new_end_date)}, at {rupees(f.renewal.new_rent_paise)} a month from {day(f.renewal.starts_on)}.</p> : null}
             {f.tenancy && f.tenancy.status !== "move_in_pending" ? <p className="mt-4 text-muted">Deposit with you: {rupees(f.tenancy.deposit_received_paise)} of {rupees(f.tenancy.security_deposit_paise)}.</p> : null}
             {f.past[0] && Number(f.past[0].deposit_received_paise) ? <div className="mt-6"><h3 className="mb-3 text-lg font-bold">Deposit of {f.past[0].tenant_name ?? "your last tenant"}, who has left</h3><DepositFacts t={f.past[0]} back="For you to return" /></div> : null}
           </Part>
-          <Part title="Visits to your flat">
+          <Part id={`${f.id}-visits`} title="Visits to your flat">
             {f.visits.length === 0 ? <p className="text-muted">Photos and a note appear here after each visit.</p> : (
               <ul className="space-y-6">{f.visits.slice(0, 6).map((v) => <li key={v.id}><p className="font-semibold">{say(v.inspection_type)}, {day(v.completed_at)}{v.inspector ? `, by ${v.inspector}` : ""}</p>{v.summary_notes ? <p className="mt-1 max-w-[70ch]">{v.summary_notes}</p> : null}<PhotoRow ids={v.photo_ids} of={say(v.inspection_type)} /></li>)}</ul>
             )}
           </Part>
-          <Part title="Repairs">
+          <Part id={`${f.id}-repairs`} title="Repairs">
             {f.repairs.length === 0 ? <p className="mb-4 text-muted">Nothing has been reported.</p> : <ul className="mb-4 divide-y divide-line">{f.repairs.map((r) => <RepairNote key={r.request_id} r={r} />)}</ul>}
             <Fold title="Report a problem"><ReportProblem propertyId={f.id} done={reload} /></Fold>
           </Part>
-          <Part title="Monthly reports"><Reports reports={f.reports} /></Part>
+          <Part id={`${f.id}-reports`} title="Monthly reports"><Reports reports={f.reports} /></Part>
         </>
       ) : null}
-      <Part title="Agreement, keys and papers">
+      <Part id={`${f.id}-papers`} title="Agreement, keys and papers">
         {f.agreement ? <Facts rows={[["Service", say(f.agreement.service_scope)], ["Fee", fee(f.agreement)], ["Fee for finding a tenant", rupees(f.agreement.placement_fee_paise)], ["Regular visits", say(f.agreement.visit_frequency)]]} /> : null}
         {f.keys.length ? <ul className="mt-5 space-y-1">{f.keys.map((k) => <li key={k.id}><span className="font-semibold">{k.label}</span> with {k.custody_holder ?? "nobody named"} since {day(k.updated_at)}</li>)}</ul> : null}
         {f.papers.length ? <ul className="mt-5 space-y-1">{f.papers.map((p) => <li key={p.id}><a href={`/api/v1/documents/${p.id}`} target="_blank" rel="noopener noreferrer" className={LINK}>{rentPapers.has(p.id) ? "Rent agreement" : say(p.classification)}: {p.original_filename}</a>, {day(p.created_at)}</li>)}</ul> : null}
@@ -138,15 +148,56 @@ function Flat({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
   );
 }
 
+const name = (f: FlatFile) => [f.unit, f.complex_name].filter(Boolean).join(", ");
+const unpaid = (f: FlatFile) => f.rent.reduce((sum, r) => sum + Math.max(0, Number(r.amount_paise) - Number(r.paid_paise)), 0);
+const openRepairs = (f: FlatFile) => f.repairs.filter((r) => !["closed", "resolved", "cancelled"].includes(r.status)).length;
+
+function menuFor(f: FlatFile): MenuGroup {
+  const running = f.agreement?.status === "active";
+  const to = (part: string) => `#${f.id}-${part}`;
+  const answers = waitingFor(f);
+  return {
+    title: name(f),
+    items: [
+      ...(answers ? [{ label: "Your answers", icon: BellRing, count: answers, href: to("answers") }] : []),
+      ...(f.agreement && !running ? [{ label: "Getting started", icon: ListChecks, href: to("start") }] : []),
+      ...(running ? [
+        { label: "Rent", icon: IndianRupee, href: to("rent") }, { label: "Visits", icon: Camera, href: to("visits") },
+        { label: "Repairs", icon: Wrench, count: openRepairs(f), href: to("repairs") }, { label: "Monthly reports", icon: ClipboardCheck, href: to("reports") },
+      ] : []),
+      { label: "Papers and keys", icon: FileText, href: to("papers") },
+    ],
+  };
+}
+
+/** What has happened lately, newest first. */
+function events(flats: FlatFile[]): Event[] {
+  const list = flats.flatMap((f) => [
+    ...f.visits.map((v) => ({ key: v.id, on: v.completed_at, icon: Camera, title: say(v.inspection_type), detail: v.summary_notes ?? name(f) })),
+    ...f.repairs.map((r) => ({ key: r.request_id, on: r.created_at, icon: Wrench, title: "Repair reported", detail: r.description })),
+    ...f.rent.filter((r) => r.paid_at).map((r) => ({ key: r.id, on: r.paid_at!, icon: IndianRupee, title: "Rent paid to you", detail: `${rupees(r.paid_paise)} for ${month(r.period_key)}` })),
+    ...f.reports.map((r) => ({ key: r.id, on: r.created_at, icon: ClipboardCheck, title: "Monthly report", detail: month(r.period_key) })),
+  ]);
+  return list.sort((a, b) => +new Date(b.on) - +new Date(a.on)).slice(0, 8).map(({ on, ...e }) => ({ ...e, at: day(on) }));
+}
+
 export function OwnerHome() {
   const { data, error, reload } = useLoad<{ flats: FlatFile[] }>("/api/v1/owner");
   if (!data) return <PageState error={error} retry={() => void reload()} />;
+  const { flats } = data;
+  const sum = (of: (f: FlatFile) => number) => flats.reduce((total, f) => total + of(f), 0);
+  const first = (test: (f: FlatFile) => unknown, part: string) => `#${(flats.find(test) ?? flats[0])?.id}-${part}`;
   return (
-    <div className="mx-auto max-w-[1000px] px-4 pb-20 pt-10 sm:px-6">
-      <h1 className="text-4xl font-bold">Your {data.flats.length === 1 ? "flat" : "flats"}</h1>
-      <p className="mt-2 text-muted">Something wrong or urgent? Call <a href={SITE.phoneHref} className={LINK}>{SITE.phoneDisplay}</a>.</p>
-      {data.flats.length === 0 ? <p className="mt-8 text-lg">No flat is linked to your login yet. Call us and we will add it.</p> : data.flats.map((f) => <Flat key={f.id} f={f} reload={reload} />)}
-    </div>
+    <DashShell title={`Your ${flats.length === 1 ? "flat" : "flats"}`} label="Your flats" menu={flats.map(menuFor)}
+      aside={<Feed title="Latest" events={events(flats)} empty="Visits, repairs and rent appear here." />}>
+      <Profile role="House owner" figures={[["Flats", flats.length], ["Rented", flats.filter((f) => f.tenancy).length], ["Rent a month", rupees(sum((f) => Number(f.tenancy?.monthly_rent_paise ?? 0)))]]} />
+      {flats.length ? <Summary tiles={[
+        { label: "Needs your answer", value: sum(waitingFor), note: "Tenants, prices, listings", href: first(waitingFor, "answers") },
+        { label: "Open repairs", value: sum(openRepairs), note: "Being worked on", href: first(openRepairs, "repairs") },
+        { label: "Rent still to come", value: rupees(sum(unpaid)), note: "Not yet paid", href: first(unpaid, "rent") },
+      ]} /> : null}
+      <p className="text-muted">Something wrong or urgent? Call <a href={SITE.phoneHref} className={LINK}>{SITE.phoneDisplay}</a>.</p>
+      {flats.length === 0 ? <p className="rounded-2xl bg-white p-5 text-lg shadow-card">No flat is linked to your login yet. Call us and we will add it.</p> : flats.map((f) => <Flat key={f.id} f={f} reload={reload} />)}
+    </DashShell>
   );
 }
-

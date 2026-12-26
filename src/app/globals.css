@@ -170,6 +170,11 @@ button.bg-pine:hover {
   border-radius: 50% 50% 12px 12px / 22% 22% 12px 12px;
 }
 
+/* Signed-in pages carry their own menu, so the public header and footer step aside. */
+body:has(.dash) .site-chrome {
+  display: none;
+}
+
 /* One very long word typed into a form must not push a phone page sideways. */
 p, li, dd, td { overflow-wrap: anywhere; }
 

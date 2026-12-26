@@ -1,5 +1,7 @@
 "use client";
 
+import { AlertCircle, Home as HomeIcon, IndianRupee, ListChecks, Wrench } from "lucide-react";
+import { DashShell, Feed, Profile, Summary, type Event } from "@/components/kit/dash";
 import { DepositFacts } from "@/components/portals/DepositFacts";
 import { ReportProblem } from "@/components/portals/ReportProblem";
 import { useLoad } from "@/components/kit/api";
@@ -37,16 +39,18 @@ function Home({ t, charges, reload }: { t: Tenancy; charges: Charge[]; reload: (
   const left = t.status === "ended";
   const later = t.next_rent_paise && t.next_rent_from ? ` ${rupees(t.next_rent_paise)} from ${day(t.next_rent_from)}.` : "";
   return (
-    <section className="mt-8 first:mt-0">
-      <p className="mt-2 text-lg text-muted">{t.complex_name}. {left ? "Your tenancy here has ended. " : ""}Questions? Call <a href={SITE.phoneHref} className={LINK}>{SITE.phoneDisplay}</a>.</p>
+    <section id={`${t.id}-home`} className="scroll-mt-4 space-y-4">
+      <div className="rounded-2xl bg-white p-5 shadow-card">
+      <p className="text-lg text-muted">{t.complex_name}. {left ? "Your tenancy here has ended. " : ""}Questions? Call <a href={SITE.phoneHref} className={LINK}>{SITE.phoneDisplay}</a>.</p>
       <div className="mt-6"><Facts rows={[[left ? "Lived here" : "Agreement", `${day(t.start_date)} to ${day(t.end_date)}`], ["Rent", `${rupees(t.monthly_rent_paise)} a month, to the owner's bank account.${later}`], ["Deposit in the agreement", rupees(t.security_deposit_paise)], ["Deposit the owner has received", rupees(t.deposit_received_paise)]]} /></div>
       {t.agreement_document_id ? <p className="mt-4"><a href={`/api/v1/documents/${t.agreement_document_id}`} target="_blank" rel="noopener noreferrer" className={LINK}>Open your rent agreement</a></p> : null}
-      {left ? <Part title="Your deposit"><DepositFacts t={t} back="For the owner to return to you" /></Part> : null}
-      <Part title="Rent">
+      </div>
+      {left ? <Part id={`${t.id}-deposit`} title="Your deposit"><DepositFacts t={t} back="For the owner to return to you" /></Part> : null}
+      <Part id={`${t.id}-rent`} title="Rent">
         <Charges charges={charges.filter((c) => c.tenancy_id === t.id)} />
         <p className="mt-4 text-muted">A payment shows here once Ibhan has checked it with the owner.</p>
       </Part>
-      {!left ? <Part title="Report a problem"><ReportProblem propertyId={t.property_id} tenancyId={t.id} done={reload} /></Part> : null}
+      {!left ? <Part id={`${t.id}-report`} title="Report a problem"><ReportProblem propertyId={t.property_id} tenancyId={t.id} done={reload} /></Part> : null}
     </section>
   );
 }
@@ -60,14 +64,40 @@ export function TenantHome() {
   const shown = mine.filter((t) => t.status !== "ended" || Number(t.deposit_to_return_paise) > 0);
   const homes = shown.length ? shown : mine.slice(0, 1);
   const { charges } = home.data;
+  const asked = requests.data.requests;
+  const current = homes[0];
+  const due = charges.filter((c) => homes.some((t) => t.id === c.tenancy_id) && Number(c.amount_paise) > Number(c.paid_paise));
+  const owed = due.reduce((sum, c) => sum + Number(c.amount_paise) - Number(c.paid_paise), 0);
+  const next = [...due].sort((x, y) => x.due_date.localeCompare(y.due_date))[0];
+  const open = asked.filter((r) => !DONE.includes(r.status));
+  const living = current && current.status !== "ended";
+  const events: Event[] = asked.slice(0, 8).map((r) => ({ key: r.id, at: day(r.created_at), icon: Wrench, title: say(r.category), detail: r.description }));
+  const menu = current ? [{ items: [
+    { label: "Your home", icon: HomeIcon, href: `#${current.id}-home` },
+    { label: "Rent", icon: IndianRupee, href: `#${current.id}-rent` },
+    ...(living ? [{ label: "Report a problem", icon: AlertCircle, href: `#${current.id}-report` }] : []),
+    { label: "Your reports", icon: ListChecks, count: open.length, href: "#problems" },
+  ] }] : [];
   return (
-    <div className="mx-auto max-w-[1000px] px-4 pb-20 pt-10 sm:px-6">
-      <h1 className="text-4xl font-bold">{homes.length && homes.every((t) => t.status === "ended") ? "Your last home" : "Your home"}</h1>
-      {homes.length ? homes.map((t) => <Home key={t.id} t={t} charges={charges} reload={requests.reload} />) : <p className="mt-6 text-lg">No home is linked to your login yet. Call us on {SITE.phoneDisplay}.</p>}
-      <Part title="Problems you reported">
-        {requests.data.requests.length === 0 ? <p className="text-muted">None yet.</p> : (
+    <DashShell title={homes.length && homes.every((t) => t.status === "ended") ? "Your last home" : "Your home"} label="Your home" menu={menu}
+      aside={<Feed title="Latest" events={events} empty="Problems you report appear here." />}>
+      {current ? (
+        <>
+          <Profile role="Tenant" figures={[["Rent a month", rupees(current.monthly_rent_paise)], ["Deposit with owner", rupees(current.deposit_received_paise)], ["Agreement ends", day(current.end_date)]]} />
+          <Summary tiles={[
+            { label: "Rent to pay", value: rupees(owed), note: next ? `Due ${day(next.due_date)}` : "Nothing due", href: `#${current.id}-rent` },
+            { label: "Open problems", value: open.length, note: "With Ibhan", href: "#problems" },
+            living
+              ? { label: "Something broken?", value: "+", note: "Tell Ibhan", href: `#${current.id}-report` }
+              : { label: "Deposit to return", value: rupees(current.deposit_to_return_paise), note: "From the owner", href: `#${current.id}-deposit` },
+          ]} />
+        </>
+      ) : null}
+      {homes.length ? homes.map((t) => <Home key={t.id} t={t} charges={charges} reload={requests.reload} />) : <p className="rounded-2xl bg-white p-5 text-lg shadow-card">No home is linked to your login yet. Call us on {SITE.phoneDisplay}.</p>}
+      <Part id="problems" title="Problems you reported">
+        {asked.length === 0 ? <p className="text-muted">None yet.</p> : (
           <ul className="divide-y divide-line">
-            {requests.data.requests.map((r) => (
+            {asked.map((r) => (
               <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 py-4">
                 <div><p><span className="font-semibold">{say(r.category)}:</span> {r.description}</p><p className="text-muted">Sent {day(r.created_at)}</p>{r.resolution_notes ? <p>{r.resolution_notes}</p> : null}</div>
                 <Tag>{DONE.includes(r.status) ? "Done" : r.coming_at ? `Repairer coming ${moment(r.coming_at)}` : "With Ibhan"}</Tag>
@@ -76,6 +106,6 @@ export function TenantHome() {
           </ul>
         )}
       </Part>
-    </div>
+    </DashShell>
   );
 }

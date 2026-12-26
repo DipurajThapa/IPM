@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { BookOpen, Building2, CalendarDays, Inbox, LayoutDashboard, Settings as Cog, Users } from "lucide-react";
+import { DashShell, Feed } from "@/components/kit/dash";
 import { DeskProvider, useDesk } from "@/components/desk/context";
 import { Blog } from "@/components/desk/Blog";
 import { Enquiries } from "@/components/desk/Enquiries";
@@ -12,37 +14,38 @@ import { Settings } from "@/components/desk/Settings";
 import { Today } from "@/components/desk/Today";
 import { BUTTON, LINK } from "@/components/kit/look";
 import { Notice } from "@/components/kit/ui";
+import { moment } from "@/components/kit/words";
 
-const TABS = ["Today", "Enquiries", "Flats", "Renter visits", "People", "Blog", "Settings"] as const;
-type Tab = (typeof TABS)[number];
-const SCREENS: Record<Tab, () => React.ReactNode> = { Today, Enquiries, Flats, "Renter visits": RenterVisits, People, Blog, Settings };
+type Tab = "Today" | "Enquiries" | "Flats" | "Renter visits" | "People" | "Blog" | "Settings";
+const SCREENS: Record<Tab, (props: { go: (t: Tab) => void }) => React.ReactNode> = { Today, Enquiries, Flats, "Renter visits": RenterVisits, People, Blog, Settings };
+const ICONS = { Today: LayoutDashboard, Enquiries: Inbox, Flats: Building2, "Renter visits": CalendarDays, People: Users, Blog: BookOpen, Settings: Cog };
+const GROUPS: [string, Tab[]][] = [["Daily work", ["Today", "Enquiries", "Flats", "Renter visits"]], ["Records", ["People", "Blog", "Settings"]]];
 
 function Screen({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
-  const { desk, notice, stale, link, giveLink, openFlat, showOlder } = useDesk();
+  const { desk, notice, stale, link, giveLink, openFlat, showOlder, flatId } = useDesk();
+  const [now] = useState(() => Date.now());
+  const booked = desk.visits.filter((v) => v.status === "scheduled");
   const count: Partial<Record<Tab, number>> = {
     Enquiries: desk.leads.filter((l) => l.status === "submitted").length,
-    "Renter visits": desk.visits.filter((v) => v.status === "scheduled").length,
+    "Renter visits": booked.length,
   };
+  const go = (t: Tab) => { if (t === "Flats") openFlat(null); setTab(t); };
+  const menu = GROUPS.map(([title, tabs]) => ({ title, items: tabs.map((t) => ({ label: t, icon: ICONS[t], count: count[t], active: tab === t, onClick: () => go(t) })) }));
+  const coming = booked.filter((v) => +new Date(v.start_at) > now).sort((a, b) => +new Date(a.start_at) - +new Date(b.start_at)).slice(0, 8);
   const Current = SCREENS[tab];
+  // Plain lists sit on one card. The other screens draw their own.
+  const boxed = tab === "Enquiries" || tab === "Renter visits" || tab === "People" || (tab === "Flats" && !desk.flats.some((f) => f.id === flatId));
   return (
-    <div className="mx-auto max-w-[1240px] px-4 pb-20 pt-10 sm:px-6">
-      <h1 className="text-4xl font-bold">Staff desk</h1>
-      <nav aria-label="Staff desk" className="mt-6 flex flex-wrap gap-x-1 border-b border-line">
-        {TABS.map((t) => (
-          <button key={t} type="button" aria-current={tab === t ? "page" : undefined} onClick={() => { if (t === "Flats") openFlat(null); setTab(t); }}
-            className={`min-h-[48px] shrink-0 whitespace-nowrap border-b-[3px] px-3 font-semibold sm:px-4 ${tab === t ? "border-roof text-ink" : "border-transparent text-muted hover:text-ink"}`}>
-            {t}{count[t] ? ` (${count[t]})` : ""}
-          </button>
-        ))}
-      </nav>
-      <div className="mt-6 space-y-3 empty:hidden">
+    <DashShell title="Staff desk" label="Staff desk" menu={menu}
+      aside={tab === "Today" ? <Feed title="Visits coming up" empty="No visits are booked." events={coming.map((v) => ({ key: v.id, at: moment(v.start_at), icon: CalendarDays, title: v.full_name ?? "No name", detail: v.title }))} /> : null}>
+      <div className="space-y-3 empty:hidden">
         {notice ? <Notice kind="ok">{notice}</Notice> : null}
         {link ? <div className="space-y-2"><LinkToSend {...link} /><button type="button" className={LINK} onClick={() => giveLink(null)}>I have sent it. Hide the link</button></div> : null}
         {stale ? <Notice kind="err">This page may be out of date. {stale}</Notice> : null}
       </div>
-      <Current />
-      {desk.more && tab !== "Settings" && tab !== "Blog" ? <div className="mt-8"><p className="mb-2 text-muted">Only the newest records are shown.</p><button type="button" className={BUTTON.plain} onClick={showOlder}>Show older records</button></div> : null}
-    </div>
+      {!boxed ? <Current go={go} /> : <div className="rounded-2xl bg-white p-5 pt-0 shadow-card"><div className="pt-px"><Current go={go} /></div></div>}
+      {desk.more && tab !== "Settings" && tab !== "Blog" ? <div><p className="mb-2 text-muted">Only the newest records are shown.</p><button type="button" className={BUTTON.plain} onClick={showOlder}>Show older records</button></div> : null}
+    </DashShell>
   );
 }
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { SignOut } from "@/components/account/SignOut";
+import { MeProvider } from "@/components/kit/dash";
 import { BUTTON } from "@/components/kit/look";
 import { SITE } from "@/config/site";
 import { getDb } from "@/db/client";
@@ -25,12 +25,6 @@ export async function PortalGuard({ allowedRoles, portalTitle, children }: { all
   if (!allowedRoles.some((role) => roles.includes(role))) {
     return <Stop title="This page is not for your login" text={`Go to your own page, or call us on ${SITE.phoneDisplay} if you think this is wrong.`} link="Go to my page" />;
   }
-  return (
-    <>
-      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-end gap-x-4 px-4 pt-3 text-sm sm:px-6">
-        <span className="text-muted">{session.fullName}</span><SignOut />
-      </div>
-      {children}
-    </>
-  );
+  const { rows: [person] } = await db.query<{ email: string | null; phone: string | null }>("SELECT email, phone FROM persons WHERE id = $1", [session.personId]);
+  return <MeProvider me={{ name: session.fullName, email: person?.email ?? null, phone: person?.phone ?? null }}>{children}</MeProvider>;
 }

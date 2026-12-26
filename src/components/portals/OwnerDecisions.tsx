@@ -54,7 +54,7 @@ function Question({ ask, reload }: { ask: Ask; reload: () => Promise<void> }) {
     }
   }
   return (
-    <form onSubmit={answer} className="rounded-lg border-2 border-brass p-5 sm:p-6">
+    <form onSubmit={answer} className="rounded-2xl border-2 border-brass bg-white p-5 sm:p-6">
       <h3 className="text-xl font-bold">{ask.title}</h3>
       <div className="mt-3 max-w-[70ch]">{ask.body}</div>
       <div className="mt-4 max-w-xl"><Words label="A note for Ibhan, if you like" name="note" rows={2} maxLength={500} /></div>
@@ -70,7 +70,7 @@ function Question({ ask, reload }: { ask: Ask; reload: () => Promise<void> }) {
 function Offer({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
   const a = f.agreement!;
   return (
-    <div className="rounded-lg border-2 border-brass p-5 sm:p-6">
+    <div className="rounded-2xl border-2 border-brass bg-white p-5 sm:p-6">
       <h3 className="mb-4 text-xl font-bold">Your offer from Ibhan</h3>
       <Facts rows={[["What we do", say(a.service_scope)], ["Our fee", fee(a)], ["Fee for finding a tenant", rupees(a.placement_fee_paise)], ["Regular visits", say(a.visit_frequency)]]} />
       {a.offer_notes ? <p className="mt-4 max-w-[70ch] whitespace-pre-line">{a.offer_notes}</p> : null}
@@ -85,13 +85,17 @@ function Offer({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
   );
 }
 
+const offered = (f: FlatFile) => f.agreement?.status === "pending_signature" && !f.agreement.accepted_at;
+/** How many answers this flat is waiting for. */
+export const waitingFor = (f: FlatFile) => asks(f).length + (offered(f) ? 1 : 0);
+
 /** Everything that waits for the owner's yes or no, before anything else on the page. */
 export function OwnerDecisions({ f, reload }: { f: FlatFile; reload: () => Promise<void> }) {
-  const offer = f.agreement?.status === "pending_signature" && !f.agreement.accepted_at;
+  const offer = offered(f);
   const list = asks(f);
   if (!offer && list.length === 0) return null;
   return (
-    <section aria-label="Needs your answer" className="mt-6 space-y-5">
+    <section id={`${f.id}-answers`} aria-label="Needs your answer" className="scroll-mt-4 space-y-4">
       {offer ? <Offer f={f} reload={reload} /> : null}
       {list.map((ask) => <Question key={ask.id} ask={ask} reload={reload} />)}
     </section>

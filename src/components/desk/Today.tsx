@@ -1,5 +1,6 @@
 "use client";
 
+import { Profile, Summary } from "@/components/kit/dash";
 import { flatTodos } from "@/lib/desk-todos";
 import type { FollowUp } from "@/lib/follow-up";
 import type { WaitingMessage } from "@/lib/messages";
@@ -44,29 +45,32 @@ function CallBack({ f }: { f: FollowUp }) {
   );
 }
 
-export function Today() {
+export function Today({ go }: { go: (tab: "Flats" | "Enquiries") => void }) {
   const { desk, openFlat } = useDesk();
   const all = desk.flats.flatMap((flat) => flatTodos(flat).map((todo) => ({ flat, todo })));
   const mine = all.filter((x) => !x.todo.waiting);
   const owed = desk.flats.flatMap((f) => f.rent).reduce((sum, r) => sum + Math.max(0, Number(r.amount_paise) - Number(r.paid_paise)), 0);
-  const figures = [
-    ["Flats", desk.flats.length],
-    ["Rented", desk.flats.filter((f) => f.tenancy).length],
-    ["On the site", desk.flats.filter((f) => f.listing?.publication_state === "published").length],
-    ["Rent still to come", rupees(owed)],
-  ];
+  const jump = (id: string) => () => document.getElementById(id)?.scrollIntoView();
   return (
     <>
-      <dl className="mt-6 flex flex-wrap gap-x-12 gap-y-4 rounded-lg bg-leaf px-6 py-5">
-        {figures.map(([name, value]) => <div key={name}><dt className="text-sm text-muted">{name}</dt><dd className="text-2xl font-bold">{value}</dd></div>)}
-      </dl>
-      <Part title={`Messages to send${desk.messages.length ? ` (${desk.messages.length})` : ""}`}>
+      <Profile role={desk.manager ? "Manager" : "Team member"} figures={[
+        ["Flats", desk.flats.length],
+        ["Rented", desk.flats.filter((f) => f.tenancy).length],
+        ["On the site", desk.flats.filter((f) => f.listing?.publication_state === "published").length],
+        ["Rent still to come", rupees(owed)],
+      ]} />
+      <Summary tiles={[
+        { label: "Messages to send", value: desk.messages.length, note: "Confirmations and reminders", onClick: jump("messages") },
+        { label: "People to call back", value: desk.followUps.length, note: "Due now", onClick: jump("calls") },
+        { label: "To do on flats", value: mine.length, note: "Waiting on you", onClick: mine.length ? jump("todo") : () => go("Flats") },
+      ]} />
+      <Part id="messages" title={`Messages to send${desk.messages.length ? ` (${desk.messages.length})` : ""}`}>
         {desk.messages.length === 0 ? <p className="text-muted">Nothing is waiting. Booking confirmations and reminders appear here.</p> : <ul>{desk.messages.map((m) => <Message key={m.id} m={m} />)}</ul>}
       </Part>
-      <Part title={`People to call back${desk.followUps.length ? ` (${desk.followUps.length})` : ""}`}>
+      <Part id="calls" title={`People to call back${desk.followUps.length ? ` (${desk.followUps.length})` : ""}`}>
         {desk.followUps.length === 0 ? <p className="text-muted">Nobody is due a call.</p> : <ul>{desk.followUps.map((f) => <CallBack key={f.id} f={f} />)}</ul>}
       </Part>
-      <Part title={`To do${mine.length ? ` (${mine.length})` : ""}`}>
+      <Part id="todo" title={`To do${mine.length ? ` (${mine.length})` : ""}`}>
         {all.length === 0 ? <p className="text-muted">Every flat is up to date.</p> : (
           <ul className="divide-y divide-line">
             {[...mine, ...all.filter((x) => x.todo.waiting)].map(({ flat, todo }, i) => (
