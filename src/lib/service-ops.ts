@@ -634,6 +634,9 @@ export async function offboardVendor(
     ]);
     await tx.query(`UPDATE technicians SET is_active = FALSE WHERE vendor_id = $1`, [vendor.id]);
 
+    // A link not yet used must not let anyone in afterwards.
+    await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE used_at IS NULL AND scope_type = 'organisation' AND scope_id = $1`, [vendor.organisation_id]);
+
     // Revoke vendor_manager & technician grants + sessions
     const accRes = await tx.query<{ account_id: string }>(
       `UPDATE role_grants SET revoked_at = NOW()

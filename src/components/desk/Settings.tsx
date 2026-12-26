@@ -1,5 +1,6 @@
 "use client";
 
+import type { DeskLogin } from "@/lib/logins";
 import { useDesk } from "@/components/desk/context";
 import { flatName } from "@/components/desk/names";
 import { Act, Field, Fold, Notice, Part, Pick, RunForm, Tag } from "@/components/kit/ui";
@@ -12,26 +13,71 @@ interface Sync { id: string; event_type: string; status: string; attempts: numbe
 
 const REPLY_HOURS: Record<string, number> = { emergency: 4, urgent: 24, standard: 72, preventive: 168 };
 
-function Repairers() {
-  const { desk, post, giveLink } = useDesk();
-  async function login(d: FormData, scopeId: string) {
-    const phone = text(d, "phone") || undefined;
-    const { rawToken } = await post<{ rawToken: string }>("/api/v1/admin/invitations", { fullName: text(d, "fullName"), email: text(d, "email"), phone, role: "vendor_manager", scopeType: "organisation", scopeId }, "Login link made. It is at the top of this page.");
-    giveLink({ token: rawToken, phone, say: "Open this link to set your password. You will see the jobs Ibhan sends you:" });
+const NEW_LINK = "Open this link to set your password and sign in to Ibhan:";
+
+/** One person who can sign in, with a new password link and removal. */
+function Login({ login }: { login: DeskLogin }) {
+  const { act, giveLink } = useDesk();
+  async function newLink() {
+    const { inviteToken } = await act<{ inviteToken: string }>("reset_login", { personId: login.personId }, "New link made. It is at the top of this page.");
+    giveLink({ token: inviteToken, say: NEW_LINK });
   }
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <span><span className="font-semibold">{login.fullName}</span>, {login.email} {login.you ? <Tag>You</Tag> : login.active ? null : <Tag>Link sent, not used yet</Tag>}</span>
+      {login.you ? null : (
+        <span className="flex flex-wrap gap-2">
+          <Act label="New password link" run={newLink} />
+          <Act label="Remove" sure={`${login.fullName} is signed out and cannot sign in again.`} run={() => act("remove_login", { personId: login.personId }, "Removed.")} />
+        </span>
+      )}
+    </li>
+  );
+}
+
+function AddLogin({ organisationId, button }: { organisationId?: string; button: string }) {
+  const { act, giveLink } = useDesk();
+  async function add(d: FormData) {
+    const phone = text(d, "phone") || undefined;
+    const { inviteToken } = await act<{ inviteToken: string }>("invite_login", { fullName: text(d, "fullName"), email: text(d, "email"), phone, organisationId }, "Login link made. It is at the top of this page.");
+    giveLink({ token: inviteToken, phone, say: NEW_LINK });
+  }
+  return (
+    <RunForm button={button} look="plain" run={add}>
+      <div className="grid gap-4 sm:grid-cols-3"><Field label="Name" name="fullName" required minLength={2} /><Field label="Email" name="email" type="email" required /><Field label="Phone" name="phone" type="tel" /></div>
+    </RunForm>
+  );
+}
+
+function Staff() {
+  const { desk } = useDesk();
+  return (
+    <Part title="Staff">
+      <p className="mb-4 max-w-[65ch] text-muted">Everyone here can see and do everything on this desk. Remove a person on the day they leave.</p>
+      <ul className="mb-4 divide-y divide-line">{(desk.logins ?? []).filter((l) => l.role === "admin").map((l) => <Login key={l.personId} login={l} />)}</ul>
+      <Fold title="Add a staff member"><AddLogin button="Make their login link" /></Fold>
+    </Part>
+  );
+}
+
+function Repairers() {
+  const { desk, act, post } = useDesk();
   return (
     <Part title="Repairers">
       {desk.vendors.length === 0 ? <p className="mb-4 text-muted">No repairers yet.</p> : (
         <ul className="mb-4">
-          {desk.vendors.map((v) => (
-            <li key={v.id}>
-              <Fold title={`${v.name}, ${v.trades.map((t) => say(t).toLowerCase()).join(", ")}${v.has_login ? "" : ", no login"}`}>
-                <RunForm button={v.has_login ? "Give another person a login" : "Give them a login"} look="plain" run={(d) => login(d, v.organisation_id)}>
-                  <div className="grid gap-4 sm:grid-cols-3"><Field label="Name" name="fullName" required minLength={2} /><Field label="Email" name="email" type="email" required /><Field label="Phone" name="phone" type="tel" /></div>
-                </RunForm>
-              </Fold>
-            </li>
-          ))}
+          {desk.vendors.map((v) => {
+            const logins = (desk.logins ?? []).filter((l) => l.scopeId === v.organisation_id);
+            return (
+              <li key={v.id}>
+                <Fold title={`${v.name}, ${v.trades.map((t) => say(t).toLowerCase()).join(", ")}${v.has_login ? "" : ", no login"}`}>
+                  <ul className="mb-4 divide-y divide-line">{logins.map((l) => <Login key={l.personId} login={l} />)}</ul>
+                  <AddLogin organisationId={v.organisation_id} button={logins.length ? "Give another person a login" : "Give them a login"} />
+                  <div className="mt-4"><Act label="Remove this repairer" sure="Their logins end at once and their open jobs go back to you to give to someone else." run={() => act("remove_vendor", { vendorId: v.id }, "Repairer removed.")} /></div>
+                </Fold>
+              </li>
+            );
+          })}
         </ul>
       )}
       <RunForm button="Add the repairer" run={(d) => post("/api/v1/vendors", { legalName: text(d, "name"), displayName: text(d, "name"), serviceCategories: [text(d, "trade")], coverageLocalities: ["Joka"] }, "Repairer added.")}>
@@ -97,5 +143,5 @@ function ZohoQueue() {
 }
 
 export function Settings() {
-  return <><Repairers /><PlannedChecks /><ReplyTimes /><ZohoQueue /></>;
+  return <><Staff /><Repairers /><PlannedChecks /><ReplyTimes /><ZohoQueue /></>;
 }

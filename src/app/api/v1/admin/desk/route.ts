@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { DbClient } from "@/db/client";
 import { requireAdmin } from "@/lib/session-guard";
 import { DESK_ACTIONS, type DeskActionName } from "@/lib/desk-actions";
+import { listLogins } from "@/lib/logins";
 import { loadDesk } from "@/lib/desk";
 import type { StaffActor } from "@/lib/owner-onboarding";
 import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
@@ -10,8 +11,8 @@ import { ApiError, getCorrelationId, jsonError } from "@/lib/api-helpers";
 export async function GET(req: Request) {
   const correlationId = getCorrelationId(req);
   try {
-    const { db } = await requireAdmin();
-    return NextResponse.json({ ...(await loadDesk(db)), correlationId });
+    const { db, session } = await requireAdmin();
+    return NextResponse.json({ ...(await loadDesk(db)), logins: await listLogins(db, session.accountId), correlationId });
   } catch (err) {
     return jsonError(err, correlationId);
   }
