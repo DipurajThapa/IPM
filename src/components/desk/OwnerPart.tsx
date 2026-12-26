@@ -36,9 +36,9 @@ function AgreementSteps({ flat, a }: { flat: FlatFile; a: Agreement }) {
   return (
     <div className="mt-5 space-y-5">
       {a.signed_document_id ? null : (
-        <RunForm button="Add the signed agreement" run={attach}><Field label="Signed agreement, PDF or photo" name="file" type="file" accept="application/pdf,image/*" required /></RunForm>
+        <RunForm button="Add the signed agreement" look={flat.owner?.verification_status === "verified" ? "main" : "plain"} run={attach}><Field label="Signed agreement, PDF or photo" name="file" type="file" accept="application/pdf,image/*" required /></RunForm>
       )}
-      <Act look="brass" label="Start managing this flat" run={() => act("start_management", { agreementId: a.id }, "Management has started.")} />
+      {a.signed_document_id && flat.owner?.verification_status === "verified" ? <Act look="brass" label="Start managing this flat" run={() => act("start_management", { agreementId: a.id }, "Management has started.")} /> : null}
     </div>
   );
 }

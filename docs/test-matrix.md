@@ -96,7 +96,9 @@ Not covered: a failed send cannot be marked, nothing retries, and nothing escala
 |---|---|---|
 | Tenant paid an owner's repair | Nothing moves until the owner says yes; then off the rent and on the report | Tested |
 | Move-out with rent unpaid | Taken from the deposit, shown as paid | Tested |
-| Move-out with rent paid ahead | Goes back with the deposit and leaves the owner's rent | Tested |
+| Move-out with rent paid ahead | Whole months go back; unused days only on the owner's yes | Tested |
+| Files on a repair or tenancy | Only the people on that record can open or add them | Tested |
+| Automatic and manual messages | Second rent chase, notice and flat offers wait for staff | Sorting tested; real email not tested |
 | Closed repair not fixed | Only the tenant or staff reopen; tenant within 7 days | Tested (the 7-day limit is not tested) |
 | Late rent and late repair | One reminder per tenant; manager told | Tested (days 7 and 15 are not tested) |
 
@@ -104,19 +106,18 @@ Not covered: a failed send cannot be marked, nothing retries, and nothing escala
 
 | Item | Today |
 |---|---|
-| Repair cost shared between owner and tenant | Not offered on the desk; an older shared entry comes off the owner |
+| Monthly report after unused rent is given back late | Rent and our fee can show below zero, with no note saying why |
+| A new owner of a flat | Earlier files are closed to them; the earlier tenancy and repair lines still show |
 | Deposit arriving after move-out | Refused |
-| Photo of a tenant-paid bill | Not collected; the owner sees amount and bill number |
-| Tenant-paid bill left over after the deposit was returned | Staff pay it by hand; nothing on screen chases it |
 | One transfer for this month and next | Refused when this month is chosen; choose the later month |
 | Closing a repair with no bill file | Allowed |
-| Repairer told the flat number | Complex name only |
 | Edits to a live guide, preview, scheduling, rich text, image upload, tags, authors, FAQs | Not built |
 | Diamond Park: houses or gated society | The site says both |
 
 ## Open: missing or weak
 
-- No rent receipts, and tenants see monthly totals, not each payment.
+- The site does not write rent receipts itself, and tenants see monthly totals, not each payment.
+- A removed file is hidden, not destroyed. The signed rent agreement stays when a person is erased.
 - A wrong deposit return or fee-paid entry cannot be undone, and a disputed deposit cannot be settled.
 - An undone payment drops out of the desk history.
 - A repairer with no login gets no message.

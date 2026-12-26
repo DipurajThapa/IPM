@@ -83,9 +83,16 @@ const TARGETS = {
     find: `SELECT property_id, NULL::int AS version FROM tenant_bills WHERE id = $1 FOR UPDATE`,
     save: `UPDATE tenant_bills SET status = $2, owner_note = $3, decided_by = $4, decided_at = NOW() WHERE id = $1 AND status = 'waiting' RETURNING id`,
   },
+  // Rent for days the tenant did not use. The id is the tenancy's.
+  unused_rent: {
+    find: `SELECT property_id, NULL::int AS version FROM tenancies WHERE id = $1 FOR UPDATE`,
+    save: `UPDATE deposit_obligations SET unused_rent_status = $2, unused_rent_note = $3, unused_rent_decided_by = $4 WHERE tenancy_id = $1 AND unused_rent_status = 'waiting' RETURNING id`,
+  },
 } as const;
 
 export type DecisionTarget = keyof typeof TARGETS;
+/** The one list the owner and staff screens accept, so a new question cannot be left out of either. */
+export const DECISION_TARGETS = Object.keys(TARGETS) as [DecisionTarget, ...DecisionTarget[]];
 
 interface DecisionInput {
   target: DecisionTarget;
@@ -126,6 +133,15 @@ async function decide(db: DbClient, actor: OwnerActor, input: DecisionInput): Pr
         [input.id, actor.accountId]
       );
       await settleTenantBills(tx, { tenancyId: bill.rows[0].tenancy_id, actorAccountId: actor.accountId, correlationId: actor.correlationId });
+    }
+    if (input.target === "unused_rent" && input.decision === "approved") {
+      await tx.query(`UPDATE deposit_obligations SET refunded_paise = refunded_paise + unused_rent_paise, advance_due_back_paise = advance_due_back_paise + unused_rent_paise WHERE tenancy_id = $1`, [input.id]);
+      // The owner's report must not keep rent that is being given back.
+      await tx.query(
+        `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
+         SELECT 'rent_returned', tenancy_id, $2, tenancy_id, 'rent_collected', 'debit', unused_rent_paise, $3 FROM deposit_obligations WHERE tenancy_id = $1`,
+        [input.id, propertyId, actor.accountId]
+      );
     }
     await audit(tx, actor, propertyId, input.target, input.id, `${input.target}.owner_${input.decision}`, { note: input.note ?? null });
   });

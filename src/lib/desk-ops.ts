@@ -52,7 +52,7 @@ export async function sendToOwner(
 export async function priceRepair(
   db: DbClient,
   actor: StaffActor,
-  input: { requestId: string; vendorId?: string; newVendor?: string; amountPaise: number; scopeText: string; liability?: "owner" | "tenant" | "ipm" }
+  input: { requestId: string; vendorId?: string; newVendor?: string; amountPaise: number; scopeText: string; liability?: "owner" | "tenant" | "ipm"; why?: string }
 ): Promise<{ workOrderId: string }> {
   return db.transaction(async (tx) => {
     const req = await tx.query<{ property_id: string; category: string }>(
@@ -61,7 +61,9 @@ export async function priceRepair(
     );
     if (!req.rows[0]) throw new Error("NOT_OPEN");
     const { property_id: propertyId, category } = req.rows[0];
-    if (input.liability) await tx.query(`UPDATE service_requests SET liability = $2 WHERE id = $1`, [input.requestId, input.liability]);
+    // The tenant only pays when the agreement, or what was agreed with them, says so.
+    if (input.liability === "tenant" && !input.why) throw new Error("WHY_TENANT_PAYS");
+    if (input.liability) await tx.query(`UPDATE service_requests SET liability = $2, liability_reason = $3 WHERE id = $1`, [input.requestId, input.liability, input.why ?? null]);
 
     let vendorId = input.vendorId;
     if (!vendorId && input.newVendor) {
@@ -220,7 +222,7 @@ export async function moveTenantOut(
   db: DbClient,
   actor: StaffActor,
   input: { tenancyId: string; condition: "good" | "fair" | "defect" | "urgent_defect"; notes: string; photoIds: string[]; keysReturned: true; approvedDeductionsPaise: number; leftOn?: string }
-): Promise<{ refundBalancePaise: number }> {
+): Promise<{ refundBalancePaise: number; unusedRentPaise: number }> {
   return db.transaction(async (tx) => {
     const t = await tx.query<{ property_id: string }>(`SELECT property_id FROM tenancies WHERE id = $1 AND status IN ('active', 'notice')`, [input.tenancyId]);
     if (!t.rows[0]) throw new Error("TENANCY_NOT_ACTIVE");
@@ -300,9 +302,15 @@ export async function undoDeposit(db: DbClient, actor: StaffActor, input: { rece
 
 /** The owner gave the rest of the deposit back to the tenant who left. */
 export async function recordDepositReturn(db: DbClient, actor: StaffActor, input: { tenancyId: string; reference: string }): Promise<void> {
+  // One payment to the tenant, so the owner answers about unused rent first.
+  const open = await db.query(`SELECT 1 FROM deposit_obligations WHERE tenancy_id = $1 AND unused_rent_status = 'waiting'`, [input.tenancyId]);
+  if (open.rows[0]) throw new Error("UNUSED_RENT_WAITING");
+  const bill = await db.query(`SELECT 1 FROM tenant_bills WHERE tenancy_id = $1 AND status = 'waiting'`, [input.tenancyId]);
+  if (bill.rows[0]) throw new Error("TENANT_BILL_WAITING");
   const res = await db.query<{ amount: string }>(
     `UPDATE deposit_obligations SET returned_at = NOW(), return_reference = $2, version = version + 1, updated_at = NOW()
-     WHERE tenancy_id = $1 AND returned_at IS NULL AND refunded_paise > 0 RETURNING refunded_paise::text AS amount`,
+     WHERE tenancy_id = $1 AND returned_at IS NULL AND refunded_paise > 0 AND unused_rent_status IS DISTINCT FROM 'waiting'
+       AND NOT EXISTS (SELECT 1 FROM tenant_bills b WHERE b.tenancy_id = $1 AND b.status = 'waiting') RETURNING refunded_paise::text AS amount`,
     [input.tenancyId, input.reference]
   );
   if (!res.rows[0]) throw new Error("NOT_OPEN");

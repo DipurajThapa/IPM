@@ -55,7 +55,12 @@ export async function GET(req: Request) {
         )
       : await db.query(
           `SELECT wo.id, wo.request_id, wo.property_id, wo.trade, wo.scope_summary,
-                  wo.status, wo.scheduled_start, wo.scheduled_end, c.name AS complex_name,
+                  wo.status, wo.scheduled_start, wo.scheduled_end, c.name AS complex_name, wo.cancel_reason,
+                  -- The flat number only while there is an approved job to do there.
+                  CASE WHEN wo.status IN ('assigned', 'accepted', 'scheduled', 'rework') AND EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved')
+                    THEN NULLIF(CONCAT_WS(', ', 'Tower ' || p.block_tower, 'flat ' || p.private_unit_ref), '') END AS flat,
+                  (SELECT s.description FROM service_requests s WHERE s.id = wo.request_id) AS problem,
+                  (SELECT s.priority FROM service_requests s WHERE s.id = wo.request_id) AS priority,
                   EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved') AS approved,
                   (SELECT COUNT(*)::int FROM documents d WHERE d.owner_entity_type = 'work_order' AND d.owner_entity_id = wo.id AND d.classification = 'invoice' AND d.deleted_at IS NULL) AS bills
            FROM work_orders wo

@@ -4,11 +4,12 @@ import { CalendarClock, CheckCircle2, Wrench } from "lucide-react";
 import { DashShell, Feed, Profile, Summary, type Event } from "@/components/kit/dash";
 import { call, files, readPaper, text, useLoad } from "@/components/kit/api";
 import { LINK } from "@/components/kit/look";
+import { Files } from "@/components/kit/files";
 import { Act, Field, Fold, PageState, RunForm, Tag, Words } from "@/components/kit/ui";
 import { moment, say } from "@/components/kit/words";
 import { SITE } from "@/config/site";
 
-interface Job { id: string; trade: string; scope_summary: string; status: string; scheduled_start: string | null; complex_name: string; approved: boolean; bills: number }
+interface Job { id: string; request_id: string; trade: string; scope_summary: string; status: string; scheduled_start: string | null; complex_name: string; approved: boolean; bills: number; problem: string | null; priority: string | null; flat: string | null; cancel_reason: string | null }
 
 const OPEN = ["assigned", "accepted", "scheduled", "rework"];
 
@@ -18,9 +19,10 @@ function JobItem({ job, reload, canAnswer }: { job: Job; reload: () => Promise<v
   return (
     <li className="rounded-2xl bg-white p-5 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h3 className="text-xl font-bold tracking-normal">{job.scope_summary}</h3><p className="text-muted">{say(job.trade)} at {job.complex_name}{job.scheduled_start && OPEN.includes(job.status) ? `. You are coming ${moment(job.scheduled_start)}` : ""}</p></div>
+        <div><h3 className="text-xl font-bold tracking-normal">{job.scope_summary}</h3>{job.problem ? <p>{job.priority === "emergency" || job.priority === "urgent" ? <strong>{say(job.priority)}. </strong> : null}{job.problem}</p> : null}<p className="text-muted">{say(job.trade)} at {job.complex_name}{job.flat ? `, ${job.flat}` : ""}{job.scheduled_start && OPEN.includes(job.status) ? `. You are coming ${moment(job.scheduled_start)}` : ""}</p></div>
         <Tag strong={job.status === "assigned" && job.approved}>{job.status === "qa_pending" ? "Finished. Ibhan is checking" : OPEN.includes(job.status) && !job.approved ? "Owner has not approved yet" : say(job.status)}</Tag>
       </div>
+      {job.status === "cancelled" && job.cancel_reason ? <p className="mt-2">Why: {job.cancel_reason}</p> : null}
       {canAnswer && OPEN.includes(job.status) && job.approved ? (
         <div className="mt-4">
           <Fold title={job.scheduled_start ? "Change the time" : "Say when you will come"} open={!job.scheduled_start}>
@@ -30,6 +32,7 @@ function JobItem({ job, reload, canAnswer }: { job: Job; reload: () => Promise<v
           <Fold title="I cannot do this job"><div className="max-w-xl"><RunForm button="Tell Ibhan" look="plain" run={(d) => answer({ declineReason: text(d, "why") })}><Words label="Why" name="why" required minLength={3} maxLength={300} /></RunForm></div></Fold>
         </div>
       ) : null}
+      {job.approved && job.status !== "cancelled" ? <Files of="request" id={job.request_id} title="Photos of the problem and your work" /> : null}
       {canAnswer && job.approved && job.status !== "cancelled" ? (
         <Fold title={job.bills ? `Bill sent (${job.bills}). Send another` : "Send your bill"}>
           <div className="max-w-sm"><RunForm button="Send the bill" done="Bill sent." run={sendBill}><Field label="Photo or PDF of the bill" name="bill" type="file" accept="application/pdf,image/*" required /></RunForm></div>

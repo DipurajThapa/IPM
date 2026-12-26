@@ -4,6 +4,7 @@ import type { FlatFile, PastTenancy, Tenancy } from "@/lib/flats";
 import { useDesk } from "@/components/desk/context";
 import { CONDITIONS } from "@/components/desk/InspectionsPart";
 import { ExistingTenant, MoveInApproved } from "@/components/desk/MoveIn";
+import { Files } from "@/components/kit/files";
 import { OwnerSaid } from "@/components/desk/OwnerSaid";
 import { leftOf, RecordRent, RentRows } from "@/components/desk/RentRows";
 import { Act, Facts, Field, Fold, Pick, RunForm, Words } from "@/components/kit/ui";
@@ -14,9 +15,9 @@ function Leaving({ t }: { t: Tenancy }) {
   const { act } = useDesk();
   async function moveOut(d: FormData, propertyId: string) {
     const photoIds = await saveFiles("inspection_photo", propertyId, files(d, "photos"));
-    await act<{ refundBalancePaise: number }>("move_tenant_out", {
+    await act<{ refundBalancePaise: number; unusedRentPaise: number }>("move_tenant_out", {
       tenancyId: t.id, leftOn: optional(d, "leftOn"), condition: text(d, "condition"), notes: text(d, "notes"), photoIds, keysReturned: d.get("keys") === "on", approvedDeductionsPaise: paise(d, "deductions"),
-    }, (r) => `The tenancy is closed. The owner returns ${rupees(r.refundBalancePaise)} of the deposit to the tenant.`);
+    }, (r) => `The tenancy is closed. ${r.refundBalancePaise ? `The owner returns ${rupees(r.refundBalancePaise)} to the tenant.` : "Nothing goes back to the tenant yet."}${r.unusedRentPaise ? ` The owner is now asked about ${rupees(r.unusedRentPaise)} of unused rent.` : ""}`);
   }
   return (
     <>
@@ -76,6 +77,7 @@ function Running({ flat, t }: { flat: FlatFile; t: Tenancy }) {
           <RecordRent tenancyId={t.id} rent={rent} monthly={Number(t.monthly_rent_paise)} starts={t.start_date} />
         </Fold>
         <Deposits t={t} />
+        <Files of="tenancy" id={t.id} title="Rent and deposit receipts" />
         {depositLeft > 0 ? (
           <Fold title="The deposit reached the owner" open>
             <RunForm button="Record the deposit" run={(d) => act("record_deposit", { tenancyId: t.id, amountPaise: paise(d, "amount"), reference: text(d, "reference") }, "Deposit recorded.")}>
@@ -122,7 +124,9 @@ function Past({ flat, t }: { flat: FlatFile; t: PastTenancy }) {
   const owed = flat.rent.filter((r) => r.tenancy_id === t.id && leftOf(r) > 0);
   return (
     <li className="border-t border-line py-5 first:border-t-0 first:pt-0">
-      <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Lived here", `${day(t.start_date)} to ${day(t.end_date)}`], ["Deposit the owner had", rupees(t.deposit_received_paise)], ["Taken off", rupees(t.deposit_deducted_paise)], ["Rent paid ahead", rupees(t.advance_due_back_paise)], ["For the owner to return", rupees(t.deposit_to_return_paise)]]} />
+      <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Lived here", `${day(t.start_date)} to ${day(t.end_date)}`], ["Deposit the owner had", rupees(t.deposit_received_paise)], ["Taken off", rupees(t.deposit_deducted_paise)], ["Rent paid ahead", rupees(t.advance_due_back_paise)], ...(t.unused_rent_status ? [[{ waiting: "Unused rent, waiting for the owner", approved: "Unused rent, going back", declined: "Unused rent the owner keeps" }[t.unused_rent_status]!, rupees(t.unused_rent_paise)] as const] : []), ["For the owner to return", rupees(t.deposit_to_return_paise)]]} />
+      {t.unused_rent_status === "waiting" ? <OwnerSaid target="unused_rent" id={t.id} /> : null}
+      <Files of="tenancy" id={t.id} title="Receipts" />
       {t.deposit_returned_on ? <p className="mt-3">Deposit given back on {day(t.deposit_returned_on)}.</p> : Number(t.deposit_to_return_paise) > 0 ? (
         <Fold title="The deposit was given back">
           <div className="max-w-sm"><RunForm button="Record it" run={(d) => act("record_deposit_return", { tenancyId: t.id, reference: text(d, "reference") }, "Deposit marked as given back.")}><Field label="Bank reference" name="reference" required minLength={3} maxLength={80} /></RunForm></div>
@@ -135,7 +139,7 @@ function Past({ flat, t }: { flat: FlatFile; t: PastTenancy }) {
 
 export function TenantPart({ flat }: { flat: FlatFile }) {
   const accepted = flat.applicants.find((a) => a.status === "accepted");
-  const owing = flat.past.some((t) => flat.rent.some((r) => r.tenancy_id === t.id && leftOf(r) > 0));
+  const owing = flat.past.some((t) => t.unused_rent_status === "waiting" || (Number(t.deposit_to_return_paise) > 0 && !t.deposit_returned_on) || flat.rent.some((r) => r.tenancy_id === t.id && leftOf(r) > 0));
   return (
     <>
       {flat.tenancy?.status === "move_in_pending" ? <Unconfirmed t={flat.tenancy} /> : null}
@@ -145,7 +149,7 @@ export function TenantPart({ flat }: { flat: FlatFile }) {
       {!flat.tenancy && !accepted ? (
         <>
           <p className="mb-4 text-muted">Nobody lives here. A new tenant can move in once the owner has said yes to their application.</p>
-          {flat.agreement?.status === "active" ? <Fold title="Someone already lived here before Ibhan"><ExistingTenant flat={flat} /></Fold> : null}
+          {flat.agreement?.status === "active" && !flat.past.length ? <Fold title="Someone already lived here before Ibhan"><ExistingTenant flat={flat} /></Fold> : null}
         </>
       ) : null}
       {flat.past.length ? <Fold title={`Earlier tenants (${flat.past.length})`} open={owing}><ul>{flat.past.map((t) => <Past key={t.id} flat={flat} t={t} />)}</ul></Fold> : null}

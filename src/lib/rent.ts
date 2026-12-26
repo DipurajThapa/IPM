@@ -105,22 +105,30 @@ export async function chargeMonthsOwed(db: DbClient, tenancyId?: string): Promis
 
 /**
  * The tenant has left: the month they left in is charged by the day, later months not at all.
- * Returns the rent paid beyond that, which goes back to the tenant.
+ * Returns the rent paid beyond that: whole months ahead go back to the tenant, and the unused days
+ * of the month they left in go back only if the owner says so.
  */
-export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyId: string; leftOn: string }): Promise<number> {
+export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyId: string; leftOn: string }): Promise<{ ahead: number; unused: number }> {
   const terms = await loadTerms(tx, input.tenancyId);
   const leftMonth = input.leftOn.slice(0, 7);
-  const later = await tx.query<{ id: string; period_key: string; amount: string; paid: string }>(
+  const later = await tx.query<{ id: string; period_key: string; amount: string; paid: string; repaired: string }>(
     `SELECT ch.id, ch.period_key, ch.amount_paise::text AS amount,
-            COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)::text AS paid
+            COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)::text AS paid,
+            COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa JOIN payments pm ON pm.id = pa.payment_id
+              WHERE pa.charge_id = ch.id AND NOT pa.is_reversed AND pm.provider = 'repair_credit'), 0)::text AS repaired
      FROM charges ch WHERE ch.tenancy_id = $1 AND ch.category = 'rent' AND ch.period_key >= $2 AND ch.status <> 'waived'`,
     [input.tenancyId, leftMonth]
   );
-  let advance = 0;
+  let ahead = 0;
+  let unused = 0;
   for (const c of later.rows) {
     const [amount, paid] = [Number(c.amount), Number(c.paid)];
     const due = c.period_key === leftMonth && terms.start <= todayInIndia() ? rentForMonth(terms, leftMonth).amountPaise : 0;
-    advance += Math.max(paid - due, 0);
+    // What a repair the tenant paid for covered is their own money, so it goes back without asking.
+    const over = Math.max(paid - due, 0);
+    const theirs = c.period_key === leftMonth && terms.start <= todayInIndia() ? Math.min(over, Number(c.repaired)) : over;
+    ahead += theirs;
+    unused += over - theirs;
     const owed = Math.max(due, paid);
     if (owed >= amount) continue;
     // A month nobody owes anything for is marked waived, because a charge cannot be zero.
@@ -138,13 +146,7 @@ export async function settleLeavingMonth(tx: DbClient, input: Actor & { tenancyI
       action: "charge.lowered_after_leaving", correlationId: input.correlationId, metadata: { from: amount, to: owed },
     });
   }
-  // The owner's report must not keep rent that is being given back.
-  if (advance > 0) await tx.query(
-    `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
-     VALUES ('rent_returned', $1, $2, $1, 'rent_collected', 'debit', $3, $4)`,
-    [input.tenancyId, terms.propertyId, advance, input.actorAccountId]
-  );
-  return advance;
+  return { ahead, unused };
 }
 
 /** Asks the owner about a renewal. Nothing about the tenancy changes until they say yes. */

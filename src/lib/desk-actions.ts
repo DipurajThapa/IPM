@@ -10,7 +10,7 @@ import { inviteLogin, removeLogin, resetLogin, setLoginLevel } from "@/lib/login
 import { correctContact, eraseContact } from "@/lib/people-records";
 import { changePhoto, confirmListing, editListing, moveListing, releaseReservation } from "@/lib/listings";
 import { settleMessage } from "@/lib/messages";
-import { recordOwnerAnswer } from "@/lib/owner-decisions";
+import { recordOwnerAnswer, DECISION_TARGETS } from "@/lib/owner-decisions";
 import { attachSignedAgreement, createOwnerLink, createTenantLink, prepareOwnerOffer, type StaffActor, addRep, removeRep } from "@/lib/owner-onboarding";
 import { activateManagementAgreement, addPropertyAsset, offboardOwnerManagement, updateKeyCustody, verifyOwnership } from "@/lib/properties";
 import { proposeRenewal } from "@/lib/rent";
@@ -82,11 +82,11 @@ export const DESK_ACTIONS = {
   move_keys: action(z.object({ assetId: id, propertyId: id, custodyHolder: z.string().trim().min(2).max(80) }), (db, a, i) => updateKeyCustody(db, { ...i, ...by(a) })),
   send_to_owner: action(z.object({ target: z.enum(["listing", "application"]), id, summary: z.string().trim().max(1000).optional() }), desk.sendToOwner),
   owner_answer: action(
-    z.object({ target: z.enum(["quote", "application", "listing", "renewal", "tenant", "tenant_bill"]), id, decision: z.enum(["approved", "declined"]), note, version: z.number().int().optional() }),
+    z.object({ target: z.enum(DECISION_TARGETS), id, decision: z.enum(["approved", "declined"]), note, version: z.number().int().optional() }),
     recordOwnerAnswer
   ),
   price_repair: action(
-    z.object({ requestId: id, vendorId: id.optional(), newVendor: z.string().trim().min(2).max(120).optional(), amountPaise: price, scopeText: note, liability: z.enum(["owner", "tenant", "ipm"]).optional() }),
+    z.object({ requestId: id, vendorId: id.optional(), newVendor: z.string().trim().min(2).max(120).optional(), amountPaise: price, scopeText: note, liability: z.enum(["owner", "tenant", "ipm"]).optional(), why: z.string().trim().max(300).optional() }),
     desk.priceRepair
   ),
   cancel_repair: action(z.object({ requestId: id, reason: note }), (db, a, i) => cancelServiceRequest(db, { ...i, ...by(a) })),

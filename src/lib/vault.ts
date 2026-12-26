@@ -1,4 +1,5 @@
 import { listingPhotosChanged } from "@/lib/listings";
+import { canUseFiles } from "@/lib/attachments";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -199,6 +200,12 @@ export function createVaultAdapterFromEnv(): StorageAdapter {
   return new LocalVaultAdapter(vaultDir ?? path.join(process.cwd(), ".vault"));
 }
 
+/** "erase-pending" tells the purge to destroy a stored file, so no uploader may give their file that name. */
+export const keptName = (name: string) => {
+  const base = path.basename(name);
+  return base === "erase-pending" ? `file-${base}` : base;
+};
+
 export async function uploadPrivateDocument(
   db: DbClient,
   vault: StorageAdapter,
@@ -240,7 +247,7 @@ export async function uploadPrivateDocument(
         input.ownerEntityType,
         input.ownerEntityId,
         storageKey,
-        path.basename(input.originalFilename),
+        keptName(input.originalFilename),
         input.mimeType,
         input.bytes.length,
         sha256,
@@ -366,11 +373,8 @@ export async function retrieveAuthorizedDocument(
         scopeId: doc.owner_entity_id,
       }) && (await ownerPaperIds(db, input.requestingAccountId, [doc.owner_entity_id])).has(doc.id)
         || (await isTenantsAgreement(db, input.requestingAccountId, doc.id));
-    } else if (doc.owner_entity_type === "tenancy") {
-      isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["tenant", "owner", "owner_rep"], {
-        scopeType: "tenancy",
-        scopeId: doc.owner_entity_id,
-      });
+    } else if (doc.owner_entity_type === "tenancy" || doc.owner_entity_type === "request" || doc.owner_entity_type === "statement") {
+      isEntityScoped = await canUseFiles(db, input.requestingAccountId, doc.owner_entity_type, doc.owner_entity_id);
     } else if (doc.owner_entity_type === "work_order") {
       isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["vendor_manager", "technician"], {
         scopeType: "work_order",

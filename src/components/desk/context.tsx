@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Desk } from "@/lib/desk";
 import type { DeskActionName } from "@/lib/desk-actions";
+import type { FlatPart } from "@/lib/desk-todos";
 import type { PrivateLink } from "@/components/desk/LinkToSend";
 import { PageState } from "@/components/kit/ui";
 import { call, useLoad } from "@/components/kit/api";
@@ -25,7 +26,10 @@ interface Tools {
   link: PrivateLink | null;
   giveLink: (link: PrivateLink | null) => void;
   flatId: string | null;
-  openFlat: (id: string | null) => void;
+  openFlat: (id: string | null, part?: FlatPart) => void;
+  /** Where on the flat's page to land, when a to-do asked for one place. */
+  part: FlatPart | null;
+  clearNotice: () => void;
 }
 
 const Context = createContext<Tools | null>(null);
@@ -57,9 +61,11 @@ export function DeskProvider({ children, onOpenFlat }: { children: React.ReactNo
     return result;
   }, [reload]);
   const act = useCallback(<T,>(action: DeskActionName, input: object, done?: Done<T>) => post<T>("/api/v1/admin/desk", { action, ...input }, done), [post]);
-  const openFlat = useCallback((id: string | null) => { setFlatId(id); if (id) onOpenFlat(); }, [onOpenFlat]);
+  const [part, setPart] = useState<FlatPart | null>(null);
+  const openFlat = useCallback((id: string | null, to?: FlatPart) => { setFlatId(id); setPart(to ?? null); setNotice(""); window.scrollTo(0, 0); if (id) onOpenFlat(); }, [onOpenFlat]);
+  const clearNotice = useCallback(() => setNotice(""), []);
 
-  const tools = useMemo(() => (desk ? { desk, act, post, reload, showOlder, notice, stale: error, link, giveLink, flatId, openFlat } : null), [desk, act, post, reload, showOlder, notice, error, link, flatId, openFlat]);
+  const tools = useMemo(() => (desk ? { desk, act, post, reload, showOlder, notice, stale: error, link, giveLink, flatId, openFlat, part, clearNotice } : null), [desk, act, post, reload, showOlder, notice, error, link, flatId, openFlat, part, clearNotice]);
   if (!tools) return <PageState error={error} retry={() => void reload()} />;
   return <Context.Provider value={tools}>{children}</Context.Provider>;
 }

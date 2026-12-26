@@ -18,7 +18,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       `SELECT 1 FROM work_orders wo JOIN vendors v ON v.id = wo.vendor_id
        JOIN role_grants rg ON rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())
         AND ((rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id) OR (rg.scope_type = 'work_order' AND rg.scope_id = wo.id))
-       WHERE wo.id = $1 AND wo.status <> 'cancelled' AND EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved')`,
+       WHERE wo.id = $1 AND wo.status NOT IN ('cancelled', 'declined') AND EXISTS (SELECT 1 FROM quotes q WHERE q.work_order_id = wo.id AND q.status = 'approved')`,
       [id, session.accountId]
     );
     if (!mine.rows[0]) throw new ApiError(403, "FORBIDDEN", "You cannot send a bill for this job.");

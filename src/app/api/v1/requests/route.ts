@@ -26,7 +26,7 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("triage"),
     requestId: z.string().uuid(),
     priority: z.enum(["emergency", "urgent", "standard", "preventive"]),
-    liability: z.enum(["owner", "tenant", "ipm", "shared"]),
+    liability: z.enum(["owner", "tenant", "ipm"]),
     liabilityReason: z.string().min(2),
   }),
   z.object({
@@ -57,7 +57,7 @@ export async function GET(req: Request) {
         )
       : await db.query(
           `SELECT sr.id, sr.property_id, sr.tenancy_id, sr.category, sr.description,
-                  sr.priority, sr.status, sr.resolution_notes, sr.created_at,
+                  sr.priority, sr.status, sr.resolution_notes, sr.created_at, sr.liability, sr.liability_reason,
                   c.name AS complex_name,
                   (SELECT w.scheduled_start FROM work_orders w WHERE w.request_id = sr.id AND w.status = 'scheduled' ORDER BY w.created_at DESC LIMIT 1) AS coming_at,
                   (${CAN_REOPEN} AND sr.tenancy_id IN (SELECT me.tenancy_id FROM tenancy_parties me JOIN tenancies mt ON mt.id = me.tenancy_id WHERE me.person_id = $2 AND mt.status IN ('active', 'notice'))) AS can_reopen,

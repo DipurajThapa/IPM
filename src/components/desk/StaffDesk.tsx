@@ -22,14 +22,14 @@ const ICONS = { Today: LayoutDashboard, Enquiries: Inbox, Flats: Building2, "Ren
 const GROUPS: [string, Tab[]][] = [["Daily work", ["Today", "Enquiries", "Flats", "Renter visits"]], ["Records", ["People", "Blog", "Settings"]]];
 
 function Screen({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
-  const { desk, notice, stale, link, giveLink, openFlat, showOlder, flatId } = useDesk();
+  const { desk, notice, stale, link, giveLink, openFlat, showOlder, flatId, clearNotice } = useDesk();
   const [now] = useState(() => Date.now());
   const booked = desk.visits.filter((v) => v.status === "scheduled");
   const count: Partial<Record<Tab, number>> = {
     Enquiries: desk.leads.filter((l) => l.status === "submitted").length,
     "Renter visits": booked.length,
   };
-  const go = (t: Tab) => { if (t === "Flats") openFlat(null); setTab(t); };
+  const go = (t: Tab) => { if (t === "Flats") openFlat(null); clearNotice(); window.scrollTo(0, 0); setTab(t); };
   const menu = GROUPS.map(([title, tabs]) => ({ title, items: tabs.map((t) => ({ label: t, icon: ICONS[t], count: count[t], active: tab === t, onClick: () => go(t) })) }));
   const coming = booked.filter((v) => +new Date(v.start_at) > now).sort((a, b) => +new Date(a.start_at) - +new Date(b.start_at)).slice(0, 8);
   const Current = SCREENS[tab];
@@ -38,7 +38,7 @@ function Screen({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   return (
     <DashShell title="Staff desk" label="Staff desk" menu={menu}
       aside={tab === "Today" ? <Feed title="Visits coming up" empty="No visits are booked." events={coming.map((v) => ({ key: v.id, at: moment(v.start_at), icon: CalendarDays, title: v.full_name ?? "No name", detail: v.title }))} /> : null}>
-      <div className="space-y-3 empty:hidden">
+      <div className="sticky top-2 z-20 space-y-3 empty:hidden">
         {notice ? <Notice kind="ok">{notice}</Notice> : null}
         {link ? <div className="space-y-2"><LinkToSend {...link} /><button type="button" className={LINK} onClick={() => giveLink(null)}>I have sent it. Hide the link</button></div> : null}
         {stale ? <Notice kind="err">This page may be out of date. {stale}</Notice> : null}

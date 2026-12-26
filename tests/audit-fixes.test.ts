@@ -1,3 +1,4 @@
+import { keptName } from "@/lib/vault";
 /** Second-pass verification. Each test asserts CORRECT behaviour, so a failure is a finding. */
 import fs from "fs";
 import os from "os";
@@ -13,9 +14,11 @@ import {
   answerJob, approveVendorInvoice, closeServiceRequest, createServiceRequest, offboardVendor, registerAndApproveVendor, reopenAsTenant,
   submitCompletionAndQa, triageServiceRequest,
 } from "@/lib/service-ops";
-import { finishRepair, moveTenantOut, priceRepair, recordDeposit, recordRent } from "@/lib/desk-ops";
+import { finishRepair, moveTenantOut, priceRepair, recordDeposit, recordDepositReturn, recordRent } from "@/lib/desk-ops";
 import { recordTenantBill } from "@/lib/tenant-bills";
 import { decideAsOwner } from "@/lib/owner-decisions";
+import { canUseFiles } from "@/lib/attachments";
+import { goesByItself } from "@/lib/mail";
 import { queueTurnNotices } from "@/lib/notices";
 import { runRounds } from "@/lib/rounds";
 import { settleMessage, waitingMessages } from "@/lib/messages";
@@ -288,11 +291,14 @@ describe("the four business rules", () => {
     expect(await count("charges WHERE status NOT IN ('paid', 'waived')")).toBe(0);
     expect(await collected()).toBe(6 * 2000000 + 1677400);
   });
-  it("rent paid ahead goes back to the tenant and leaves the owner's rent", async () => {
+  it("whole months paid ahead go back; unused days go back only if the owner says so", async () => {
     await runRounds(db);
     await paid([...toNovember, "2026-12", "2027-01"]);
-    const { refundBalancePaise } = await leave();
-    expect(refundBalancePaise).toBe(4000000 + 2000000 + (2000000 - 1677400));
+    const { refundBalancePaise, unusedRentPaise } = await leave();
+    expect([refundBalancePaise, unusedRentPaise]).toEqual([6000000, 322600]);
+    await expect(recordDepositReturn(db, staff(), { tenancyId, reference: "BACK" })).rejects.toThrow("UNUSED_RENT_WAITING");
+    await decideAsOwner(db, { ...owner, correlationId: cid() }, { target: "unused_rent", id: tenancyId, decision: "approved" });
+    expect(Number((await rows(`SELECT refunded_paise FROM deposit_obligations`))[0].refunded_paise)).toBe(6322600);
     expect(await collected()).toBe(6 * 2000000 + 1677400);
   });
   it("only the tenant reopens a closed repair", async () => {
@@ -310,5 +316,39 @@ describe("the four business rules", () => {
     await runRounds(db);
     expect((await waiting("tenant@v.test")).filter((m) => /Your rent/.test(m.body))).toHaveLength(1);
     expect((await waiting("admin@v.test")).filter((m) => /past its deadline/.test(m.body))).toHaveLength(1);
+  });
+});
+
+describe("files and messages", () => {
+  it("shows a repair's and a tenancy's files to its own people only", async () => {
+    const r = await report();
+    const other = await user("other@v.test", "vendor_manager", "organisation", crypto.randomUUID());
+    for (const of of ["request", "tenancy"] as const) {
+      const id = of === "request" ? r : tenancyId;
+      for (const who of [admin, owner.accountId, tenant.accountId]) expect(await canUseFiles(db, who, of, id)).toBe(true);
+      expect(await canUseFiles(db, other.accountId, of, id)).toBe(false);
+    }
+  });
+  it("keeps an earlier owner's time closed to the next owner", async () => {
+    const r = await report();
+    await db.query(
+      `INSERT INTO management_agreements (property_id, owner_person_id, status, effective_until, service_scope, fee_type, fee_value) VALUES ((SELECT property_id FROM service_requests WHERE id = $1), $2, 'terminated', NOW() + INTERVAL '1 minute', 'full_management', 'percentage', 0)`,
+      [r, tenant.personId]
+    );
+    expect(await canUseFiles(db, owner.accountId, "request", r)).toBe(false);
+    expect(await canUseFiles(db, tenant.accountId, "request", r)).toBe(true);
+    await db.query(`DELETE FROM management_agreements WHERE owner_person_id = $1`, [tenant.personId]);
+  });
+  it("never lets an uploader's file name mark it for destruction", () => {
+    expect(keptName("erase-pending")).toBe("file-erase-pending");
+    expect(keptName("docs/erase-pending")).toBe("file-erase-pending");
+    expect(keptName("receipt.pdf")).toBe("receipt.pdf");
+  });
+  it("chases money a second time only when a person says so", () => {
+    expect(goesByItself("your_turn", "turn:rent:abc:1")).toBe(true);
+    expect(goesByItself("your_turn", "turn:rent:abc:7")).toBe(false);
+    expect(goesByItself("your_turn", "turn:notice:abc")).toBe(false);
+    expect(goesByItself("visit_booked", "visit:abc")).toBe(true);
+    expect(goesByItself("flat_match", "match:abc")).toBe(false);
   });
 });

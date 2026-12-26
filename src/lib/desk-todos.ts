@@ -1,4 +1,5 @@
 import type { FlatFile } from "@/lib/flats";
+import { month } from "@/components/kit/words";
 
 const DAY = 24 * 60 * 60 * 1000;
 const VISIT_GAP_DAYS: Record<string, number> = { fortnightly: 14, monthly: 31 };
@@ -75,11 +76,12 @@ export function flatTodos(f: FlatFile, now = Date.now()): Todo[] {
   if (f.tenancy && f.tenancy.end_date < today) todos.push({ text: "The agreement has ended. Renew it or record the move-out", part: "tenant" });
   else if (f.tenancy && f.tenancy.end_date <= new Date(now + 30 * DAY).toISOString().slice(0, 10) && !f.renewal) todos.push({ text: "The agreement ends within a month. Renew it or plan the move-out", part: "tenant" });
   for (const r of f.rent) {
-    if (r.due_date < today && Number(r.paid_paise) < Number(r.amount_paise)) todos.push({ text: `Rent for ${r.period_key} is late. Call the tenant`, part: "tenant" });
+    if (r.due_date < today && Number(r.paid_paise) < Number(r.amount_paise)) todos.push({ text: `Rent for ${month(r.period_key)} is late. Call the tenant`, part: "tenant" });
   }
   if (f.tenancy && Number(f.tenancy.deposit_received_paise) < Number(f.tenancy.security_deposit_paise)) todos.push({ text: "Record the deposit once the owner has it", part: "tenant" });
   for (const t of f.past) {
-    if (Number(t.deposit_to_return_paise) > 0 && !t.deposit_returned_on) todos.push({ text: `Record the deposit given back to ${t.tenant_name ?? "the last tenant"}`, part: "tenant" });
+    if (t.unused_rent_status === "waiting") todos.push({ text: `Owner to decide on unused rent for ${t.tenant_name ?? "the last tenant"}`, part: "tenant", waiting: true });
+    else if (Number(t.deposit_to_return_paise) > 0 && !t.deposit_returned_on) todos.push({ text: `Record the deposit given back to ${t.tenant_name ?? "the last tenant"}`, part: "tenant" });
   }
   if (f.renewal?.status === "waiting") todos.push({ text: "Waiting for the owner to answer on the renewal", part: "tenant", waiting: true });
   if (f.renewal?.status === "declined") todos.push({ text: "The owner said no to the renewal. Talk to them and the tenant", part: "tenant" });

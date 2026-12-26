@@ -78,6 +78,8 @@ const TURNS = [
    FROM quotes q JOIN work_orders w ON w.id = q.work_order_id ${OWNER_OF("w.property_id")} WHERE q.status = 'submitted'`,
   `SELECT ${ROW}, 'tenant-bill:' || b.id AS key, 'Your tenant paid for a repair. Please say whether it comes off their rent.' AS what
    FROM tenant_bills b ${OWNER_OF("b.property_id")} WHERE b.status = 'waiting'`,
+  `SELECT ${ROW}, 'unused-rent:' || t.id AS key, 'A tenant left part way through a month. Please say whether the rent for the unused days goes back.' AS what
+   FROM deposit_obligations d JOIN tenancies t ON t.id = d.tenancy_id ${OWNER_OF("t.property_id")} WHERE d.unused_rent_status = 'waiting'`,
   // A manager hears of a repair still open a day after its deadline.
   `SELECT p.id AS person_id, p.full_name, a.email, TRUE AS has_login, 'late-repair:' || s.id || ':' || EXTRACT(EPOCH FROM s.sla_due_at)::bigint || ':' || p.id AS key,
      'A repair at ' || c.name || ' is more than a day past its deadline: ' || LEFT(s.description, 60) AS what
@@ -95,7 +97,7 @@ const TURNS = [
   `SELECT ${ROW}, 'rent:' || late.newest || ':' || CASE WHEN late.days >= 15 THEN 15 WHEN late.days >= 7 THEN 7 ELSE 1 END AS key,
      'Your rent of Rs ' || TO_CHAR(late.owed / 100.0, 'FM99999999990') || ' for ' || late.months || ' is not recorded yet.' AS what
    FROM (
-     SELECT ch.tenancy_id, (ARRAY_AGG(ch.id ORDER BY ch.due_date DESC))[1] AS newest, STRING_AGG(ch.period_key, ', ' ORDER BY ch.period_key) AS months,
+     SELECT ch.tenancy_id, (ARRAY_AGG(ch.id ORDER BY ch.due_date DESC))[1] AS newest, STRING_AGG(TO_CHAR(TO_DATE(ch.period_key, 'YYYY-MM'), 'FMMonth YYYY'), ', ' ORDER BY ch.period_key) AS months,
        (NOW() AT TIME ZONE 'Asia/Kolkata')::date - MAX(ch.due_date) AS days,
        SUM(ch.amount_paise - COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)) AS owed
      FROM charges ch
@@ -114,7 +116,7 @@ const NEWS = [
   `SELECT ${ROW}, 'repair-closed:' || e.id AS key, 'Your repair is marked as finished. Call us if it is not right.' AS what
    FROM service_requests s JOIN audit_events e ON e.entity_type = 'service_request' AND e.entity_id = s.id AND e.action = 'service_request.closed'
    ${TENANT_OF("s.tenancy_id")} WHERE s.status = 'closed' AND ${RECENT("e.occurred_at")}`,
-  `SELECT ${ROW}, 'report:' || st.id AS key, 'Your report for ' || st.period_key || ' is ready.' AS what
+  `SELECT ${ROW}, 'report:' || st.id AS key, 'Your report for ' || TO_CHAR(TO_DATE(st.period_key, 'YYYY-MM'), 'FMMonth YYYY') || ' is ready.' AS what
    FROM owner_statements st ${to("st.owner_person_id")} WHERE ${RECENT("st.created_at")}`,
   `SELECT ${ROW}, 'renewed:' || r.id AS key, 'The owner agreed to renew your rent agreement.' AS what
    FROM tenancy_renewals r ${TENANT_OF("r.tenancy_id")} WHERE r.status = 'approved' AND ${RECENT("r.decided_at")}`,

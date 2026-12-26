@@ -337,9 +337,16 @@ export async function reversePayment(
   input: { paymentId: string; reason: string; actorAccountId: string; correlationId: string }
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    // Money counted when the tenancy closed has already been given back or netted off.
+    const settled = await tx.query(
+      `SELECT 1 FROM payments p JOIN audit_events e ON e.entity_type = 'tenancy' AND e.entity_id = p.tenancy_id AND e.action = 'tenancy.ended'
+       WHERE p.id = $1 AND p.reconciled_at <= e.occurred_at`,
+      [input.paymentId]
+    );
+    if (settled.rows[0]) throw new Error("SETTLED_AT_MOVE_OUT");
     const payRes = await tx.query<{ id: string; tenancy_id: string; property_id: string; amount_paise: string }>(
       `UPDATE payments p SET reconciliation_status = 'reversed', provider_txn_ref = p.provider_txn_ref || ' undone ' || p.id, version = p.version + 1
-       FROM tenancies t WHERE p.id = $1 AND t.id = p.tenancy_id AND p.reconciliation_status = 'reconciled' AND p.provider NOT IN ('repair_credit', 'deposit')
+       FROM tenancies t WHERE p.id = $1 AND t.id = p.tenancy_id AND p.reconciliation_status = 'reconciled' AND p.provider NOT IN ('repair_credit', 'deposit', 'rent_ahead')
        RETURNING p.id, p.tenancy_id, t.property_id, p.amount_paise::text`,
       [input.paymentId]
     );
@@ -399,7 +406,7 @@ export async function processTenancyExit(
     actorAccountId: string;
     correlationId: string;
   }
-): Promise<{ refundBalancePaise: number }> {
+): Promise<{ refundBalancePaise: number; unusedRentPaise: number }> {
   if (!input.keysReturned) throw new Error("KEYS_RETURN_REQUIRED");
   if (input.leftOn && input.leftOn > todayInIndia()) throw new Error("DATE_IN_FUTURE");
   return db.transaction(async (tx) => {
@@ -412,7 +419,7 @@ export async function processTenancyExit(
     // Rent is owed up to the day they left, whether that is before or after the agreement's last day.
     await tx.query(`UPDATE tenancies SET end_date = $2::date WHERE id = $1`, [input.tenancyId, leftOn]);
     await chargeMonthsOwed(tx, input.tenancyId);
-    const advance = await settleLeavingMonth(tx, { tenancyId: input.tenancyId, leftOn, actorAccountId: input.actorAccountId, correlationId: input.correlationId });
+    const { ahead, unused } = await settleLeavingMonth(tx, { tenancyId: input.tenancyId, leftOn, actorAccountId: input.actorAccountId, correlationId: input.correlationId });
     const tRes = await tx.query<{ id: string; property_id: string }>(
       `UPDATE tenancies
        SET status = 'ended', move_out_inspection_id = $2, keys_returned = TRUE, version = version + 1, updated_at = NOW()
@@ -422,6 +429,18 @@ export async function processTenancyExit(
     );
     const t = tRes.rows[0];
     if (!t) throw new Error("TENANCY_NOT_ACTIVE");
+    const actor = { tenancyId: t.id, actorAccountId: input.actorAccountId, correlationId: input.correlationId };
+
+    // Money paid beyond the move-out day first covers any month still unpaid. Only what is then spare can go back.
+    const moved = await creditRent(tx, { ...actor, propertyId: t.property_id, provider: "rent_ahead", tag: t.id, paise: ahead + unused });
+    const aheadBack = ahead - Math.min(ahead, moved);
+    const unusedAsk = unused - (moved - Math.min(ahead, moved));
+    // The owner's report must not keep rent that is being given back, or count moved rent twice.
+    if (moved + aheadBack > 0) await tx.query(
+      `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
+       VALUES ('rent_returned', $1, $2, $1, 'rent_collected', 'debit', $3, $4)`,
+      [t.id, t.property_id, moved + aheadBack, input.actorAccountId]
+    );
 
     const depRes = await tx.query<{ received_paise: string; expected_paise: string }>(
       `SELECT received_paise::text, expected_paise::text FROM deposit_obligations WHERE tenancy_id = $1`,
@@ -438,15 +457,16 @@ export async function processTenancyExit(
            disputed_paise = $3::bigint,
            refunded_paise = $4::bigint,
            advance_due_back_paise = $5::bigint,
+           unused_rent_paise = $6::bigint,
+           unused_rent_status = CASE WHEN $6::bigint > 0 THEN 'waiting' END,
            status = CASE WHEN $3::bigint > 0 THEN 'disputed' ELSE 'settled' END,
            version = version + 1,
            updated_at = NOW()
        WHERE tenancy_id = $1`,
-      [t.id, input.approvedDeductionsPaise, disputed, balance + advance, advance]
+      [t.id, input.approvedDeductionsPaise, disputed, balance + aheadBack, aheadBack, unusedAsk]
     );
 
     // A repair the tenant paid for comes off the rent first, then unpaid rent comes off the deposit.
-    const actor = { tenancyId: t.id, actorAccountId: input.actorAccountId, correlationId: input.correlationId };
     await settleTenantBills(tx, actor);
     const rentTaken = await creditRent(tx, { ...actor, propertyId: t.property_id, provider: "deposit", tag: t.id, paise: balance });
     const final = await tx.query<{ back: string }>(
@@ -476,10 +496,10 @@ export async function processTenancyExit(
       entityId: t.id,
       action: "tenancy.ended",
       correlationId: input.correlationId,
-      metadata: { refundBalancePaise, rentFromDepositPaise: rentTaken, advancePaise: advance, disputedPaise: disputed, leftOn, agreementEnd: lived.rows[0].end },
+      metadata: { refundBalancePaise, rentFromDepositPaise: rentTaken, advancePaise: aheadBack, unusedRentPaise: unusedAsk, disputedPaise: disputed, leftOn, agreementEnd: lived.rows[0].end },
     });
 
-    return { refundBalancePaise };
+    return { refundBalancePaise, unusedRentPaise: unusedAsk };
   });
 }
 

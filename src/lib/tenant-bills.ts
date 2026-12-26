@@ -8,7 +8,7 @@ interface Actor { actorAccountId: string | null; correlationId: string }
 const PAID_ON_CHARGE = `COALESCE((SELECT SUM(pa.allocated_paise) FROM payment_allocations pa WHERE pa.charge_id = ch.id AND NOT pa.is_reversed), 0)`;
 
 /** Settles owed rent, oldest month first, from money the tenant has already put in. Returns how much it used. */
-export async function creditRent(tx: DbClient, input: Actor & { tenancyId: string; propertyId: string; provider: "repair_credit" | "deposit"; tag: string; paise: number }): Promise<number> {
+export async function creditRent(tx: DbClient, input: Actor & { tenancyId: string; propertyId: string; provider: "repair_credit" | "deposit" | "rent_ahead"; tag: string; paise: number }): Promise<number> {
   const owed = await tx.query<{ id: string; amount: string; paid: string }>(
     `SELECT ch.id, ch.amount_paise::text AS amount, ${PAID_ON_CHARGE}::text AS paid FROM charges ch
      WHERE ch.tenancy_id = $1 AND ch.category = 'rent' AND ch.status <> 'waived' AND ch.amount_paise > ${PAID_ON_CHARGE} ORDER BY ch.period_key`,
@@ -42,13 +42,18 @@ export async function creditRent(tx: DbClient, input: Actor & { tenancyId: strin
 /** Staff write down a repair the tenant paid for. Any job still open for it ends, and the owner is asked. */
 export async function recordTenantBill(db: DbClient, input: { requestId: string; amountPaise: number; billNumber: string; actorAccountId: string; correlationId: string }): Promise<void> {
   await db.transaction(async (tx) => {
-    const req = await tx.query<{ property_id: string; tenancy_id: string | null }>(
-      `SELECT property_id, tenancy_id FROM service_requests WHERE id = $1 AND status NOT IN ('closed', 'cancelled') FOR UPDATE`,
+    // A bill the owner said no to can be entered again, so a typing slip is not the end of it.
+    const req = await tx.query<{ property_id: string; tenancy_id: string | null; status: string; liability: string | null }>(
+      `SELECT property_id, tenancy_id, status, liability FROM service_requests s WHERE id = $1 AND (status NOT IN ('closed', 'cancelled')
+         OR (status = 'cancelled' AND EXISTS (SELECT 1 FROM tenant_bills b WHERE b.request_id = s.id AND b.status = 'declined')
+           AND NOT EXISTS (SELECT 1 FROM tenant_bills b WHERE b.request_id = s.id AND b.status <> 'declined'))) FOR UPDATE`,
       [input.requestId]
     );
     const r = req.rows[0];
     if (!r?.tenancy_id) throw new Error("NOT_OPEN");
-    await cancelServiceRequest(tx, { ...input, reason: "The tenant paid for this repair." });
+    // Only the owner's cost can come off the owner's rent.
+    if (r.liability && r.liability !== "owner") throw new Error("TENANT_BILL_NOT_OWNERS");
+    if (r.status !== "cancelled") await cancelServiceRequest(tx, { ...input, reason: "The tenant paid for this repair." });
     const made = await tx.query<{ id: string }>(
       `INSERT INTO tenant_bills (request_id, tenancy_id, property_id, amount_paise, bill_number, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
       [input.requestId, r.tenancy_id, r.property_id, input.amountPaise, input.billNumber, input.actorAccountId]
@@ -65,10 +70,12 @@ export async function recordTenantBill(db: DbClient, input: { requestId: string;
  * After the tenant has left, what is left is given back with the deposit.
  */
 export async function settleTenantBills(tx: DbClient, actor: Actor & { tenancyId: string }): Promise<void> {
+  // Lock first and add up second: a second run waiting on the lock must see what the first one applied.
+  await tx.query(`SELECT id FROM tenant_bills WHERE tenancy_id = $1 AND status = 'approved' FOR UPDATE`, [actor.tenancyId]);
   const bills = await tx.query<{ id: string; property_id: string; status: string; left: string }>(
     `SELECT b.id, b.property_id, t.status, (b.amount_paise - COALESCE((SELECT SUM(p.amount_paise) FROM payments p
          WHERE p.provider = 'repair_credit' AND p.reconciliation_status = 'reconciled' AND p.provider_txn_ref LIKE b.id || ':%'), 0))::text AS left
-     FROM tenant_bills b JOIN tenancies t ON t.id = b.tenancy_id WHERE b.tenancy_id = $1 AND b.status = 'approved' ORDER BY b.created_at FOR UPDATE OF b`,
+     FROM tenant_bills b JOIN tenancies t ON t.id = b.tenancy_id WHERE b.tenancy_id = $1 AND b.status = 'approved' ORDER BY b.created_at`,
     [actor.tenancyId]
   );
   for (const b of bills.rows) {

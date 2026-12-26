@@ -112,7 +112,7 @@ export function Act({ label, run, sure, look = "plain" }: { label: string; run: 
     <span className="inline-flex flex-col gap-2">
       {asking ? <span role="status" className="max-w-[44ch] text-sm">{sure}</span> : null}
       <span className="flex flex-wrap gap-2">
-        <button type="button" onClick={go} disabled={busy} aria-describedby={error ? errorId : undefined} className={BUTTON[look]}>{asking ? `Yes, ${label.toLowerCase()}` : label}</button>
+        <button type="button" onClick={go} disabled={busy} aria-describedby={error ? errorId : undefined} className={BUTTON[look]}>{asking ? `Yes, ${label.startsWith("I ") ? label : label.charAt(0).toLowerCase() + label.slice(1)}` : label}</button>
         {asking ? <button type="button" onClick={() => setAsking(false)} className={BUTTON.plain}>Go back</button> : null}
       </span>
       {error ? <span id={errorId} role="alert" className="max-w-[44ch] text-sm font-medium text-[#92352C]">{error}</span> : null}

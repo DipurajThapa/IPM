@@ -35,7 +35,7 @@ export default async function AccountPage() {
           <div>
             <h2 className="text-xl font-bold">No login yet?</h2>
             <p className="mt-2 text-muted">
-              You get one when Ibhan sends you an offer or you move into a flat. <OwnerCta className={LINK} icon={false} />
+              You get one when Ibhan sends you an offer or you move into a flat. <OwnerCta className={LINK} icon={false} />{" "}
               Looking for one? <Link href="/rentals" className={LINK}>See flats for rent</Link>. You do not need a login to visit or apply.
             </p>
           </div>

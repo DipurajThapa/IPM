@@ -41,12 +41,12 @@ export function DashShell({ title, label, menu, aside, children }: { title: stri
   const me = useContext(MeContext);
   return (
     <div className="dash min-h-screen bg-[#EEF0F6] lg:flex">
-      <div className="flex flex-col gap-3 px-4 pt-3 lg:sticky lg:top-0 lg:h-screen lg:w-[264px] lg:shrink-0 lg:overflow-y-auto lg:py-6">
-        <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 px-4 pt-3 max-lg:contents lg:sticky lg:top-0 lg:h-screen lg:w-[264px] lg:shrink-0 lg:overflow-y-auto lg:py-6">
+        <div className="flex items-center justify-between gap-3 max-lg:px-4 max-lg:pt-3">
           <Link href="/" className="shrink-0"><Image src="/brand/Ibhan_Brand_Asset_Pack_v1.0/01-logo/svg/ibhan_logo_light.svg" alt="Ibhan Property Management" width={1237} height={567} priority className="h-12 w-auto" /></Link>
           <div className="lg:hidden"><SignOut /></div>
         </div>
-        <nav aria-label={label} className="flex gap-2 overflow-x-auto pb-1 lg:mt-4 lg:flex-col lg:gap-4 lg:overflow-visible lg:pb-0">
+        <nav aria-label={label} className="flex gap-2 overflow-x-auto pb-1 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:bg-[#EEF0F6] max-lg:px-4 max-lg:py-2 lg:mt-4 lg:flex-col lg:gap-4 lg:overflow-visible lg:pb-0">
           {menu.map((group, i) => (
             <div key={group.title ?? i} className="flex gap-2 lg:flex-col lg:gap-1">
               {group.title ? <p className="px-2 text-sm font-semibold text-muted max-lg:hidden">{group.title}</p> : null}

@@ -13,10 +13,10 @@ export function ContactBar() {
   const renting = pathname.startsWith("/rentals");
   const flatPage = /^\/rentals\/[^/]+$/.test(pathname);
   // Four things share one row on a flat's page, so the small icons step aside on phones.
-  const icon = `h-4 w-4 shrink-0 ${flatPage ? "max-sm:hidden" : ""}`;
+  const icon = `h-4 w-4 shrink-0 ${flatPage || !renting ? "max-sm:hidden" : ""}`;
 
   return (
-    <div className={`contact-bar ${renting ? "" : "contact-bar-two"} fixed inset-x-0 bottom-0 z-30 flex flex-wrap gap-2 border-t border-line bg-white p-2.5 lg:hidden`}>
+    <div className={`contact-bar fixed inset-x-0 bottom-0 z-30 flex flex-wrap gap-2 border-t border-line bg-white p-2.5 lg:hidden`}>
       <a
         href={SITE.phoneHref}
         className="flex min-h-[48px] grow items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded-lg border border-ink/25 text-sm sm:text-sm font-semibold"
@@ -36,7 +36,7 @@ export function ContactBar() {
       ) : null}
       <AssistantButton className="inline-flex" />
       {renting ? null : (
-        <OwnerCta className="flex min-h-[48px] w-full items-center justify-center rounded-lg bg-pine px-2 text-sm font-semibold text-white" icon={false} />
+        <OwnerCta className="flex min-h-[48px] grow items-center justify-center whitespace-nowrap rounded-lg bg-pine px-2 text-sm font-semibold text-white" icon={false} />
       )}
     </div>
   );
