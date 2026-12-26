@@ -104,11 +104,17 @@ export async function POST(req: Request) {
     const papers = parsed.data.papers.map((p) => ({ ...p, bytes: Buffer.from(p.contentBase64, "base64") }));
     if (papers.some((p) => !isWhatItSays(p.mimeType, p.bytes))) throw new ApiError(422, "VALIDATION_ERROR", "Add each paper as a photo or a PDF.");
     const res = await db.transaction((tx) => apply(tx, parsed.data, correlationId));
-    for (const p of papers) {
-      await uploadPrivateDocument(db, createVaultAdapterFromEnv(), {
-        classification: "verification_evidence", ownerEntityType: "application", ownerEntityId: res.applicationId,
-        originalFilename: p.filename, mimeType: p.mimeType, bytes: p.bytes, uploadedByAccountId: null, correlationId,
-      });
+    try {
+      for (const p of papers) {
+        await uploadPrivateDocument(db, createVaultAdapterFromEnv(), {
+          classification: "verification_evidence", ownerEntityType: "application", ownerEntityId: res.applicationId,
+          originalFilename: p.filename, mimeType: p.mimeType, bytes: p.bytes, uploadedByAccountId: null, correlationId,
+        });
+      }
+    } catch (err) {
+      // Without its papers this application is not complete, so it must not stop the person sending it again.
+      await db.query(`UPDATE applications SET status = 'withdrawn', updated_at = NOW() WHERE id = $1`, [res.applicationId]);
+      throw err;
     }
     if (parsed.data.offers) await askForOffers(db, { fullName: parsed.data.fullName, email: parsed.data.email, phone: parsed.data.phone, source: "website_tenant", correlationId });
     return NextResponse.json({ ...res, correlationId }, { status: 201 });

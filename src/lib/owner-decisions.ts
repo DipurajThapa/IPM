@@ -2,6 +2,7 @@ import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { applyRenewal } from "@/lib/rent";
 import { confirmEarlierTenant } from "@/lib/tenancy-finance";
+import { settleTenantBills } from "@/lib/tenant-bills";
 
 export interface OwnerActor {
   accountId: string;
@@ -78,6 +79,10 @@ const TARGETS = {
     save: `UPDATE tenancies SET status = CASE WHEN $2 = 'approved' THEN 'active' ELSE 'voided' END, owner_note = $3, version = version + 1, updated_at = NOW()
            WHERE id = $1 AND $4::uuid IS NOT NULL AND status = 'move_in_pending' RETURNING id`,
   },
+  tenant_bill: {
+    find: `SELECT property_id, NULL::int AS version FROM tenant_bills WHERE id = $1 FOR UPDATE`,
+    save: `UPDATE tenant_bills SET status = $2, owner_note = $3, decided_by = $4, decided_at = NOW() WHERE id = $1 AND status = 'waiting' RETURNING id`,
+  },
 } as const;
 
 export type DecisionTarget = keyof typeof TARGETS;
@@ -112,6 +117,16 @@ async function decide(db: DbClient, actor: OwnerActor, input: DecisionInput): Pr
     if (!saved.rows[0]) throw new Error("ALREADY_ANSWERED");
     if (input.target === "renewal" && input.decision === "approved") await applyRenewal(tx, input.id, { actorAccountId: actor.accountId, correlationId: actor.correlationId });
     if (input.target === "tenant") await confirmEarlierTenant(tx, { tenancyId: input.id, decision: input.decision, correlationId: actor.correlationId });
+    if (input.target === "tenant_bill" && input.decision === "approved") {
+      // The repair is the owner's cost from the day they agree to it.
+      const bill = await tx.query<{ tenancy_id: string }>(
+        `INSERT INTO ledger_entries (source_type, source_id, property_id, tenancy_id, account_code, direction, amount_paise, created_by)
+         SELECT 'tenant_bill', id, property_id, tenancy_id, 'vendor_payable', 'debit', amount_paise, $2 FROM tenant_bills WHERE id = $1
+         RETURNING tenancy_id`,
+        [input.id, actor.accountId]
+      );
+      await settleTenantBills(tx, { tenancyId: bill.rows[0].tenancy_id, actorAccountId: actor.accountId, correlationId: actor.correlationId });
+    }
     await audit(tx, actor, propertyId, input.target, input.id, `${input.target}.owner_${input.decision}`, { note: input.note ?? null });
   });
 }

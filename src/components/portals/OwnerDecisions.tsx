@@ -7,7 +7,7 @@ import { Facts, Field, Notice, PhotoRow, RunForm, Words } from "@/components/kit
 import { day, fee, rupees, say } from "@/components/kit/words";
 import { useState } from "react";
 
-interface Ask { target: "quote" | "application" | "listing" | "renewal" | "tenant"; id: string; version?: number; title: string; body: React.ReactNode; yes: string; no: string }
+interface Ask { target: "quote" | "application" | "listing" | "renewal" | "tenant" | "tenant_bill"; id: string; version?: number; title: string; body: React.ReactNode; yes: string; no: string }
 
 function asks(f: FlatFile): Ask[] {
   const list: Ask[] = [];
@@ -21,8 +21,12 @@ function asks(f: FlatFile): Ask[] {
       body: <><p>{a.owner_summary}</p><p className="mt-3">They offer {rupees(a.proposed_rent_paise)} a month and want to move in on {day(a.proposed_move_in)}. The deposit would be {rupees(a.asked_deposit_paise ?? f.listing?.security_deposit_paise)}.</p></> });
   }
   for (const r of f.repairs.filter((x) => x.quote_status === "submitted")) {
-    list.push({ target: "quote", id: r.quote_id!, title: `Repair for ${rupees(r.quote_paise)}. Shall we go ahead?`, yes: `Yes, spend ${rupees(r.quote_paise)}`, no: "No",
-      body: <><p><span className="font-semibold">The problem:</span> {r.description}</p><p className="mt-1"><span className="font-semibold">The work:</span> {r.quote_scope?.replace(/[.\s]+$/, "")}{r.vendor_name ? `, by ${r.vendor_name}` : ""}.</p></> });
+    list.push({ target: "quote", id: r.quote_id!, title: `Repair for ${rupees(r.quote_paise)}. Shall we go ahead?`, yes: r.liability === "tenant" || r.liability === "ipm" ? "Yes, go ahead" : `Yes, spend ${rupees(r.quote_paise)}`, no: "No",
+      body: <><p><span className="font-semibold">The problem:</span> {r.description}</p><p className="mt-1"><span className="font-semibold">The work:</span> {r.quote_scope?.replace(/[.\s]+$/, "")}{r.vendor_name ? `, by ${r.vendor_name}` : ""}.</p>{r.liability === "tenant" ? <p className="mt-1">Your tenant pays for this one.</p> : r.liability === "ipm" ? <p className="mt-1">Ibhan pays for this one.</p> : null}</> });
+  }
+  for (const r of f.repairs.filter((x) => x.bill_status === "waiting")) {
+    list.push({ target: "tenant_bill", id: r.bill_id!, title: `Your tenant paid ${rupees(r.bill_paise)} for a repair. Take it off their rent?`, yes: "Yes, take it off", no: "No",
+      body: <><p><span className="font-semibold">The problem:</span> {r.description}</p><p className="mt-1">Bill number {r.bill_number}. If you say yes, it shows as a repair cost on your report.</p></> });
   }
   const t = f.tenancy;
   if (t?.status === "move_in_pending") {

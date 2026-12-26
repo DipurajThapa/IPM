@@ -1,3 +1,4 @@
+import { creditRent, settleTenantBills } from "@/lib/tenant-bills";
 import type { DbClient } from "@/db/client";
 import { recordAudit } from "@/lib/audit";
 import { todayInIndia } from "@/lib/dates";
@@ -94,6 +95,12 @@ export async function activateTenancy(
 
   return db.transaction(async (tx) => {
     await requireLettingAllowed(tx, input);
+    const own = await tx.query<{ ok: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM documents WHERE id = $2 AND owner_entity_type = 'property' AND owner_entity_id = $1)
+          AND EXISTS (SELECT 1 FROM inspections WHERE id = $3 AND property_id = $1) AS ok`,
+      [input.propertyId, input.agreementDocumentId, input.moveInInspectionId]
+    );
+    if (!own.rows[0].ok) throw new Error("NOT_THIS_FLAT");
     const res = await tx.query<{ id: string }>(
       `INSERT INTO tenancies (
         property_id, application_id, agreement_document_id, start_date, end_date,
@@ -195,6 +202,9 @@ export async function generateRentCharge(
   });
 }
 
+/** Money may arrive this many days before a tenancy starts, and no earlier. */
+const ADVANCE_DAYS = 90;
+
 export async function recordAndReconcilePayment(
   db: DbClient,
   input: {
@@ -211,12 +221,23 @@ export async function recordAndReconcilePayment(
   }
 ): Promise<{ paymentId: string; duplicate: boolean; chargeStatus: string }> {
   const provider = input.provider ?? "manual_bank_transfer";
+  const reference = input.providerTxnRef.trim();
 
   return db.transaction(async (tx) => {
-    const existing = await tx.query<{ id: string }>(
-      `SELECT id FROM payments WHERE provider = $1 AND LOWER(provider_txn_ref) = LOWER($2) LIMIT 1`,
-      [provider, input.providerTxnRef]
+    const home = await tx.query<{ property_id: string; too_early: boolean }>(
+      `SELECT property_id, COALESCE($2::date < start_date - $3::int, FALSE) AS too_early FROM tenancies WHERE id = $1`,
+      [input.tenancyId, input.receivedOn ?? null, ADVANCE_DAYS]
     );
+    if (home.rows[0]?.property_id !== input.propertyId) throw new Error("FORBIDDEN");
+    if (home.rows[0].too_early) throw new Error("DATE_BEFORE_TENANCY");
+
+    const existing = await tx.query<{ id: string; same: boolean }>(
+      `SELECT id, (tenancy_id = $3 AND amount_paise = $4) AS same FROM payments WHERE provider = $1 AND LOWER(provider_txn_ref) = LOWER($2) LIMIT 1`,
+      [provider, reference, input.tenancyId, input.amountPaise]
+    );
+    const deposit = await tx.query(`SELECT 1 FROM deposit_receipts WHERE LOWER(reference) = LOWER($1) AND undone_at IS NULL`, [reference]);
+    // The same entry sent twice is harmless. The same reference for different money is not.
+    if (deposit.rows[0] || (existing.rows[0] && !existing.rows[0].same)) throw new Error("PAYMENT_ALREADY_RECORDED");
     if (existing.rows[0]) {
       const ch = await tx.query<{ status: string }>(`SELECT status FROM charges WHERE id = $1`, [
         input.chargeId,
@@ -234,7 +255,7 @@ export async function recordAndReconcilePayment(
         tenancy_id, provider, provider_txn_ref, amount_paise,
         reconciliation_status, reconciled_by, reconciled_at, received_at
       ) VALUES ($1, $2, $3, $4, 'reconciled', $5, NOW(), COALESCE($6::date::timestamptz, NOW())) RETURNING id`,
-      [input.tenancyId, provider, input.providerTxnRef, input.amountPaise, input.actorAccountId, input.receivedOn ?? null]
+      [input.tenancyId, provider, reference, input.amountPaise, input.actorAccountId, input.receivedOn ?? null]
     );
     const paymentId = payRes.rows[0].id;
 
@@ -318,7 +339,7 @@ export async function reversePayment(
   await db.transaction(async (tx) => {
     const payRes = await tx.query<{ id: string; tenancy_id: string; property_id: string; amount_paise: string }>(
       `UPDATE payments p SET reconciliation_status = 'reversed', provider_txn_ref = p.provider_txn_ref || ' undone ' || p.id, version = p.version + 1
-       FROM tenancies t WHERE p.id = $1 AND t.id = p.tenancy_id AND p.reconciliation_status = 'reconciled'
+       FROM tenancies t WHERE p.id = $1 AND t.id = p.tenancy_id AND p.reconciliation_status = 'reconciled' AND p.provider NOT IN ('repair_credit', 'deposit')
        RETURNING p.id, p.tenancy_id, t.property_id, p.amount_paise::text`,
       [input.paymentId]
     );
@@ -354,6 +375,8 @@ export async function reversePayment(
 
     await recordAudit(tx, {
       actorAccountId: input.actorAccountId,
+      scopeType: "tenancy",
+      scopeId: pay.tenancy_id,
       entityType: "payment",
       entityId: pay.id,
       action: "payment.reversed",
@@ -389,7 +412,7 @@ export async function processTenancyExit(
     // Rent is owed up to the day they left, whether that is before or after the agreement's last day.
     await tx.query(`UPDATE tenancies SET end_date = $2::date WHERE id = $1`, [input.tenancyId, leftOn]);
     await chargeMonthsOwed(tx, input.tenancyId);
-    await settleLeavingMonth(tx, { tenancyId: input.tenancyId, leftOn, actorAccountId: input.actorAccountId, correlationId: input.correlationId });
+    const advance = await settleLeavingMonth(tx, { tenancyId: input.tenancyId, leftOn, actorAccountId: input.actorAccountId, correlationId: input.correlationId });
     const tRes = await tx.query<{ id: string; property_id: string }>(
       `UPDATE tenancies
        SET status = 'ended', move_out_inspection_id = $2, keys_returned = TRUE, version = version + 1, updated_at = NOW()
@@ -406,20 +429,32 @@ export async function processTenancyExit(
     );
     const held = Number(depRes.rows[0]?.received_paise ?? 0);
     const disputed = input.disputedPaise ?? 0;
-    const refundBalancePaise = held - input.approvedDeductionsPaise - disputed;
-    if (refundBalancePaise < 0) throw new Error("DEDUCTION_ABOVE_DEPOSIT");
+    const balance = held - input.approvedDeductionsPaise - disputed;
+    if (balance < 0) throw new Error("DEDUCTION_ABOVE_DEPOSIT");
 
     await tx.query(
       `UPDATE deposit_obligations
        SET approved_deductions_paise = $2::bigint,
            disputed_paise = $3::bigint,
            refunded_paise = $4::bigint,
+           advance_due_back_paise = $5::bigint,
            status = CASE WHEN $3::bigint > 0 THEN 'disputed' ELSE 'settled' END,
            version = version + 1,
            updated_at = NOW()
        WHERE tenancy_id = $1`,
-      [t.id, input.approvedDeductionsPaise, disputed, refundBalancePaise]
+      [t.id, input.approvedDeductionsPaise, disputed, balance + advance, advance]
     );
+
+    // A repair the tenant paid for comes off the rent first, then unpaid rent comes off the deposit.
+    const actor = { tenancyId: t.id, actorAccountId: input.actorAccountId, correlationId: input.correlationId };
+    await settleTenantBills(tx, actor);
+    const rentTaken = await creditRent(tx, { ...actor, propertyId: t.property_id, provider: "deposit", tag: t.id, paise: balance });
+    const final = await tx.query<{ back: string }>(
+      `UPDATE deposit_obligations SET approved_deductions_paise = approved_deductions_paise + $2::bigint, refunded_paise = refunded_paise - $2::bigint
+       WHERE tenancy_id = $1 RETURNING refunded_paise::text AS back`,
+      [t.id, rentTaken]
+    );
+    const refundBalancePaise = Number(final.rows[0]?.back ?? 0);
 
     // Their sign-in for this flat ends here, along with any link not yet used.
     await tx.query(`UPDATE role_grants SET revoked_at = NOW() WHERE role = 'tenant' AND scope_type = 'tenancy' AND scope_id = $1 AND revoked_at IS NULL`, [t.id]);
@@ -441,7 +476,7 @@ export async function processTenancyExit(
       entityId: t.id,
       action: "tenancy.ended",
       correlationId: input.correlationId,
-      metadata: { refundBalancePaise, disputedPaise: disputed, leftOn, agreementEnd: lived.rows[0].end },
+      metadata: { refundBalancePaise, rentFromDepositPaise: rentTaken, advancePaise: advance, disputedPaise: disputed, leftOn, agreementEnd: lived.rows[0].end },
     });
 
     return { refundBalancePaise };

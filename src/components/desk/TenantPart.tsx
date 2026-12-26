@@ -26,7 +26,7 @@ function Leaving({ t }: { t: Tenancy }) {
           <div className="grid gap-4 sm:grid-cols-3">
             {t.start_date > today() ? <p className="text-muted">Not moved in yet, so closing this charges no rent.</p> : <Field label="Last day they lived here" name="leftOn" type="date" required min={t.start_date} max={today()} defaultValue={today()} hint="The last month is charged by the day up to this date" />}
             <Pick label="Condition" name="condition" options={CONDITIONS} />
-            <Field label="Taken off the deposit, ₹" name="deductions" type="number" min={0} max={Number(t.deposit_received_paise) / 100} step="any" defaultValue={0} hint="Agree this with the owner and tenant first" />
+            <Field label="Taken off for damage, ₹" name="deductions" type="number" min={0} max={Number(t.deposit_received_paise) / 100} step="any" defaultValue={0} hint="Damage only. Unpaid rent comes off by itself" />
           </div>
           <Words label="Move-out record" name="notes" required minLength={3} maxLength={1000} />
           <Field label="Photos" name="photos" type="file" accept="image/*" multiple />
@@ -122,7 +122,7 @@ function Past({ flat, t }: { flat: FlatFile; t: PastTenancy }) {
   const owed = flat.rent.filter((r) => r.tenancy_id === t.id && leftOf(r) > 0);
   return (
     <li className="border-t border-line py-5 first:border-t-0 first:pt-0">
-      <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Lived here", `${day(t.start_date)} to ${day(t.end_date)}`], ["Deposit the owner had", rupees(t.deposit_received_paise)], ["Taken off", rupees(t.deposit_deducted_paise)], ["For the owner to return", rupees(t.deposit_to_return_paise)]]} />
+      <Facts rows={[["Tenant", t.tenant_name ?? "Not named"], ["Lived here", `${day(t.start_date)} to ${day(t.end_date)}`], ["Deposit the owner had", rupees(t.deposit_received_paise)], ["Taken off", rupees(t.deposit_deducted_paise)], ["Rent paid ahead", rupees(t.advance_due_back_paise)], ["For the owner to return", rupees(t.deposit_to_return_paise)]]} />
       {t.deposit_returned_on ? <p className="mt-3">Deposit given back on {day(t.deposit_returned_on)}.</p> : Number(t.deposit_to_return_paise) > 0 ? (
         <Fold title="The deposit was given back">
           <div className="max-w-sm"><RunForm button="Record it" run={(d) => act("record_deposit_return", { tenancyId: t.id, reference: text(d, "reference") }, "Deposit marked as given back.")}><Field label="Bank reference" name="reference" required minLength={3} maxLength={80} /></RunForm></div>

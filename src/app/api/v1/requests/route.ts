@@ -3,7 +3,9 @@ import { z } from "zod";
 import { requireAdmin, requireSession } from "@/lib/session-guard";
 import { hasScopedAccess } from "@/lib/auth";
 import {
+  CAN_REOPEN,
   closeServiceRequest,
+  reopenAsTenant,
   createServiceRequest,
   reopenServiceRequest,
   triageServiceRequest,
@@ -57,7 +59,10 @@ export async function GET(req: Request) {
           `SELECT sr.id, sr.property_id, sr.tenancy_id, sr.category, sr.description,
                   sr.priority, sr.status, sr.resolution_notes, sr.created_at,
                   c.name AS complex_name,
-                  (SELECT w.scheduled_start FROM work_orders w WHERE w.request_id = sr.id AND w.status = 'scheduled' ORDER BY w.created_at DESC LIMIT 1) AS coming_at
+                  (SELECT w.scheduled_start FROM work_orders w WHERE w.request_id = sr.id AND w.status = 'scheduled' ORDER BY w.created_at DESC LIMIT 1) AS coming_at,
+                  (${CAN_REOPEN} AND sr.tenancy_id IN (SELECT me.tenancy_id FROM tenancy_parties me JOIN tenancies mt ON mt.id = me.tenancy_id WHERE me.person_id = $2 AND mt.status IN ('active', 'notice'))) AS can_reopen,
+                  (SELECT b.status FROM tenant_bills b WHERE b.request_id = sr.id ORDER BY b.created_at DESC LIMIT 1) AS bill_status,
+                  (SELECT b.amount_paise FROM tenant_bills b WHERE b.request_id = sr.id ORDER BY b.created_at DESC LIMIT 1) AS bill_paise
            FROM service_requests sr
            JOIN properties p ON p.id = sr.property_id
            JOIN complexes c ON c.id = p.complex_id
@@ -93,6 +98,14 @@ export async function POST(req: Request) {
         correlationId,
       });
       return NextResponse.json({ ...res, correlationId });
+    }
+
+    if (body?.action === "not_fixed") {
+      const { db, session } = await requireSession();
+      const requestId = z.string().uuid().safeParse(body.requestId);
+      if (!requestId.success) throw new ApiError(422, "VALIDATION_ERROR", "Invalid repair.");
+      await reopenAsTenant(db, { requestId: requestId.data, personId: session.personId, actorAccountId: session.accountId, correlationId });
+      return NextResponse.json({ ok: true, correlationId });
     }
 
     if (body?.action === "reopen") {

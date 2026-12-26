@@ -57,6 +57,13 @@ export async function queueNotification(
       [input.idempotencyKey]
     );
     if (existing.rows[0]) {
+      // Taken off the list because it stopped being true. True again, so it goes back. A staff "skip" stays skipped.
+      const back = await tx.query(
+        `UPDATE notification_deliveries SET status = 'queued', error_message = NULL
+         WHERE communication_id = $1 AND status = 'suppressed' AND error_message = 'withdrawn' RETURNING id`,
+        [existing.rows[0].id]
+      );
+      if (back.rows[0]) await tx.query(`UPDATE communications SET body_preview = $2 WHERE id = $1`, [existing.rows[0].id, input.bodyPreview]);
       return { communicationId: existing.rows[0].id, suppressed: false };
     }
 

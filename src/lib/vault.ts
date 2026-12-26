@@ -284,6 +284,30 @@ async function isTenantsAgreement(db: DbClient, accountId: string, documentId: s
   return res.rows.length > 0;
 }
 
+/** A repairer opens what belongs to a job given to their own firm. */
+async function isOwnFirmsJob(db: DbClient, accountId: string, workOrderId: string): Promise<boolean> {
+  const res = await db.query(
+    `SELECT 1 FROM work_orders w JOIN vendors v ON v.id = w.vendor_id AND v.status = 'active'
+       JOIN role_grants rg ON rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id
+     WHERE w.id = $1 AND rg.account_id = $2 AND rg.role = 'vendor_manager' AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())`,
+    [workOrderId, accountId]
+  );
+  return res.rows.length > 0;
+}
+
+/** The bill behind a deduction is the owner's to see, once their ownership of that flat is proved. */
+async function isOwnersBill(db: DbClient, accountId: string, documentId: string): Promise<boolean> {
+  const res = await db.query<{ property_id: string }>(
+    `SELECT w.property_id FROM documents d JOIN work_orders w ON w.id = d.owner_entity_id
+       JOIN ownerships o ON o.property_id = w.property_id AND o.verification_status = 'verified'
+       JOIN accounts a ON a.person_id = o.person_id
+     WHERE d.id = $2 AND a.id = $1 AND d.classification = 'invoice'`,
+    [accountId, documentId]
+  );
+  const flat = res.rows[0];
+  return Boolean(flat) && hasScopedAccess(db, accountId, ["owner", "owner_rep"], { scopeType: "property", scopeId: flat.property_id });
+}
+
 /** Papers on a flat an owner may open: their own uploads, their own signed agreement, and the flat's other papers once ownership is proved. */
 export async function ownerPaperIds(db: DbClient, accountId: string, propertyIds: string[]): Promise<Set<string>> {
   const res = await db.query<{ id: string }>(
@@ -335,7 +359,6 @@ export async function retrieveAuthorizedDocument(
       throw new Error("FORBIDDEN");
     }
     const isAdmin = await hasScopedAccess(db, input.requestingAccountId, ["admin"]);
-    const isUploader = doc.uploaded_by === input.requestingAccountId;
     let isEntityScoped = false;
     if (doc.owner_entity_type === "property") {
       isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["owner", "owner_rep"], {
@@ -352,10 +375,11 @@ export async function retrieveAuthorizedDocument(
       isEntityScoped = await hasScopedAccess(db, input.requestingAccountId, ["vendor_manager", "technician"], {
         scopeType: "work_order",
         scopeId: doc.owner_entity_id,
-      });
+      }) || await isOwnFirmsJob(db, input.requestingAccountId, doc.owner_entity_id)
+        || await isOwnersBill(db, input.requestingAccountId, doc.id);
     }
 
-    if (!isAdmin && !isUploader && !isEntityScoped) {
+    if (!isAdmin && !isEntityScoped) {
       throw new Error("FORBIDDEN");
     }
   }

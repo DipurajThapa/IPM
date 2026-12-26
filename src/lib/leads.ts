@@ -269,7 +269,7 @@ export async function qualifyLead(
            assigned_to = COALESCE(assigned_to, $4),
            version = version + 1,
            updated_at = NOW()
-       WHERE id = $1 AND version = $5
+       WHERE id = $1 AND version = $5 AND converted_person_id IS NULL AND status <> 'withdrawn'
        RETURNING id`,
       [input.leadId, input.nextStatus, input.notes ?? null, input.actorAccountId, input.expectedVersion]
     );
@@ -302,6 +302,8 @@ export async function mergeDuplicateLead(
     throw new Error("INVALID_MERGE_TARGET");
   }
   await db.transaction(async (tx) => {
+    const target = await tx.query(`SELECT 1 FROM leads WHERE id = $1 AND status <> 'withdrawn'`, [input.canonicalLeadId]);
+    if (!target.rows[0]) throw new Error("INVALID_MERGE_TARGET");
     const upd = await tx.query<{ id: string }>(
       `UPDATE leads
        SET duplicate_of_lead_id = $2::uuid,
@@ -357,6 +359,13 @@ export async function convertLeadToPerson(
       const pRes = await tx.query<{ id: string }>(
         `SELECT id FROM persons WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`,
         [lead.email]
+      );
+      personId = pRes.rows[0]?.id ?? null;
+    } else if (lead.phone) {
+      // With no email, the same name on the same number is the same person.
+      const pRes = await tx.query<{ id: string }>(
+        `SELECT id FROM persons WHERE phone = $1 AND LOWER(full_name) = LOWER($2) AND status = 'active' LIMIT 1`,
+        [lead.phone, lead.full_name]
       );
       personId = pRes.rows[0]?.id ?? null;
     }

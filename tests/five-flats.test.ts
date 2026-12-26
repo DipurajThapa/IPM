@@ -446,10 +446,21 @@ describe("five made-up flats across all roles", () => {
       inspectorAccountId: adminAccountId,
       correlationId: "s6-mi-5",
     });
+    // Each flat has its own rent agreement.
+    const leaseDoc5 = await uploadPrivateDocument(db, vault, {
+      classification: "agreement",
+      ownerEntityType: "property",
+      ownerEntityId: props[4],
+      originalFilename: "lease-5.pdf",
+      mimeType: "application/pdf",
+      bytes: Buffer.from("Lease 5"),
+      uploadedByAccountId: adminAccountId,
+      correlationId: "s6-ldoc-5",
+    });
     const { tenancyId: ten5 } = await activateTenancy(db, {
       propertyId: props[4],
       primaryTenantPersonId: t4Person,
-      agreementDocumentId: leaseDoc.documentId,
+      agreementDocumentId: leaseDoc5.documentId,
       moveInInspectionId: mi5,
       startDate: "2026-01-01",
       endDate: "2026-12-31",

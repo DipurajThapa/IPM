@@ -131,7 +131,7 @@ export async function exportAuthorisedCsv(
          FROM vendor_invoices vi
          JOIN vendors v ON v.id = vi.vendor_id
          JOIN organisations o ON o.id = v.organisation_id
-         JOIN role_grants rg ON rg.account_id = $1 AND rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id AND rg.revoked_at IS NULL
+         JOIN role_grants rg ON rg.account_id = $1 AND rg.scope_type = 'organisation' AND rg.scope_id = v.organisation_id AND rg.revoked_at IS NULL AND (rg.effective_until IS NULL OR rg.effective_until > NOW())
          ORDER BY vi.created_at DESC`,
         [input.requestingAccountId]
       );
