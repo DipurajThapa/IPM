@@ -348,7 +348,7 @@ describe("files and messages", () => {
   it("sends by itself only when the name cannot spell a link", () => {
     const send = (name: string) => safeToSend(`Hello ${name}. Your visit is booked. Ibhan`, name);
     for (const name of ["Priya Das", "Dr. A. Sen", "Mary-Jane O'Neil", "\u09aa\u09cd\u09b0\u09bf\u09af\u09bc\u09be \u09a6\u09be\u09b8", "E2E Tenant"]) expect(send(name)).toBe(true);
-    for (const name of ["bad.com", "http://bad", "203.0.113.5", "x/\"https://bad.com", "ibhanproperty@gmail.com.co", "\u09a6\u09be.\u09ad\u09be\u09b0\u09a4", "Call 98765 43210", "bad\u3002com"]) {
+    for (const name of ["bad.com", "http://bad", "203.0.113.5", "x/\"https://bad.com", "ibhanproperty@gmail.com.co", "\u09a6\u09be.\u09ad\u09be\u09b0\u09a4", "Call 98765 43210", "Call 98,76,54,32,10", "Call \u09ef\u09ee\u09ed\u09ec\u09eb", "9. 8. 7. 6. 5", "bad\u3002com"]) {
       expect(send(name)).toBe(false);
     }
     expect(safeToSend("Hello bad.com. Your visit is booked.", "Priya Das")).toBe(false);

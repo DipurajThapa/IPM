@@ -19,7 +19,7 @@ export const MAX_AGE_DAYS = 3;
 const PLAIN_NAME = /^(?:[\p{L}\p{M}\p{N} ,'’-]|\.(?= |$)){1,60}$/u;
 /** True only when the message greets the person by a name that cannot carry a link or a phone number. */
 export const safeToSend = (body: string, name: string | null) =>
-  Boolean(name) && PLAIN_NAME.test(name!) && !/\d{5}/.test(name!.replace(/[ -]/g, "")) && body.startsWith(`Hello ${name}. `);
+  Boolean(name) && PLAIN_NAME.test(name!) && (name!.match(/\p{N}/gu)?.length ?? 0) < 5 && body.startsWith(`Hello ${name}. `);
 /** The most emails one address gets by itself in a day, however many forms were filled in with it. */
 const PER_ADDRESS_A_DAY = 5;
 const ROUND = 20;
