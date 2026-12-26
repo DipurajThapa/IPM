@@ -12,7 +12,7 @@ export function SampleReport() {
     <figure className="card reveal p-6 sm:p-9">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-roof pb-4">
         <span className="text-xl font-bold">Your flat in March: sample report</span>
-        <span className="text-[15px] text-muted">Example with made-up figures</span>
+        <span className="text-sm text-muted">Example with made-up figures</span>
       </figcaption>
       <dl className="lg:grid lg:grid-cols-5 lg:divide-x lg:divide-line">
         {ROWS.map(([label, value]) => (

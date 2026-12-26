@@ -48,7 +48,7 @@ export const usePrivateKey = () => useSyncExternalStore(onHash, () => window.loc
 const MAX_PHOTO_EDGE = 1600;
 
 /** Redraws the photo smaller. This also drops the location and phone details stored inside camera files. */
-async function toWebPhoto(file: File): Promise<string> {
+async function toWebPhoto(file: File, type: "image/webp" | "image/jpeg") {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error(`${file.name} did not open as a photo. Save it as JPG or PNG and add it again.`);
   });
@@ -58,7 +58,10 @@ async function toWebPhoto(file: File): Promise<string> {
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  return canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+  let url = canvas.toDataURL(type, 0.82);
+  // A browser that cannot write WebP hands back a PNG, which is far larger.
+  if (!url.startsWith(`data:${type}`)) url = canvas.toDataURL("image/jpeg", 0.82);
+  return { mimeType: url.slice(5, url.indexOf(";")), contentBase64: url.split(",")[1] };
 }
 
 const asBase64 = (file: File) =>
@@ -72,7 +75,8 @@ const asBase64 = (file: File) =>
 /** A paper to send with a form. Photos are redrawn smaller, which also drops the location stored in them. */
 export async function readPaper(file: File) {
   const photo = file.type.startsWith("image/");
-  return { filename: file.name.slice(-200), mimeType: photo ? "image/jpeg" : file.type, contentBase64: photo ? await toWebPhoto(file) : await asBase64(file) };
+  const body = photo ? await toWebPhoto(file, "image/jpeg") : { mimeType: file.type, contentBase64: await asBase64(file) };
+  return { filename: file.name.slice(-200), ...body };
 }
 
 type Kind = "public_listing_media" | "inspection_photo" | "agreement" | "verification_evidence";
@@ -82,13 +86,13 @@ export async function saveFiles(kind: Kind, entityId: string, files: File[]): Pr
   const ids: string[] = [];
   for (const file of files) {
     const photo = file.type.startsWith("image/");
+    const body = photo ? await toWebPhoto(file, "image/webp") : { mimeType: file.type, contentBase64: await asBase64(file) };
     const { documentId } = await call<{ documentId: string }>("/api/v1/documents", {
       classification: kind,
       ownerEntityType: kind === "public_listing_media" ? "listing" : "property",
       ownerEntityId: entityId,
-      originalFilename: photo ? `photo-${ids.length + 1}.jpg` : file.name.slice(-200),
-      mimeType: photo ? "image/jpeg" : file.type,
-      contentBase64: photo ? await toWebPhoto(file) : await asBase64(file),
+      originalFilename: photo ? `photo-${ids.length + 1}.${body.mimeType.split("/")[1]}` : file.name.slice(-200),
+      ...body,
       accessPolicy: kind === "public_listing_media" ? "public_approved" : "private",
     });
     ids.push(documentId);

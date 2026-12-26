@@ -51,7 +51,7 @@ test.describe("website and signed-in pages in a browser", () => {
     await expect(page.getByRole("button", { name: "Find flats" })).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "Looking for a Property Manager?" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Flats for rent in Joka, ready to visit" })).toBeVisible();
-    await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_logo_mono_white\.svg/);
+    await expect(page.getByAltText("Ibhan Property Management").first()).toHaveAttribute("src", /ibhan_wordmark_dark\.svg/);
 
     // Owner request: message when empty, reference when sent
     await page.getByRole("button", { name: "Send my request" }).click();
@@ -82,7 +82,7 @@ test.describe("website and signed-in pages in a browser", () => {
     }
 
     // Every logo and photo loads (scroll first, because lower photos load late)
-    for (const img of await page.locator("img").all()) await img.scrollIntoViewIfNeeded();
+    for (const img of await page.locator("img:visible").all()) await img.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => Array.from(document.images).every((img) => img.complete));
     const imgStatuses = await page.evaluate(() =>
       Array.from(document.querySelectorAll("img")).map((img) => ({
@@ -108,6 +108,14 @@ test.describe("website and signed-in pages in a browser", () => {
     await expect(page.getByRole("navigation", { name: "Mobile" })).toBeVisible();
     await page.getByRole("button", { name: "Close navigation menu" }).click();
     await expect(page.getByRole("navigation", { name: "Mobile" })).toBeHidden();
+    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("navigation", { name: "Mobile" })).toBeHidden();
+
+    // Breadcrumbs lead back up, on a guide as on every inner page
+    await page.goto("/blog/monsoon-prep-checklist-kolkata-flats");
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Joka guides" }).click();
+    await expect(page).toHaveURL(/\/blog$/);
 
     // /rent-out: Validation error + valid submission
     await page.setViewportSize({ width: 1280, height: 800 });

@@ -24,7 +24,7 @@ function ListingFields({ l }: { l?: FlatListing }) {
         <Field label="Free from" name="from" type="date" required defaultValue={l?.available_from ?? today()} />
       </div>
       <fieldset>
-        <legend className="text-[15px] font-semibold">What the flat and complex have</legend>
+        <legend className="text-sm font-semibold">What the flat and complex have</legend>
         <div className="mt-2 grid grid-cols-2 gap-x-4 sm:grid-cols-3 lg:grid-cols-4">
           {Object.entries(AMENITIES).map(([key, name]) => (
             <label key={key} className="flex min-h-[44px] items-center gap-2.5"><input type="checkbox" name="amenities" value={key} defaultChecked={l?.amenities.includes(key)} className="h-5 w-5 shrink-0 accent-roof" />{name}</label>

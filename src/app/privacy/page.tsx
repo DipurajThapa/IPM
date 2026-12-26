@@ -4,7 +4,7 @@ import { LINK } from "@/components/kit/look";
 import { PlainPage } from "@/components/ui/PlainPage";
 import { SITE } from "@/config/site";
 
-export const metadata: Metadata = { title: "Privacy", alternates: { canonical: "/privacy" } };
+export const metadata: Metadata = { title: "Privacy", alternates: { canonical: "/privacy" }, description: "What Ibhan keeps about owners and renters, who can see it, and how to have it removed." };
 
 const PARTS = [
   { icon: NotebookPen, title: "What we keep", text: "Your name, phone number, email and what you tell us about the flat you own or want. If you apply for a flat we also keep your application. If we manage your flat we keep the agreement, proof of ownership, visit photos, and rent and repair records." },
@@ -20,5 +20,5 @@ const PARTS = [
 ];
 
 export default function PrivacyPage() {
-  return <PlainPage title="What Ibhan does with your details" intro="What we keep, who can see it and how to have it removed." parts={PARTS} />;
+  return <PlainPage path="/privacy" title="What Ibhan does with your details" intro="What we keep, who can see it and how to have it removed." parts={PARTS} />;
 }

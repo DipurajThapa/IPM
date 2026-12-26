@@ -16,18 +16,18 @@ export function ContactBar() {
     <div className={`contact-bar ${renting ? "" : "contact-bar-two"} fixed inset-x-0 bottom-0 z-30 flex flex-wrap gap-2 border-t border-line bg-white p-2.5 lg:hidden`}>
       <a
         href={SITE.phoneHref}
-        className="flex min-h-[48px] grow items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded-lg border border-ink/25 text-sm sm:text-[15px] font-semibold"
+        className="flex min-h-[48px] grow items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded-lg border border-ink/25 text-sm sm:text-sm font-semibold"
       >
         <Phone className="h-4 w-4 shrink-0" aria-hidden="true" /> Call
       </a>
       <a
         href={whatsappLink(renting ? RENTER_MESSAGE : OWNER_MESSAGE)}
-        className="flex min-h-[48px] grow items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded-lg border border-ink/25 text-sm sm:text-[15px] font-semibold"
+        className="flex min-h-[48px] grow items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded-lg border border-ink/25 text-sm sm:text-sm font-semibold"
       >
         <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> WhatsApp
       </a>
       {flatPage ? (
-        <a href="#book-visit" className="flex min-h-[48px] grow items-center justify-center whitespace-nowrap rounded-lg bg-pine px-2 text-sm sm:text-[15px] font-semibold text-white">
+        <a href="#book-visit" className="flex min-h-[48px] grow items-center justify-center whitespace-nowrap rounded-lg bg-pine px-2 text-sm sm:text-sm font-semibold text-white">
           Book a visit
         </a>
       ) : null}

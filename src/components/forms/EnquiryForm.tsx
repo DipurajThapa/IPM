@@ -46,7 +46,7 @@ const NeedFields = ({ chosen, answers }: { chosen: Chosen; answers: Answers }) =
     <CallTime />
     {renterQuestions(answers).month ? <Field label="Which month?" name="month" type="month" className="col-span-2" /> : null}
     <details open={Boolean(chosen.has)} className="col-span-2">
-      <summary className="flex min-h-[44px] w-fit cursor-pointer items-center text-[15px] font-semibold underline underline-offset-4">Add things you must have</summary>
+      <summary className="flex min-h-[44px] w-fit cursor-pointer items-center text-sm font-semibold underline underline-offset-4">Add things you must have</summary>
       <div className="grid grid-cols-2 gap-x-4">
         {Object.entries(AMENITIES).map(([key, name]) => (
           <label key={key} className="flex min-h-[44px] items-center gap-2.5 text-sm"><input type="checkbox" name="has" value={key} defaultChecked={[chosen.has ?? []].flat().includes(key)} className="h-5 w-5 shrink-0 accent-roof" />{name}</label>
@@ -67,7 +67,7 @@ function AboutFields({ intent, chosen, answers }: { intent: EnquiryFormProps["in
   );
   return (
     <>
-      <p className="col-span-2 text-[15px]">Own a flat? <OwnerCta className={LINK} icon={false} /></p>
+      <p className="col-span-2 text-sm">Own a flat? <OwnerCta className={LINK} icon={false} /></p>
       <Choose label="I am" name="about" options={[["tenant_enquiry", "Looking for a flat"]]} blank="Asking about something else" className="col-span-2" />
       {answers.about === "tenant_enquiry" ? <NeedFields chosen={chosen} answers={answers} /> : null}
     </>

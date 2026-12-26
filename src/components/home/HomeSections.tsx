@@ -1,15 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BadgeIndianRupee, Building2, CameraIcon, KeyRound, UserCheck, Wrench } from "lucide-react";
+import { Building2, KeyRound, MapPin, PhoneCall, TriangleAlert, UserCheck, Wrench } from "lucide-react";
 import { BTN_LINE } from "@/components/kit/site";
 import { GuideGrid } from "@/components/ui/GuideGrid";
 import { InfoCard, Section } from "@/components/ui/Section";
 import { GUIDES } from "@/content/guides";
 
 const SERVICES = [
-  { id: "renting", icon: KeyRound, title: "Find a tenant and collect rent", text: "We photograph and list your flat, show it to renters, check their papers and follow up the rent every month.", more: "How renting out works" },
-  { id: "vacant", icon: Building2, title: "Care for your empty flat", text: "Regular visits to air the rooms, run the taps, check for damp and read the meter, with dated photos for you.", more: "What a visit covers" },
-  { id: "repairs", icon: Wrench, title: "Repairs without the running around", text: "See the fault and the price first. Once you approve, we stay in the flat until the work is finished.", more: "How repairs work" },
+  { id: "renting", icon: KeyRound, title: "Find a tenant and follow up rent", text: "Stop fielding calls and chasing payments. We list your flat, show it, check each applicant and follow up the rent.", more: "How renting out works" },
+  { id: "vacant", icon: Building2, title: "Look after your empty flat", text: "Catch damp and leaks early. We air the rooms, run the taps and read the meter, then send dated photos.", more: "What a visit covers" },
+  { id: "repairs", icon: Wrench, title: "Repairs you approve first", text: "No surprise bills and no day off work. See the fault and the price, then we stay while it is fixed.", more: "How repairs work" },
 ];
 
 const PATHS = [
@@ -23,16 +23,17 @@ const PATHS = [
   },
 ];
 
-const WORRIES = [
-  { icon: UserCheck, title: "Who goes into my flat?", text: "A named person from Ibhan. We record who holds each key, and nobody else goes in without you knowing." },
-  { icon: CameraIcon, title: "How will I know what is happening?", text: "Dated photos after every visit, and one monthly report on rent, repairs and what comes next." },
-  { icon: KeyRound, title: "Who will the tenant be?", text: "We meet them, collect ID and work papers and complete the police form. You say yes or no." },
-  { icon: BadgeIndianRupee, title: "What will repairs cost?", text: "You see photos of the fault and a written price before any work starts." },
+/** The SPIN order: the owner's situation, the problem, what it leads to, and what changes with help. */
+const OWNER_STORY = [
+  { icon: MapPin, title: "Your flat is in Joka. You are not", text: "You work in another city or abroad, or you live across Kolkata and cannot keep dropping by." },
+  { icon: PhoneCall, title: "Every small job waits for you", text: "Renters calling about viewings, rent to chase, a leaking tap, papers for the society office." },
+  { icon: TriangleAlert, title: "Waiting makes it dearer", text: "An empty month earns nothing. Damp spreads in a shut flat, and a tenant nobody checked is hard to remove." },
+  { icon: UserCheck, title: "Someone local takes it on", text: "We visit, check tenants, follow up rent and report to you. You still say yes or no to every decision." },
 ];
 
 export function Services() {
   return (
-    <Section tint title="Property management services for flat owners" lead="Choose one or all three. Made for owners in Kolkata, elsewhere in India and abroad.">
+    <Section tint title="Property management services for flat owners" lead="Choose one or all three, and pay only for what your flat needs.">
       <div className="grid gap-6 md:grid-cols-3">
         {SERVICES.map(({ id, more, ...card }) => (
           <InfoCard key={id} {...card} clickable>
@@ -55,7 +56,7 @@ export function HowItWorks() {
               <h3 className="text-center text-xl font-medium">{path.title}</h3>
               <ol className="mt-5 divide-y divide-line">
                 {path.steps.map((step, i) => (
-                  <li key={step} className="flex items-center gap-4 py-3 text-[15px]">
+                  <li key={step} className="flex items-center gap-4 py-3 text-sm">
                     <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-leaf font-semibold text-pine">{i + 1}</span>
                     <span className="text-muted">{step}</span>
                   </li>
@@ -69,11 +70,11 @@ export function HowItWorks() {
   );
 }
 
-export function Worries() {
+export function OwnerStory({ tint = false }: { tint?: boolean }) {
   return (
-    <Section tint title="NRI or living away from Kolkata?" lead="These are the four things owners ask us first.">
+    <Section tint={tint} title="Own a flat in Joka but cannot look after it?" lead="Rental property management for owners in Kolkata, elsewhere in India and abroad.">
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {WORRIES.map((card) => <InfoCard key={card.title} {...card} />)}
+        {OWNER_STORY.map((card) => <InfoCard key={card.title} {...card} />)}
       </div>
     </Section>
   );

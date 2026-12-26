@@ -24,7 +24,7 @@ const RULES = [
 export default function AboutPage() {
   return (
     <>
-      <PageHero title="Local property managers in Joka, Kolkata" intro={`Many flats here belong to people who work in other cities or live abroad. We are the person on the ground: based at ${SITE.address}, close to the societies we look after.`} image="/images/society-gate.webp" alt="Flat owner holding keys and talking with the guard at a society gate">
+      <PageHero path="/about" title="Local property managers in Joka, Kolkata" intro={`Many flats here belong to people who work in other cities or live abroad. Keys, repairs and tenants are hard to handle from far away. We are the person on the ground, based at ${SITE.address}, close to the societies we look after.`} image="/images/society-gate.webp" alt="Flat owner holding keys and talking with the guard at a society gate">
         <OwnerCta />
         <Link href="/rentals" className={BTN_LINE}><Building2 aria-hidden="true" />See flats for rent</Link>
       </PageHero>

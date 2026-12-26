@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { Check, ClipboardCheck, KeyRound, MessageCircle, Plus, Search } from "lucide-react";
+import { OwnerStory } from "@/components/home/HomeSections";
 import { OwnerContact } from "@/components/home/OwnerContact";
 import { SampleReport } from "@/components/home/SampleReport";
 import { OwnerCta } from "@/components/forms/OwnerCta";
@@ -11,19 +12,19 @@ import { PageHero } from "@/components/ui/PageHero";
 import { InfoCard, Section } from "@/components/ui/Section";
 import { OWNER_MESSAGE, whatsappLink } from "@/config/site";
 import { OWNER_FAQS } from "@/content/faqs";
-import { faqPage } from "@/lib/seo";
+import { faqPage, service } from "@/lib/seo";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/property-management" },
-  title: "Rental property management in Joka, Kolkata, for local and NRI owners",
-  description: "Property management services in Joka, Kolkata: tenant search and checks, rent follow-up, empty flat visits and repairs you approve first.",
+  title: "Property management in Joka, Kolkata, for NRI and local owners",
+  description: "Cannot look after your Joka flat yourself? Ibhan finds and checks tenants, follows up rent, visits empty flats and arranges repairs you approve.",
 };
 
 const SERVICES = [
   {
     id: "renting",
     title: "Tenant search and rent management",
-    intro: "You get the rent. We handle the calls, the visits and the paperwork.",
+    intro: "Late rent and endless calls wear owners down. You get the rent. We handle the calls, visits and paperwork.",
     image: "/images/key-handover.webp",
     alt: "Keys being handed to flat owners in a bright living room",
     groups: [
@@ -35,7 +36,7 @@ const SERVICES = [
   {
     id: "vacant",
     title: "Empty flat maintenance",
-    intro: "For a flat you keep closed, or have not yet decided about.",
+    intro: "A shut flat hides damp and leaks. For a flat you keep closed, or have not yet decided about.",
     image: "/images/tap-check.webp",
     alt: "Caretaker testing a wash basin tap during an empty flat visit",
     groups: [
@@ -47,7 +48,7 @@ const SERVICES = [
   {
     id: "repairs",
     title: "Flat repairs and upkeep",
-    intro: "For any flat we manage, empty or rented.",
+    intro: "A small fault left alone grows into a bigger bill. For any flat we manage, empty or rented.",
     image: "/images/fan-repair.webp",
     alt: "Electrician repairing a ceiling fan while a supervisor steadies the ladder",
     groups: [
@@ -70,10 +71,13 @@ export default function PropertyManagementPage() {
   return (
     <>
       <JsonLd data={faqPage(OWNER_FAQS)} />
-      <PageHero title="Rental property management in Joka, Kolkata" intro="Earn from your flat or keep it in good shape, wherever you live. We agree the work, the visits and the fee in writing before we take the keys." image="/images/flat-viewing.webp" alt="Ibhan showing a flat to a couple">
+      {SERVICES.map((s) => <JsonLd key={s.id} data={service(s.title, s.intro, `/property-management#${s.id}`)} />)}
+      <PageHero path="/property-management" title="Rental property management in Joka, Kolkata" intro="Stop losing rent to an empty flat or your weekends to repairs. We agree the work, the visits and the fee in writing before we take the keys." image="/images/flat-viewing.webp" alt="Ibhan showing a flat to a couple">
         <OwnerCta />
         <a href={whatsappLink(OWNER_MESSAGE)} className={BTN_LINE}><MessageCircle aria-hidden="true" />Chat on WhatsApp</a>
       </PageHero>
+
+      <OwnerStory tint />
 
       {SERVICES.map((service, i) => (
         <Section key={service.id} id={service.id} tint={i % 2 === 1} title={service.title} lead={service.intro}>
@@ -81,7 +85,7 @@ export default function PropertyManagementPage() {
           <div className="grid gap-6 md:grid-cols-3">
             {service.groups.map(([title, items], n) => (
               <InfoCard key={title} icon={STAGES[n]} title={title}>
-                <ul className="w-full divide-y divide-line text-[15px] text-muted">{items.map((item) => <li key={item} className="py-3">{item}</li>)}</ul>
+                <ul className="w-full divide-y divide-line text-sm text-muted">{items.map((item) => <li key={item} className="py-3">{item}</li>)}</ul>
               </InfoCard>
             ))}
           </div>

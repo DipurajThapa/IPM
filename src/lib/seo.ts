@@ -25,3 +25,8 @@ export const faqPage = (items: Faq[]) => ({
   "@type": "FAQPage",
   mainEntity: items.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
 });
+
+export const service = (name: string, description: string, path: string) => ({
+  "@context": "https://schema.org", "@type": "Service", name, description, url: `${siteUrl()}${path}`,
+  provider: { "@id": `${siteUrl()}/#business` }, areaServed: "Joka, Kolkata",
+});

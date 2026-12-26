@@ -71,27 +71,27 @@ export function OwnerRequestForm({ onSent }: { onSent?: () => void }) {
       failed.current = false;
     }} noValidate className="rounded-lg bg-white p-6 text-ink sm:p-9">
       <div className="grid grid-cols-2 items-end gap-x-4 gap-y-4">
-        <label className="col-span-2 block text-[15px] font-semibold sm:col-span-1">
+        <label className="col-span-2 block text-sm font-semibold sm:col-span-1">
           Your name
           <input name="fullName" autoComplete="name" maxLength={120} className={FIELD_CLASS} />
         </label>
-        <label className="col-span-2 block text-[15px] font-semibold sm:col-span-1">
+        <label className="col-span-2 block text-sm font-semibold sm:col-span-1">
           Phone or WhatsApp
           <input name="phone" type="tel" autoComplete="tel" placeholder="+91" maxLength={20} className={FIELD_CLASS} />
         </label>
-        <label className="col-span-2 block text-[15px] font-semibold">
+        <label className="col-span-2 block text-sm font-semibold">
           Email
           <input name="email" type="email" autoComplete="email" maxLength={120} className={FIELD_CLASS} />
         </label>
         <OwnerQuestions answers={answers} askNeed />
-        <Words label="Anything else about the flat" name="notes" rows={2} maxLength={1000} className="col-span-2" />
+        <Words label="What is troubling you about the flat?" name="notes" rows={2} maxLength={1000} className="col-span-2" />
       </div>
       <label className="mt-5 flex items-start gap-3 text-sm text-muted">
         <input name="consent" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-roof" />
         Ibhan may store these details and contact me about this flat.
       </label>
       {error ? (
-        <p role="alert" className="mt-5 rounded-md bg-[#F8ECEB] px-4 py-3 text-[15px] font-medium text-[#92352C]">{error}</p>
+        <p role="alert" className="mt-5 rounded-md bg-[#F8ECEB] px-4 py-3 text-sm font-medium text-[#92352C]">{error}</p>
       ) : null}
       <button type="submit" disabled={sending} className="mt-6 min-h-[52px] w-full rounded-lg bg-pine px-5 text-base font-semibold text-white hover:bg-ink disabled:opacity-60">
         {sending ? "Sending" : "Send my request"}

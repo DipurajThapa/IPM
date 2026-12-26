@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -19,9 +19,16 @@ const MOBILE_LINKS = [{ href: "/", label: "Home" }, ...NAV_LINKS, { href: "/cont
 const LOGO = "/brand/Ibhan_Brand_Asset_Pack_v1.0/01-logo/svg/";
 
 export function SiteHeader() {
-  const [open, setOpen] = useState(false);
   const pathname = usePathname();
-  const close = () => setOpen(false);
+  // The phone menu belongs to the page it was opened on, so the back button leaves it closed.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const close = () => setOpenOn(null);
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && setOpenOn(null);
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, []);
   // On the home page the header sits on the photograph.
   const over = pathname === "/" && !open;
 
@@ -29,7 +36,9 @@ export function SiteHeader() {
     <header className={`z-40 w-full ${pathname === "/" ? "absolute" : "sticky top-0 border-b border-line"} ${over ? "text-white" : "bg-white"}`}>
       <div className={`${WRAP} flex h-[76px] items-center justify-between gap-4 lg:h-[92px]`}>
         <Link href="/" onClick={close} className="shrink-0">
-          <Image src={`${LOGO}ibhan_logo_${over ? "mono_white" : "light"}.svg`} alt="Ibhan Property Management" width={1237} height={567} priority className="h-11 w-auto lg:h-[52px]" />
+          {/* "light" is for light backgrounds, "dark" is the off-white one for the photo. */}
+          <Image src={`${LOGO}ibhan_wordmark_${over ? "dark" : "light"}.svg`} alt="Ibhan Property Management" width={1237} height={437} priority className="h-8 w-auto lg:hidden" />
+          <Image src={`${LOGO}ibhan_logo_${over ? "dark" : "light"}.svg`} alt="Ibhan Property Management" width={1237} height={567} priority className="hidden h-[52px] w-auto lg:block" />
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-7 self-stretch lg:flex">
@@ -50,7 +59,7 @@ export function SiteHeader() {
         </div>
 
         <button type="button" aria-label={open ? "Close navigation menu" : "Open navigation menu"} aria-expanded={open}
-          onClick={() => setOpen((v) => !v)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center lg:hidden">
+          onClick={() => setOpenOn(open ? null : pathname)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center lg:hidden">
           {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
       </div>

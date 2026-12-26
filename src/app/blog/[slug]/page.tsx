@@ -36,7 +36,7 @@ export default async function GuidePage({ params }: Props) {
   return (
     <>
       <JsonLd data={{ "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.summary, datePublished: guide.publishedAt, image: `${siteUrl()}${guide.articleImage}`, author: { "@id": `${siteUrl()}/#business` }, publisher: { "@id": `${siteUrl()}/#business` } }} />
-      <PageHero title={guide.title} intro={guide.summary} image={guide.articleImage} alt={guide.articleAlt}>
+      <PageHero path="/blog" leaf={[`/blog/${slug}`, guide.title]} title={guide.title} intro={guide.summary} image={guide.articleImage} alt={guide.articleAlt}>
         <OwnerCta />
         <Link href="/blog" className={BTN_LINE}><BookOpen aria-hidden="true" />All guides</Link>
       </PageHero>

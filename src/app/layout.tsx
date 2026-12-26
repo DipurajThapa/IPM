@@ -20,13 +20,12 @@ export const metadata: Metadata = {
     icon: "/brand/Ibhan_Brand_Asset_Pack_v1.0/07-web/favicon.ico",
     apple: "/brand/Ibhan_Brand_Asset_Pack_v1.0/07-web/apple-touch-icon.png",
   },
+  twitter: { card: "summary_large_image" },
+  // No title or description here, so a shared link carries its own page's.
   openGraph: {
     type: "website",
     locale: "en_IN",
     siteName: "Ibhan Property Management",
-    title: "Ibhan Property Management | Joka, Kolkata",
-    description:
-      "Find a flat for rent in Joka, or have yours rented out and looked after.",
     images: ["/brand/Ibhan_Brand_Asset_Pack_v1.0/07-web/og_default_1200x630.png"],
   },
 };

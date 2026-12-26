@@ -11,11 +11,11 @@ export function Hero() {
         <Image src="/images/apartment-towers.webp" alt="Apartment towers in a gated community in Joka, Kolkata, above green trees" fill priority sizes="100vw" className="object-cover object-[70%_50%]" />
         <div className="absolute inset-0 bg-gradient-to-b from-ink/80 via-ink/55 to-ink/25" />
         <div className={`${WRAP} rise relative pt-28 text-center text-white lg:pt-36`}>
-          <h1 className="mx-auto max-w-[22ch] text-[32px] font-medium leading-[1.15] sm:text-5xl lg:text-[54px]">
+          <h1 className="mx-auto max-w-[22ch] text-[32px] font-bold leading-[1.15] sm:text-5xl lg:text-[54px]">
             Flats for rent and property management in Joka, Kolkata
           </h1>
           <p className="mx-auto mt-5 max-w-[56ch] text-base text-white/90 lg:text-lg">
-            Find your next home in a gated community. Or let us rent out and look after the flat you own.
+            Renting: see the rent and deposit before you visit. Owning: we find the tenant, follow up the rent and look after your flat.
           </p>
           <p className="mt-7"><OwnerCta className={BTN_LIGHT} /></p>
         </div>

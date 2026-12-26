@@ -1,3 +1,4 @@
+import { Crumbs } from "@/components/ui/Crumbs";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { X } from "lucide-react";
@@ -76,9 +77,10 @@ export default async function RentalsPage({ searchParams }: { searchParams: Prom
 
       <section className="bg-linen">
         <div className="mx-auto max-w-[1180px] px-4 py-10 sm:px-6 lg:py-14">
-          <h1 className="text-2xl font-semibold">Flats for rent in Joka, Kolkata</h1>
+          <Crumbs path="/rentals" className="mb-3" />
+          <h1 className="text-2xl font-bold">Flats for rent in Joka, Kolkata</h1>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-muted">{count}</p>
+            <p className="text-muted">{count}. Rent and deposit are shown, so you only visit what fits your budget.</p>
             <div className="flex flex-wrap items-center gap-2">
               {activeFilters(search).map(([label, href]) => (
                 <Link key={label} href={href} aria-label={`Remove ${label}`} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-ink/30 bg-white px-4 font-semibold">

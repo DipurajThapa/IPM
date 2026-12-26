@@ -40,7 +40,7 @@ export function InfoCard({ icon, title, text, clickable = false, children }: { i
     <article className={`card reveal relative flex h-full flex-col items-center p-7 text-center ${clickable ? "card-hover" : ""}`}>
       <IconTile icon={icon} />
       <h3 className="mt-5 text-lg font-medium">{title}</h3>
-      {text ? <p className="mt-3 text-[15px] text-muted">{text}</p> : null}
+      {text ? <p className="mt-3 text-sm text-muted">{text}</p> : null}
       {children ? <div className={`flex w-full flex-col items-center gap-3 pt-6 ${text ? "mt-auto" : ""}`}>{children}</div> : null}
     </article>
   );

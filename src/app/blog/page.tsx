@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function BlogPage() {
   return (
     <>
-      <PageHero title="Guides to owning and renting in Joka" intro="Checklists and plain advice from the ground, for owners, NRI owners and renters." image="/images/owner-video-call.webp" alt="Flat owner abroad on a video call about their flat" />
+      <PageHero path="/blog" title="Guides to owning and renting in Joka" intro="Checklists and plain advice from the ground, for owners, NRI owners and renters." image="/images/owner-video-call.webp" alt="Flat owner abroad on a video call about their flat" />
       <Section><GuideGrid guides={GUIDES} /></Section>
     </>
   );

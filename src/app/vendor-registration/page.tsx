@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Repair and maintenance work in Joka 
 export default function VendorRegistrationPage() {
   return (
     <>
-      <PageHero title="Get repair and maintenance jobs in Joka" intro="Plumbers, electricians, carpenters, painters and appliance technicians: join us. We check your papers first, then send you jobs with the work written down." image="/images/sink-repair.webp" alt="Plumber repairing a kitchen sink">
+      <PageHero path="/vendor-registration" title="Get repair and maintenance jobs in Joka" intro="Plumbers, electricians, carpenters, painters and appliance technicians: join us. We check your papers first, then send you jobs with the work written down." image="/images/sink-repair.webp" alt="Plumber repairing a kitchen sink">
         <a href="#join" className={BTN}><Wrench aria-hidden="true" />Join as a tradesperson</a>
       </PageHero>
       <Section id="join">
