@@ -22,9 +22,9 @@ export default function HomePage() {
     <>
       <JsonLd data={faqPage(OWNER_FAQS)} />
       <Hero />
-      <Section title="Flats for rent in Joka, ready to visit" lead="1, 2 and 3 BHK homes in gated communities, with rent and deposit shown.">
+      <Section title="Flats for rent in Joka, ready to visit" lead="1, 2 and 3 BHK homes in gated communities, with rent and deposit shown."
+        action={<Link href="/rentals" className={BTN}><Building2 aria-hidden="true" />See all flats for rent</Link>}>
         <FeaturedRentals />
-        <p className="mt-10 text-center"><Link href="/rentals" className={BTN}><Building2 aria-hidden="true" />See all flats for rent</Link></p>
       </Section>
       <Services />
       <HowItWorks />

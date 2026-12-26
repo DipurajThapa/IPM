@@ -9,15 +9,17 @@ export const Windows = () => (
   </span>
 );
 
-export function Section({ title, lead, tint = false, id, children }: { title?: string; lead?: string; tint?: boolean; id?: string; children: ReactNode }) {
+/** `action` sits at the top right on wide screens, and under the lead where there is no room beside the title. */
+export function Section({ title, lead, action, tint = false, id, children }: { title?: string; lead?: string; action?: ReactNode; tint?: boolean; id?: string; children: ReactNode }) {
   return (
     <section id={id} className={`scroll-mt-20 lg:scroll-mt-[88px] ${tint ? "border-y border-line bg-linen" : ""}`}>
       <div className={SECTION}>
         {title ? (
-          <header className="reveal mb-12 text-center">
+          <header className="reveal relative mb-12 text-center">
             <Windows />
             <h2 className="mx-auto max-w-[24ch] text-3xl font-medium leading-tight lg:text-4xl">{title}</h2>
             {lead ? <p className="mx-auto mt-4 max-w-[62ch] text-muted lg:text-lg">{lead}</p> : null}
+            {action ? <div className="mt-6 xl:absolute xl:right-0 xl:top-9 xl:mt-0">{action}</div> : null}
           </header>
         ) : null}
         {children}
