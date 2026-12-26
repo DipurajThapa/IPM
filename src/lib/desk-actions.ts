@@ -4,6 +4,7 @@ import { calendarDay as day } from "@/lib/dates";
 import * as desk from "@/lib/desk-ops";
 import { closeFollowUp } from "@/lib/follow-up";
 import { setOffersByStaff } from "@/lib/consent";
+import { inviteLogin, removeLogin, resetLogin } from "@/lib/logins";
 import { correctContact, eraseContact } from "@/lib/people-records";
 import { changePhoto, confirmListing, editListing, moveListing, releaseReservation } from "@/lib/listings";
 import { settleMessage } from "@/lib/messages";
@@ -11,6 +12,7 @@ import { recordOwnerAnswer } from "@/lib/owner-decisions";
 import { attachSignedAgreement, createOwnerLink, createTenantLink, prepareOwnerOffer, type StaffActor } from "@/lib/owner-onboarding";
 import { activateManagementAgreement, addPropertyAsset, offboardOwnerManagement, updateKeyCustody, verifyOwnership } from "@/lib/properties";
 import { proposeRenewal } from "@/lib/rent";
+import { offboardVendor } from "@/lib/service-ops";
 import { recordTenancyNotice, reversePayment } from "@/lib/tenancy-finance";
 import { AMENITY_KEYS } from "@/config/amenities";
 
@@ -52,6 +54,10 @@ export const DESK_ACTIONS = {
       .refine((o) => (o.feeType === "percentage" ? Number(o.feeValue.toFixed(2)) === o.feeValue : Number.isInteger(o.feeValue)), "Use at most two decimals in the fee."),
     prepareOwnerOffer
   ),
+  invite_login: action(z.object({ fullName: person.fullName, email: person.email, phone: person.phone, organisationId: id.optional() }), inviteLogin),
+  reset_login: action(z.object({ personId: id }), resetLogin),
+  remove_login: action(z.object({ personId: id }), removeLogin),
+  remove_vendor: action(z.object({ vendorId: id }), (db, a, i) => offboardVendor(db, { ...i, ...by(a), reason: "Removed by staff" })),
   owner_link: action(z.object({ propertyId: id }), (db, a, i) => createOwnerLink(db, a, i.propertyId)),
   tenant_link: action(z.object({ tenancyId: id }), (db, a, i) => createTenantLink(db, a, i.tenancyId)),
   check_ownership: action(z.object({ ownershipId: id, decision: z.enum(["verified", "rejected"]) }), (db, a, i) =>

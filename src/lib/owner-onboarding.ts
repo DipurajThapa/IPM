@@ -4,7 +4,7 @@ import { createPersonAndInvitation } from "@/lib/auth";
 import { savePerson, type PersonDetails } from "@/lib/people";
 import { addOwnershipRecord, createComplex, createPropertyDraft } from "@/lib/properties";
 
-const INVITE_HOURS = 7 * 24;
+export const INVITE_HOURS = 7 * 24;
 
 export interface StaffActor {
   accountId: string;
@@ -72,7 +72,7 @@ async function linkOwner(tx: DbClient, actor: StaffActor, propertyId: string, pe
   });
 }
 
-async function expireOldLinks(tx: DbClient, email: string): Promise<void> {
+export async function expireOldLinks(tx: DbClient, email: string): Promise<void> {
   await tx.query(`UPDATE invitations SET expires_at = NOW() WHERE LOWER(email) = LOWER($1) AND used_at IS NULL AND expires_at > NOW()`, [email]);
 }
 

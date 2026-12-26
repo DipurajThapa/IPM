@@ -17,7 +17,11 @@ export interface DeskVisit { id: string; property_id: string; title: string; uni
 
 export interface DeskVendor { id: string; organisation_id: string; name: string; trades: string[]; has_login: boolean }
 
+import type { DeskLogin } from "@/lib/logins";
+
 export interface Desk {
+  /** Added for the signed-in staff member by the desk route. */
+  logins?: DeskLogin[];
   flats: FlatFile[]; leads: DeskLead[]; visits: DeskVisit[]; messages: WaitingMessage[];
   followUps: FollowUp[];
   complexes: { id: string; name: string }[]; vendors: DeskVendor[]; crmConnected: boolean;
