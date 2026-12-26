@@ -155,11 +155,13 @@ export async function acceptInvitation(
     if (new Date(inv.expires_at).getTime() <= Date.now()) throw new Error("INVITATION_EXPIRED");
 
     // Claim the link in one step: a removal or a second use may have landed since it was read.
-    const claimed = await tx.query(
-      `UPDATE invitations SET used_at = NOW() WHERE id = $1 AND used_at IS NULL AND expires_at > clock_timestamp() RETURNING id`,
+    const claimed = await tx.query<{ role: Role; scope_id: string | null }>(
+      `UPDATE invitations SET used_at = NOW() WHERE id = $1 AND used_at IS NULL AND expires_at > clock_timestamp() RETURNING role, scope_id`,
       [inv.id]
     );
     if (!claimed.rows[0]) throw new Error("INVITATION_EXPIRED");
+    // A change of ownership can re-point an unused link, so grant what it says now.
+    Object.assign(inv, claimed.rows[0]);
 
     const existingAcc = await tx.query<{ id: string }>(
       `SELECT id FROM accounts WHERE LOWER(email) = LOWER($1) LIMIT 1`,
